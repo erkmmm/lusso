@@ -1,3 +1,4 @@
+import {projectReminderFilter} from '../lib/workflowOverview';
 import {PROJECT_VIEWS,matchesProjectView} from '../lib/workflowOverview';
 import {projectNextAction,projectWorkspaceUrl,isTestQuote} from '../lib/projectWorkspace';
 import { useDataRefresh } from '../hooks/useDataRefresh';
@@ -200,6 +201,7 @@ export default function Jobs() {
   const workspaceSheets=new Map(),workspaceQuotes=new Map();
   for(const sheet of getMeasureSheets()){if(sheet.deletedAt)continue;if(!workspaceSheets.has(sheet.jobId))workspaceSheets.set(sheet.jobId,[]);workspaceSheets.get(sheet.jobId).push(sheet);}
   for(const quote of quotes){if(!workspaceQuotes.has(quote.jobId))workspaceQuotes.set(quote.jobId,[]);workspaceQuotes.get(quote.jobId).push(quote);}
+  const reminderEligible=projectReminderFilter(jobs);
   const quotesSig = quotes.length + '|' + quotes.reduce((m, q) => ((q.updatedAt || '') > m ? q.updatedAt : m), '');
   // Jobs whose quote has already lapsed — the Lapsed card links here.
   const lapsedJobIds = useMemo(() => {
@@ -207,7 +209,7 @@ export default function Jobs() {
     const from = expiryFrom ? new Date(`${expiryFrom}T00:00:00`) : null;
     const to   = expiryTo   ? new Date(`${expiryTo}T23:59:59`)   : null;
     quotes.forEach(q => {
-      if (!q.jobId || q.deletedAt || q.status !== 'Expired') return;
+      if (!q.jobId || !reminderEligible(q) || q.status !== 'Expired') return;
       if (from || to) {
         // Same date the dashboard counts a lapse on.
         const raw = q.expiryDate || q.sentAt || q.createdAt;
@@ -221,14 +223,14 @@ export default function Jobs() {
     });
     return ids;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quotesSig, expiryFrom, expiryTo]);
+  }, [quotesSig, jobs, expiryFrom, expiryTo]);
 
   // Open quotes on each job, keyed by job, so a project can be filtered by the
   // state of the quote sitting on it.
   const openQuoteExpiryByJob = useMemo(() => {
     const m = new Map();
     quotes.forEach(q => {
-      if (!q.jobId || q.deletedAt) return;
+      if (!q.jobId || !reminderEligible(q)) return;
       if (!['Waiting', 'Sent', 'Viewed'].includes(q.status)) return;
       if (!q.expiryDate) return;
       let d; try { d = parseISO(q.expiryDate); } catch { return; }
@@ -239,7 +241,7 @@ export default function Jobs() {
     });
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quotesSig]);
+  }, [quotesSig, jobs]);
 
   const valueByJob = useMemo(() => {
     const byJob = new Map();
@@ -293,6 +295,7 @@ export default function Jobs() {
         search,
       )) return false;
       if (status && job.status !== status) return false;
+      if ((urgency || quoteExpiry) && !reminderEligible({jobId:job.id})) return false;
       if (urgency) {
         if (urgency === 'High' && job.urgency !== 'High' && job.urgency !== 'Urgent') return false;
       }

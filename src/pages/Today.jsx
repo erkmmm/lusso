@@ -1,3 +1,4 @@
+import {projectReminderFilter} from '../lib/workflowOverview';
 import {prioritiseToday,readStartPage} from '../lib/workflowOverview';
 import {useAuth} from '../contexts/AuthContext';
 /**
@@ -46,13 +47,14 @@ export default function Today() {
     const todayStr  = format(now, 'yyyy-MM-dd');
     const jobs      = getJobs();
     const customers = getCustomers();
-    const quotes    = getQuotes();
-    const reqs      = getInstallRequests();
+    const eligible=projectReminderFilter(jobs);
+    const quotes    = getQuotes().filter(eligible);
+    const reqs      = getInstallRequests().filter(eligible);
     const installers= getInstallers();
     const reviews   = getReviewRequests();
     const dismissed = getDismissedSchedulingIds();
     const sheets    = getMeasureSheets();
-    const events    = getCalendarEvents().filter(e => e.eventType === 'install');
+    const events    = getCalendarEvents().filter(eligible).filter(e => e.eventType === 'install');
 
     const custOf  = (id) => customers.find(c => c.id === id);
     const jobOf   = (id) => jobs.find(j => j.id === id);
@@ -95,6 +97,7 @@ export default function Today() {
     // the notes feed and the SQL due sweep use, so this count, the push and the
     // list you land on can't disagree.
     const tasksDue = getTasks()
+      .filter(eligible)
       .filter(t => isTaskOpen(t) && t.dueDate && t.dueDate <= todayStr)
       .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
       .map(t => ({

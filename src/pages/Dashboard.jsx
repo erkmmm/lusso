@@ -1,3 +1,4 @@
+import {projectReminderFilter} from '../lib/workflowOverview';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useMountAnimation } from '../hooks/useMountAnimation';
 import { useMemo, useState, useEffect, useRef, Fragment } from 'react';
@@ -5,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   formatDistanceToNow, parseISO, isWithinInterval,
   subDays, subMonths, subYears, startOfYear,
-  format, differenceInDays, startOfDay, addDays,
+  format, startOfDay, addDays,
 } from 'date-fns';
 import {
   Briefcase, ClipboardList, CheckCircle2, Clock,
@@ -474,9 +475,11 @@ function AgeBar({ bands, infl }) {
 
 // ─── Needs Attention ──────────────────────────────────────────────────────────
 function NeedsAttention({ jobs, quotes, customers, navigate, infl }) {
+  const eligible=projectReminderFilter(jobs);
+  const activeQuotes=quotes.filter(eligible);
   const stalled = jobs.filter(isStalledJob).length;
-  const quotesOut       = quotes.filter(q => ['Sent', 'Viewed'].includes(q.status)).length;
-  const pendingInstalls = getInstallRequests().filter(r => r.status === 'Sent').length;
+  const quotesOut       = activeQuotes.filter(q => ['Sent', 'Viewed'].includes(q.status)).length;
+  const pendingInstalls = getInstallRequests().filter(eligible).filter(r => r.status === 'Sent').length;
 
   // Projects ready to install but with nothing booked yet — mirrors the
   // calendar's "needing installation scheduling" list.
@@ -495,7 +498,7 @@ function NeedsAttention({ jobs, quotes, customers, navigate, infl }) {
   // lost, nor honestly open — and it is the one thing on this page that can be
   // acted on today. Nothing surfaced them, so they just accumulated: they are
   // also why the pipeline and Quotient's "awaiting acceptance" both read high.
-  const openQuotes = quotes.filter(q => ['Waiting', 'Sent', 'Viewed'].includes(q.status));
+  const openQuotes = activeQuotes.filter(q => ['Waiting', 'Sent', 'Viewed'].includes(q.status));
   const today = startOfDay(new Date());
   const in14  = addDays(today, 14);
   const expiryOf = (q) => { try { return q.expiryDate ? parseISO(q.expiryDate) : null; } catch { return null; } };
@@ -1333,7 +1336,7 @@ export default function Dashboard() {
     const counts = {};
     jobs.forEach(j => { counts[j.status] = (counts[j.status] || 0) + 1; });
     const active = jobs.filter(isJobOpen).length;
-    const urgent = jobs.filter(j => ['Urgent', 'High'].includes(j.urgency)).length;
+    const urgent = jobs.filter(j => isJobOpen(j) && ['Urgent', 'High'].includes(j.urgency)).length;
     return { counts, active, urgent };
   }, [jobs]);
 
@@ -1407,7 +1410,8 @@ export default function Dashboard() {
     //
     // Imported history keeps its honest Waiting/Sent statuses, and the window
     // is what stops years-old undecided quotes inflating the number.
-    const pipelineQuotes = quotes.filter(q => {
+    const eligible=projectReminderFilter(jobs);
+    const pipelineQuotes = quotes.filter(eligible).filter(q => {
       if (!PIPELINE_STATUSES.includes(q.status)) return false;
       const d = q.sentAt || q.createdAt;
       // A draft with no date at all can't be placed in a period; it is work in
@@ -1469,7 +1473,7 @@ export default function Dashboard() {
       // Split the losses: customers almost never formally decline — a quote
       // mostly just runs out of time. "Resolved" hides which of those happened,
       // and lapsing is the loss channel worth knowing about.
-      const lapsed   = quotes.filter(q => q.status === 'Expired'  && inRange(lostExpiredAt(q), r));
+      const lapsed   = quotes.filter(eligible).filter(q => q.status === 'Expired'  && inRange(lostExpiredAt(q), r));
       const declined = quotes.filter(q => q.status === 'Declined' && inRange(lostDeclinedAt(q), r));
       return {
         wins: wins.length, losses: losses.length,
@@ -1495,7 +1499,7 @@ export default function Dashboard() {
       wins: res.wins, lapsed: res.lapsed, declined: res.declined,
       lapsedValue: res.lapsedValue, lapsedValuePrev: resPrev.lapsedValue,
     };
-  }, [quotes, globalRange, mountedAt]);
+  }, [quotes, jobs, globalRange, mountedAt]);
 
   // ── Top categories + category split (accepted quotes in range) ──────────────
   // Grouped by product CATEGORY (keyword rules over item code + title) —
@@ -1689,9 +1693,9 @@ export default function Dashboard() {
   const [followUpSent, setFollowUpSent] = useState(() => new Set());
 
   const followUps = useMemo(
-    () => computeFollowUps(quotes, getDismissedFollowUpIds(), mountedAt),
+    () => computeFollowUps(quotes.filter(projectReminderFilter(jobs)), getDismissedFollowUpIds(), mountedAt),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [quotes, mountedAt, followUpTick],
+    [quotes, jobs, mountedAt, followUpTick],
   );
 
   const sendFollowUp = async (q) => {

@@ -66,3 +66,9 @@ export function prioritiseToday(sections) {
 export function readStartPage(userId) {
   try { return localStorage.getItem(`lusso.start-page:${userId}`) === 'today' ? 'today' : 'dashboard'; } catch { return 'dashboard'; }
 }
+
+/** Closed-out projects keep their history, but must not create new staff reminders. */
+export function projectReminderFilter(jobs) {
+  const closedIds=new Set(jobs.filter(j=>j.deletedAt || ['Lost','Cancelled'].includes(j.status)).map(j=>j.id));
+  return record=>!record.deletedAt && !closedIds.has(record.jobId);
+}
