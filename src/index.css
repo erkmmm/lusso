@@ -1858,3 +1858,7 @@ html .quote-question-fields select[aria-required="true"] {
 .opening-card-heading {background:var(--card,var(--lusso-paper-pure,#fff));}
 .order-editor > .card {border-radius:14px;}
 @media (prefers-reduced-motion:reduce){.measure-opening-card{transition:none;}}
+
+/* Search is a reading surface, so glass themes must not expose the page behind it. */
+html.theme-glass .app-search-dialog { --search-surface: #262220; }
+html.theme-glass-light .app-search-dialog { --search-surface: #f8f5f0; }
