@@ -74,21 +74,21 @@ export function TradePanel() {
         </p>
         <div className="mt-4 grid sm:grid-cols-3 gap-3">
           <div className="border border-slate-200 rounded-lg p-3">
-            <div className="text-xs text-slate-500">Active — protect these</div>
+            <div className="text-xs text-slate-500">Active trade accounts</div>
             <div className="text-xl font-semibold tabular-nums">{sum('core_active')}</div>
-            <div className="text-xs text-slate-500 mt-0.5">{money(val('core_active'))} lifetime</div>
+            <div className="text-xs text-slate-500 mt-0.5">{money(val('core_active'))} lifetime sales</div>
           </div>
           <div className="border border-amber-300 bg-amber-50/50 rounded-lg p-3">
-            <div className="text-xs text-amber-800 font-medium">Recoverable — call these</div>
+            <div className="text-xs text-amber-800 font-medium">Lapsed trade accounts</div>
             <div className="text-xl font-semibold tabular-nums text-amber-900">
               {sum('core_lapsed_1_2', 'core_lapsed_2_4')}
             </div>
             <div className="text-xs text-amber-700 mt-0.5">
-              {money(val('core_lapsed_1_2', 'core_lapsed_2_4'))} lifetime
+              {money(val('core_lapsed_1_2', 'core_lapsed_2_4'))} lifetime sales
             </div>
           </div>
           <div className="border border-slate-200 rounded-lg p-3">
-            <div className="text-xs text-slate-500">Behaves like trade</div>
+            <div className="text-xs text-slate-500">Potential trade accounts</div>
             <div className="text-xl font-semibold tabular-nums">
               {sum('near_lapsed_1_2', 'near_lapsed_2_4', 'near_cold', 'near_active')}
             </div>
@@ -144,7 +144,7 @@ export function TradePanel() {
                 {a.business || a.name}
               </Link>
               <span className="text-xs text-slate-500 ml-auto shrink-0 tabular-nums">
-                {a.purchases} jobs · {money(a.lifetime)}
+                {a.purchases} accepted quotes · {money(a.lifetime)} lifetime sales
               </span>
             </div>
           ))}
@@ -204,29 +204,26 @@ export function AdsPanel() {
       )}
 
       <Card className="p-5">
-        <h2 className="text-sm font-semibold text-slate-900">Cost per booked measure</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Ad cost per quoted customer</h2>
         <p className="mt-2 text-[13px] text-slate-600 leading-relaxed max-w-2xl">
-          The only ad number worth watching. Clicks, impressions and CTR are not what is being
-          bought — an appointment is. Thresholds are derived from live gross profit per
-          appointment ({money(data?.gp_per_visit)}), so they move with the business instead of
-          going stale.
+          Ad spend divided by new customers from paid sources who received a first quote that month. This is a proxy for measure appointments. Cost targets use estimated gross profit per quote ({money(data?.gp_per_visit)}).
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
-            Under {money(good)} — profitable
+            Under {money(good)} — target range
           </span>
           <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">
-            {money(good)}–{money(warn)} — tune it
+            {money(good)}–{money(warn)} — review spend
           </span>
           <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700">
-            Over {money(warn)} — buying work you don&apos;t want
+            Over {money(warn)} — high cost
           </span>
         </div>
       </Card>
 
       <Card className="overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-3">
-          <h2 className="text-sm font-semibold text-slate-900">By month</h2>
+          <div><h2 className="text-sm font-semibold text-slate-900">By first-quote month</h2><p className="mt-1 text-xs text-slate-500">Sales include later accepted quotes from those customers.</p></div>
           <button
             onClick={() => setAdding(a => !a)}
             className="ml-auto inline-flex items-center gap-1.5 text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 hover:bg-slate-50"
@@ -267,12 +264,12 @@ export function AdsPanel() {
               <thead>
                 <tr className="text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-100 bg-slate-50/60">
                   <th className="text-left font-medium px-4 py-2.5">Month</th>
-                  <th className="text-right font-medium px-3 py-2.5">Spend</th>
-                  <th className="text-right font-medium px-3 py-2.5">Measures</th>
-                  <th className="text-right font-medium px-3 py-2.5">Won</th>
-                  <th className="text-right font-medium px-3 py-2.5">Revenue</th>
-                  <th className="text-right font-medium px-3 py-2.5">GP</th>
-                  <th className="text-right font-medium px-4 py-2.5">Cost / measure</th>
+                  <th className="text-right font-medium px-3 py-2.5">Ad spend</th>
+                  <th className="text-right font-medium px-3 py-2.5">Quoted customers</th>
+                  <th className="text-right font-medium px-3 py-2.5">Customers who bought</th>
+                  <th className="text-right font-medium px-3 py-2.5">Accepted sales</th>
+                  <th className="text-right font-medium px-3 py-2.5">Est. gross profit</th>
+                  <th className="text-right font-medium px-4 py-2.5">Cost / quoted customer</th>
                 </tr>
               </thead>
               <tbody className="tabular-nums">
@@ -300,7 +297,7 @@ export function AdsPanel() {
           <span>
             Attribution coverage: <strong>{attr.asked ?? 0} of {attr.total ?? 0}</strong> customers
             added in the last 90 days have a lead source
-            {attr.pct != null && <> ({attr.pct}%)</>}. Cost per measure is only as true as this number.
+            {attr.pct != null && <> ({attr.pct}%)</>}. Missing lead sources make the ad cost figures incomplete.
           </span>
         </div>
       </Card>
@@ -365,7 +362,7 @@ export function TerritoryPanel() {
 
       <Card className="overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100">
-          <h2 className="text-sm font-semibold text-slate-900">Where the money actually is</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Accepted sales by postcode</h2>
           <p className="text-xs text-slate-500 mt-1">
             Won work by postcode, last three years. Average job size varies by more than 3× across
             these — which is a bid adjustment in the ads, not a curiosity.
@@ -378,9 +375,9 @@ export function TerritoryPanel() {
                 <th className="text-left font-medium px-4 py-2.5">Postcode</th>
                 <th className="text-left font-medium px-3 py-2.5">Area</th>
                 <th className="text-right font-medium px-3 py-2.5">Customers</th>
-                <th className="text-right font-medium px-3 py-2.5">Jobs won</th>
-                <th className="text-right font-medium px-3 py-2.5">Revenue</th>
-                <th className="text-right font-medium px-4 py-2.5">Avg job</th>
+                <th className="text-right font-medium px-3 py-2.5">Accepted quotes</th>
+                <th className="text-right font-medium px-3 py-2.5">Accepted sales</th>
+                <th className="text-right font-medium px-4 py-2.5">Average accepted quote</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">

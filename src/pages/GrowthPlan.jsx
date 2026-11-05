@@ -79,20 +79,19 @@ function CapacityGauge({ m, revenue }) {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <div className="flex items-center gap-2 text-slate-500 text-xs font-medium uppercase tracking-wider">
-            <Gauge size={13} /> Capacity
+            <Gauge size={13} /> Measure appointments
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-4xl font-semibold tabular-nums text-slate-900">{m?.per_week ?? '—'}</span>
-            <span className="text-slate-400 text-xl">/</span>
-            <span className="text-xl font-medium tabular-nums text-slate-500">{m?.ceiling ?? '—'}</span>
-            <span className="text-sm text-slate-500 ml-1">measures per week</span>
+          <div className="mt-2 flex items-center gap-5">
+            <div><div className="text-4xl font-semibold tabular-nums text-slate-900">{m?.per_week ?? '—'}</div><div className="mt-1 text-xs text-slate-500">Current average / week</div></div>
+            <div className="border-l border-slate-200 pl-5"><div className="text-2xl font-medium tabular-nums text-slate-500">{m?.ceiling ?? '—'}</div><div className="mt-1 text-xs text-slate-500">Estimated limit / week</div></div>
           </div>
+          <p className="mt-2 text-xs text-slate-500">Current average: last 13 weeks · limit: your capacity settings</p>
         </div>
         <div className="text-right">
           <div className={`text-2xl font-semibold tabular-nums ${full ? 'text-rose-600' : 'text-emerald-600'}`}>
             {pct(m?.pct_of_ceiling)}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">of solo ceiling</div>
+          <div className="text-xs text-slate-500 mt-0.5">of weekly capacity used</div>
         </div>
       </div>
 
@@ -105,18 +104,18 @@ function CapacityGauge({ m, revenue }) {
 
       <div className="mt-4 grid sm:grid-cols-3 gap-4 text-sm">
         <div>
-          <div className="text-slate-500 text-xs">Headroom</div>
+          <div className="text-slate-500 text-xs">{Number(m?.headroom)<0?'Above weekly limit':'Spare appointments / week'}</div>
           <div className="font-semibold tabular-nums text-slate-900">
-            {m?.headroom ?? '—'} more / week
+            {m?.headroom == null?'—':Math.abs(Number(m.headroom))}
           </div>
         </div>
         <div>
-          <div className="text-slate-500 text-xs">Banked per month</div>
-          <div className="font-semibold tabular-nums text-slate-900">{money(revenue?.actual_month)}</div>
+          <div className="text-slate-500 text-xs">Accepted sales / month</div>
+          <div className="font-semibold tabular-nums text-slate-900">{money(revenue?.actual_month)}</div><p className="mt-1 text-xs text-slate-500">Last 3 full months · monthly average</p>
         </div>
         <div>
-          <div className="text-slate-500 text-xs">At the ceiling</div>
-          <div className="font-semibold tabular-nums text-slate-900">{money(revenue?.at_ceiling)}</div>
+          <div className="text-slate-500 text-xs">Projected sales / month</div>
+          <div className="font-semibold tabular-nums text-slate-900">{money(revenue?.at_ceiling)}</div><p className="mt-1 text-xs text-slate-500">At estimated capacity · same sales mix</p>
         </div>
       </div>
 
@@ -124,9 +123,7 @@ function CapacityGauge({ m, revenue }) {
         <div className="mt-4 flex gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>
-            Appointments are <strong>inferred</strong> from distinct customers quoted, because no job has
-            ever had a measure date recorded. Start filling in measure dates and this becomes exact
-            automatically — it's the fourth item on the <em>Do now</em> list.
+            Appointments are <strong>estimated from customers quoted</strong> because no measure dates are recorded in the last 13 weeks. Record measure dates on projects to count dated measures instead.
           </span>
         </div>
       )}
@@ -137,7 +134,7 @@ function CapacityGauge({ m, revenue }) {
 function Kpi({ label, value, sub }) {
   return (
     <Card className="p-4">
-      <div className="text-xs text-slate-500 uppercase tracking-wider font-medium">{label}</div>
+      <div className="min-h-8 text-xs text-slate-500 uppercase tracking-wider font-medium">{label}</div>
       <div className="mt-1.5 text-2xl font-semibold tabular-nums text-slate-900">{value}</div>
       {sub && <div className="mt-1 text-xs text-slate-500 leading-snug">{sub}</div>}
     </Card>
@@ -227,10 +224,10 @@ function Assumptions({ a, onSave, saving }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const FIELDS = [
-    ['hours_per_measure',  'Hours per measure',    'Drive, site, quote build, follow-up'],
-    ['hours_post_sale',    'Hours post-sale',      'PO, suppliers, subbie, invoice, snags'],
-    ['weekly_admin_hours', 'Weekly admin hours',   'Fixed cost of running the business'],
-    ['target_week_hours',  'Working week',         'The week being solved for'],
+    ['hours_per_measure',  'Hours per appointment', 'Travel, measure, quote and follow-up'],
+    ['hours_post_sale',    'Hours per accepted job', 'Ordering, suppliers, installation and invoicing'],
+    ['weekly_admin_hours', 'Admin hours per week', 'Time spent running the business'],
+    ['target_week_hours',  'Total working hours / week', 'Hours available, including admin'],
   ];
 
   return (
@@ -239,8 +236,7 @@ function Assumptions({ a, onSave, saving }) {
         <Sliders size={13} /> Capacity assumptions
       </div>
       <p className="mt-2 text-[13px] text-slate-600 leading-relaxed">
-        These are <strong>estimates, not measurements</strong>, and they set the ceiling. Track a real
-        fortnight and correct them — every number on this page moves with them.
+        These estimates set your weekly appointment limit and projected sales. Update them after tracking a typical fortnight.
       </p>
 
       <div className="mt-4 grid sm:grid-cols-2 gap-3">
@@ -267,7 +263,7 @@ function Assumptions({ a, onSave, saving }) {
         />
         <span>
           <strong>Operations coordinator hired.</strong> Tick this when they start — the post-sale
-          hours leave your week and the ceiling jumps from ~9 to ~15.
+          work leaves your week and your estimated appointment limit increases.
         </span>
       </label>
 
@@ -383,17 +379,14 @@ export default function GrowthPlan() {
               It moves whenever the assumptions below are edited, and a headline
               that disagrees with the gauge underneath it discredits both. */}
           <p className="text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            On your current assumptions one person tops out near{' '}
-            <strong className="text-slate-700 tabular-nums">{m?.ceiling ?? '—'}</strong> measures a
-            week, and the smallest third of your appointments earn almost nothing. Every figure
-            here is recomputed from live quote data, so the plan either stays true or visibly
-            stops being true.
+            Your sales results, appointment capacity and next steps in one place. Your current settings allow an estimated{' '}
+            <strong className="text-slate-700 tabular-nums">{m?.ceiling ?? '—'}</strong> measure appointments per week.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <div className="text-sm font-semibold tabular-nums text-slate-900">{done}/{total}</div>
-            <div className="text-xs text-slate-500">done</div>
+            <div className="text-sm font-semibold tabular-nums text-slate-900">{done} of {total}</div>
+            <div className="text-xs text-slate-500">tasks complete</div>
           </div>
           <button
             onClick={load}
@@ -432,40 +425,49 @@ export default function GrowthPlan() {
       <CapacityGauge m={m} revenue={sb?.revenue} />
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label="Close rate" value={pct(sb?.close_rate)}
-             sub="Matured quotes only — 90 days to 15 months old. Raw rates read far lower because open quotes aren't losses." />
-        <Kpi label="Average won job" value={money(sb?.avg_won)}
-             sub={`Matured. Jobs accepted in the last 13 weeks average ${money(sb?.avg_won_recent)} — the mix is already climbing.`} />
-        <Kpi label="Gross margin" value={pct(sb?.gm_pct)}
-             sub={`${money(sb?.revenue?.gp_month)} of gross profit a month at today's volume.`} />
-        <Kpi label="This week" value={`${sb?.this_week?.customers ?? 0} quoted`}
-             sub={`${sb?.this_week?.quotes ?? 0} quotes raised, ${sb?.this_week?.won ?? 0} accepted so far.`} />
+        <Kpi label="Quote acceptance rate" value={pct(sb?.close_rate)}
+             sub="Share accepted · quotes created 90 days to 15 months ago." />
+        <Kpi label="Average accepted quote" value={money(sb?.avg_won)}
+             sub={`Older quotes · recent 13-week average: ${money(sb?.avg_won_recent)}.`} />
+        <Kpi label="Gross profit margin" value={pct(sb?.gm_pct)}
+             sub={`Est. ${money(sb?.revenue?.gp_month)} gross profit / month, before overheads.`} />
+        <Kpi label="Customers quoted this week" value={sb?.this_week?.customers ?? 0}
+             sub={`${sb?.this_week?.quotes ?? 0} quotes created · ${sb?.this_week?.won ?? 0} quotes accepted this week.`} />
       </div>
+
+      <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
+        <summary className="cursor-pointer font-medium text-slate-600">How these figures are calculated</summary>
+        <div className="mt-3 grid sm:grid-cols-2 gap-3 leading-relaxed">
+          <p><strong className="text-slate-700">Sales are accepted quote values, including GST.</strong> They are not deposits, invoices paid or cash in the bank. Monthly sales average the last three complete calendar months.</p>
+          <p><strong className="text-slate-700">Gross profit is sales less recorded job costs, before overheads and tax.</strong> The margin uses costed, accepted quotes from the last 22 months. Profit amounts apply that margin as an estimate.</p>
+          <p><strong className="text-slate-700">Acceptance rate and average accepted quote use older quotes.</strong> Both use quotes created 90 days to 15 months ago, allowing time for a customer decision. The recent average uses quotes accepted in the last 13 weeks.</p>
+          <p><strong className="text-slate-700">Capacity is an estimate.</strong> It uses your working hours, admin time, appointment time and post-sale workload. Projected sales scale current sales to that appointment limit.</p>
+          <p><strong className="text-slate-700">Per quote means every quote, accepted or not.</strong> Estimated hourly gross profit divides profit per quote by your hours-per-appointment setting; it is not an hourly wage.</p>
+        </div>
+      </details>
 
       {/* The table that decides how the diary gets booked. Derived, not remembered. */}
       <Card className="overflow-hidden">
         <div className="p-5 pb-3">
           <div className="flex items-center gap-2 text-slate-500 text-xs font-medium uppercase tracking-wider">
-            <TrendingUp size={13} /> What each appointment is worth
+            <TrendingUp size={13} /> Sales and profit by quote size
           </div>
           <p className="mt-2 text-[13px] text-slate-600 leading-relaxed max-w-2xl">
-            Rolling 22 months. <strong>Revenue per visit</strong> counts every appointment in the band,
-            won or lost, so it already prices in the lower win rate on big jobs. The last column is
-            what an hour of your time earned.
+            Last 22 months. Per-quote averages include accepted and unaccepted quotes. Hourly profit is estimated using your hours-per-appointment setting.
           </p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[640px]">
+          <table className="w-full text-sm min-w-[780px]">
             <thead>
               <tr className="text-[11px] uppercase tracking-wide text-slate-500 border-y border-slate-100 bg-slate-50/60">
                 <th className="text-left font-medium px-5 py-2.5">Quote size</th>
-                <th className="text-right font-medium px-3 py-2.5">Quotes</th>
-                <th className="text-right font-medium px-3 py-2.5">Won</th>
-                <th className="text-right font-medium px-3 py-2.5">Win rate</th>
-                <th className="text-right font-medium px-3 py-2.5">Revenue won</th>
-                <th className="text-right font-medium px-3 py-2.5">Rev / visit</th>
-                <th className="text-right font-medium px-3 py-2.5">GP / visit</th>
-                <th className="text-right font-medium px-5 py-2.5">Per hour</th>
+                <th className="text-right font-medium px-3 py-2.5">Quotes created</th>
+                <th className="text-right font-medium px-3 py-2.5">Accepted</th>
+                <th className="text-right font-medium px-3 py-2.5">Accepted %</th>
+                <th className="text-right font-medium px-3 py-2.5">Accepted sales</th>
+                <th className="text-right font-medium px-3 py-2.5">Sales / quote</th>
+                <th className="text-right font-medium px-3 py-2.5">Est. gross profit / quote</th>
+                <th className="text-right font-medium px-5 py-2.5">Est. gross profit / hour</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
@@ -480,7 +482,7 @@ export default function GrowthPlan() {
                   <td className="px-3 py-2.5 text-right text-slate-900">{money(b.gp_per_visit)}</td>
                   <td className="px-5 py-2.5 text-right">
                     <span className={`inline-block font-semibold px-2 py-0.5 rounded ${HOUR_STYLE[hourBand(b.per_hour)]}`}>
-                      {money(b.per_hour)}
+                      {money(b.per_hour)}<span className="text-[10px] font-normal"> /hr</span>
                     </span>
                   </td>
                 </tr>
@@ -512,7 +514,7 @@ export default function GrowthPlan() {
                     <h2 className="text-sm font-semibold text-slate-900">{stage.label}</h2>
                     <p className="text-xs text-slate-500 mt-0.5">{stage.sub}</p>
                   </div>
-                  <span className="text-xs text-slate-400 tabular-nums shrink-0">{sDone}/{items.length}</span>
+                  <span className="text-xs text-slate-400 tabular-nums shrink-0">{sDone} of {items.length} complete</span>
                 </div>
                 <div>
                   {items.map(t => (
@@ -532,8 +534,8 @@ export default function GrowthPlan() {
             <ol className="mt-3 space-y-2.5 text-[13px] text-slate-700">
               <li><strong>1.</strong> Fix the lead mix — free.</li>
               <li><strong>2.</strong> Lift lead volume — cheap.</li>
-              <li><strong>3.</strong> Hire the coordinator at 8 measures/week — ~$80k.</li>
-              <li><strong>4.</strong> Hire the salesperson at 15 — ~$115k.</li>
+              <li><strong>3.</strong> Hire the coordinator at 8 measures/week — ~$80k/year.</li>
+              <li><strong>4.</strong> Hire the salesperson at 15 measures/week — ~$115k/year.</li>
             </ol>
             <p className="mt-3 text-xs text-slate-500 leading-relaxed">
               Reverse the two hires and you pay $115k to unlock less capacity than $80k would have,
