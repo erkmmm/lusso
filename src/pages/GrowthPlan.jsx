@@ -428,11 +428,11 @@ export default function GrowthPlan() {
         <Kpi label="Quote acceptance rate" value={pct(sb?.close_rate)}
              sub="Share accepted · quotes created 90 days to 15 months ago." />
         <Kpi label="Average accepted quote" value={money(sb?.avg_won)}
-             sub={`Older quotes · recent 13-week average: ${money(sb?.avg_won_recent)}.`} />
+             sub={`Quotes aged 90 days–15 months · recent 13-week average: ${money(sb?.avg_won_recent)}.`} />
         <Kpi label="Gross profit margin" value={pct(sb?.gm_pct)}
              sub={`Est. ${money(sb?.revenue?.gp_month)} gross profit / month, before overheads.`} />
         <Kpi label="Customers quoted this week" value={sb?.this_week?.customers ?? 0}
-             sub={`${sb?.this_week?.quotes ?? 0} quotes created · ${sb?.this_week?.won ?? 0} quotes accepted this week.`} />
+             sub={`${sb?.this_week?.quotes ?? 0} quote${sb?.this_week?.quotes===1?'':'s'} created · ${sb?.this_week?.won ?? 0} quote${sb?.this_week?.won===1?'':'s'} accepted this week.`} />
       </div>
 
       <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
