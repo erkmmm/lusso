@@ -335,7 +335,7 @@ function specSummary(item, productType) {
 }
 
 
-export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,children}) {
+export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,specActions,showExtras=true,children}) {
   const setLineItem=(index,key,value)=>{
     writeLineItem(index,key,value);
     if(key==='curtainLayers') {
@@ -556,9 +556,9 @@ return (
                       that only said "Show specifications" gave no way to tell
                       whether the right ones had carried over without opening
                       eleven dropdowns to look. */}
-                  <div className="px-4 pb-3">
+                  <div className="px-4 pb-3 flex items-center gap-1">
                     <button type="button" onClick={() => toggleItemExpand(item.id)}
-                      className="w-full flex items-center gap-2 text-left py-1">
+                      className="min-w-0 flex-1 flex items-center gap-2 text-left py-1">
                       {isExpanded
                         ? <ChevronUp size={14} className="text-amber-600 flex-shrink-0" />
                         : <ChevronDown size={14} className="text-slate-400 flex-shrink-0" />}
@@ -570,6 +570,7 @@ return (
                         <span className="text-xs font-medium text-amber-600">Add specifications</span>
                       )}
                     </button>
+                    {specActions}
                   </div>
 
                   {/* Expanded specs — only the specs this product type uses.
@@ -642,7 +643,7 @@ return (
                     </div>
                   )}
 
-                  {children && <div className="border-t border-slate-100 px-4 py-3 space-y-4">{children}</div>}
+                  {children && showExtras && <div className="border-t border-slate-100 px-4 py-3 space-y-4">{children}</div>}
 
                   {/* Step straight to the next opening — closes this card,
                       opens that one and puts it at the top. Walking a house

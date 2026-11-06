@@ -5,7 +5,7 @@ import {resolveMeasureEntry} from '../../lib/measureMath';
 import {markLineCheckMeasured,markLinePlanEstimate} from '../../store/data';
 import {useRef,useState,useEffect,useImperativeHandle} from 'react';
 import {v4 as uuidv4} from 'uuid';
-import {X,Loader2,ExternalLink,ArrowUp,ArrowDown,Trash2} from 'lucide-react';
+import {X,Loader2,ExternalLink,ArrowUp,ArrowDown,Trash2,MoreHorizontal} from 'lucide-react';
 import {getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {supabase} from '../../lib/supabase';
@@ -38,6 +38,8 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [removedIds,setRemovedIds]=useState(restoredDraft?.removedIds || []);
   const [lineOrder,setLineOrder]=useState(restoredDraft?.lineOrder || null);
   const [confirmRemove,setConfirmRemove]=useState(null);
+  const [toolMenu,setToolMenu]=useState(null);
+  const [openingTool,setOpeningTool]=useState(null);
   const [activeId,setActiveId]=useState(()=>initialItemId?(sheet?.lineItems?.find(l=>l.takeoffItemId===initialItemId)?.id || ''):(restoredDraft?.activeId || ''));
   const [selected,setSelected]=useState(new Set());
   const [filter,setFilter]=useState('');
@@ -203,6 +205,12 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
       <div className="space-y-3">{filtered.map(line=>{const gaps=openingGaps(line),idx=lines.findIndex(l=>l.id===line.id);return <section key={line.id}>
         <div className="mb-1 flex items-center gap-2 px-1"><input type="checkbox" aria-label={`Select ${line.location}`} checked={selected.has(line.id)} onChange={()=>toggle(setSelected,line.id)}/><span className="text-xs text-amber-700">{gaps.pricing.length?`For pricing: ${gaps.pricing.join(', ')}`:'Pricing specifications recorded'}</span></div>
         <MeasureSheetOpeningCard item={line} idx={idx} productTypes={types} sheetId={sheet.id} lineCount={lines.length}
+          showExtras={Boolean(confirmRemove===line.id || openingTool?.lineId===line.id || line.planRevisionReview || line.takeoffRemoved || Object.keys(line.pendingPlanChanges || {}).length || (embeddedInPlan && !line.takeoffItemId))}
+          specActions={<div className="relative flex shrink-0 items-center">
+            <button type="button" aria-label={`Remove opening ${line.location || ''}`} title="Remove opening" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={()=>setConfirmRemove(line.id)}><Trash2 size={15}/></button>
+            <button type="button" aria-label={`Opening tools for ${line.location || 'opening'}`} aria-haspopup="menu" aria-expanded={toolMenu===line.id} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={()=>setToolMenu(toolMenu===line.id?null:line.id)}><MoreHorizontal size={17}/></button>
+            {toolMenu===line.id && <><div className="fixed inset-0 z-40" onClick={()=>setToolMenu(null)}/><div role="menu" aria-label="Opening tools" className="absolute right-0 top-full z-50 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl" onKeyDown={e=>{if(e.key==='Escape')setToolMenu(null);}}>{['Plan references','Size adjustments','Change history','Opening count'].map(label=><button key={label} type="button" role="menuitem" className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-xs text-slate-600 hover:bg-slate-50" onClick={()=>{setOpeningTool({lineId:line.id,label});setToolMenu(null);}}>{label}</button>)}</div></>}
+          </div>}
           onMeasurePlan={onPlace ? dimension=>{if(dirty){setError('Save your changes before measuring this opening.');return;}onPlace(line.id,dimension,sheet.id);} : undefined}
           cardOpen={activeId===line.id} isExpanded={expandedSpecs.has(line.id)} otherOpen={otherSpecs.has(line.id)}
           nextItem={filtered[filtered.findIndex(l=>l.id===line.id)+1]}
@@ -218,26 +226,27 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
           {line.takeoffRemoved && <div className="rounded-lg bg-amber-50 p-3 text-sm">This opening was removed from the current plan markup. Its sheet details are retained. Reposition it or confirm the scope before pricing.</div>}
           {Object.entries(line.pendingPlanChanges || {}).map(([key,value])=><div key={key} className="rounded-lg border border-amber-200 p-3 text-sm"><p>Plan proposes {key==='widthMm'?'width':key==='dropMm'?'drop':key}: <strong>{value.value}</strong>; current answer: <strong>{line[key] || '—'}</strong>.</p><p className="text-xs text-slate-500">{value.fileName} · p{value.page} · r{value.revision} · {value.reason}</p><div className="mt-2 flex gap-2"><button className={secondary} onClick={()=>acceptPlanChange(key,value)}>Use plan value (provisional)</button><button className={secondary} onClick={()=>{const next={...line.pendingPlanChanges};delete next[key];patch(line.id,{pendingPlanChanges:next,reviewedPlanValues:{...line.reviewedPlanValues,[key]:value.value}});}}>Keep my answer</button></div></div>)}
           {confirmRemove===line.id && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-100 p-3"><span className="text-xs text-slate-500">Remove {line.location || 'this opening'} and its plan marks?</span><button type="button" className="min-h-11 rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700" onClick={()=>removeOpening(line.id)}>Confirm remove</button><button type="button" className={secondary} onClick={()=>setConfirmRemove(null)}>Keep opening</button></div>}
-          <div className="relative">
-            <button type="button" aria-label={`Remove opening ${line.location || ''}`} title="Remove opening" className="absolute right-0 top-0 z-10 flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={()=>setConfirmRemove(line.id)}><Trash2 size={15}/></button>
-          <details className="opening-more-options rounded-xl border border-slate-200">
-            <summary className="min-h-11 cursor-pointer pl-3 pr-12 py-3 text-xs font-medium text-slate-600">More options</summary>
-            <div className="opening-content-enter space-y-3 border-t border-slate-100 p-3">
+          {openingTool?.lineId===line.id && <div className="opening-content-enter space-y-3">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-slate-600">{openingTool.label}</h3><button type="button" aria-label="Close opening tool" className="flex h-11 w-11 items-center justify-center text-slate-400" onClick={()=>setOpeningTool(null)}><X size={16}/></button></div>
+            {openingTool.label==='Opening count' && <>
           <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={!isScopePlaceholder(line)} onChange={e=>patch(line.id,{quantityConfirmed:e.target.checked,scopePlaceholder:!e.target.checked,...(isScopePlaceholder(line) && !line.measureSource?{measureSource:'plan'}:{})})}/>Opening count and mapping confirmed</label>
-          {onJump && line.takeoffPage && <button className={secondary} onClick={()=>{if(dirty && !embeddedInPlan){setError('Save or discard your answers before returning to the plan.');return;}onJump(line.takeoffPage,line.takeoffItemId);}}>Show on plan · page {line.takeoffPage}</button>}
-          <details className="rounded-xl border border-slate-200 p-3">
-            <summary className="cursor-pointer text-xs font-medium text-slate-500">Optional size adjustments</summary>
+            </>}
+            {openingTool.label==='Size adjustments' && <>
+          <div className="space-y-3">
             <p className="my-3 text-xs text-slate-500">Plan dimensions are estimates for quoting. Final manufacturing sizes and allowances can be confirmed at the site check measure.</p>
             <MakeSizeCalculator key={line.id} line={line} onApply={values=>patch(line.id,values)} onInputsChange={inputs=>patch(line.id,{makeSizeCalculation:{inputs,reviewed:false}})}/>
-          </details>
+          </div>
+            </>}
+            {openingTool.label==='Plan references' && <>
+          {onJump && line.takeoffPage && <button className={secondary} onClick={()=>{if(dirty && !embeddedInPlan){setError('Save or discard your answers before returning to the plan.');return;}onJump(line.takeoffPage,line.takeoffItemId);}}>Show on plan · page {line.takeoffPage}</button>}
           <button className={secondary} onClick={()=>{setQuery(line.location || '');setTab('Plan evidence');}}>Find heights / schedules in plans</button>
           {!!line.planSources?.length && <div className="space-y-2"><h3 className="text-sm font-semibold">Plan references</h3>{line.planSources.map((s,i)=><div key={i} className="rounded-lg bg-slate-50 p-3 text-xs"><p>{s.fileName} · revision {s.revision} · page {s.page}</p><p className="whitespace-pre-wrap mt-1">{s.excerpt}</p>{onJump && <button className="mt-1 underline" onClick={()=>{if(dirty && !embeddedInPlan){setError('Save your answers before opening this drawing.');return;}onJump(s.page);}}>Open source drawing</button>}</div>)}</div>}
           {!!line.briefEvidence?.length && <details><summary className="cursor-pointer text-xs text-slate-500">Customer brief evidence</summary>{line.briefEvidence.map((e,i)=><p key={i} className="mt-2 text-xs">{e.excerpt}</p>)}</details>}
-          {!!line.specHistory?.length && <details><summary className="cursor-pointer text-xs text-slate-500">Change history ({line.specHistory.length})</summary>{[...line.specHistory].reverse().map((h,i)=><div key={i} className="mt-2 rounded-lg bg-slate-50 p-3 text-xs"><p>{h.at} · {h.by} · {h.source}</p>{h.changes.map(c=><p key={c.field}>{c.field}: {JSON.stringify(c.from)} → {JSON.stringify(c.to)}</p>)}<button className="mt-1 underline" onClick={()=>patch(line.id,Object.fromEntries(h.changes.map(c=>[c.field,c.from])))}>Restore these previous values to my unsaved answers</button></div>)}</details>}
-
-            </div>
-          </details>
-          </div>
+            </>}
+            {openingTool.label==='Change history' && <>
+          {!!line.specHistory?.length && <details><summary className="cursor-pointer text-xs text-slate-500">Change history ({line.specHistory.length})</summary>{[...line.specHistory].reverse().map((h,i)=><div key={i} className="mt-2 rounded-lg bg-slate-50 p-3 text-xs"><p>{h.at} · {h.by} · {h.source}</p>{h.changes.map(c=><p key={c.field}>{c.field}: {JSON.stringify(c.from)} → {JSON.stringify(c.to)}</p>)}<button className="mt-1 underline" onClick={()=>patch(line.id,Object.fromEntries(h.changes.map(c=>[c.field,c.from])))}>Restore these previous values to my unsaved answers</button></div>)}</details>}              {!line.specHistory?.length && <p className="text-xs text-slate-400">No changes recorded yet.</p>}
+            </>}
+          </div>}
         </MeasureSheetOpeningCard>
       </section>;})}</div>
     </>}
