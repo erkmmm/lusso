@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {arrangeOpenings,arrangePlan,measureOpening} from '../src/lib/planOpeningActions.js';
+import {arrangeOpenings,arrangePlan,measureOpening,moveOpeningOrder} from '../src/lib/planOpeningActions.js';
 const lines=[{id:'a',location:'Living',fabricColour:'Chosen sheer',widthMm:1200,dropMm:2400,takeoffItemId:'i',takeoffGroup:'item:i'}, {id:'b',location:'Bedroom',fabricColour:'Chosen blockout',takeoffGroup:'Bedroom'},{id:'c',location:'Office'}];
 test('room order keeps all openings, all specs and stable ids, including ones absent from the order list',()=>{
  const result=arrangeOpenings(lines,{orderIds:['c','a']});assert.deepEqual(result.map(l=>l.id),['c','a','b']);assert.equal(result[1].fabricColour,'Chosen sheer');assert.equal(result[1].sortOrder,1);assert.equal(lines[0].sortOrder,undefined);
@@ -53,4 +53,13 @@ test('bulk removal removes selected linked and loose openings while retaining un
  const empty=arrangeOpenings(original,{removedIds:original.map(l=>l.id)});
  const cleared=arrangePlan(plan,original,empty,empty,rows);
  assert.equal(empty.length,0);assert.deepEqual(cleared.items.map(i=>i.id),['office']);assert.deepEqual(cleared.measurements.map(m=>m.id),['office-width']);
+});
+
+test('drag order moves before or after a visible room without losing hidden rooms or changing the source',()=>{
+ const order=['living','hidden','bedroom','office'];
+ assert.deepEqual(moveOpeningOrder(order,'office','living'),['office','living','hidden','bedroom']);
+ assert.deepEqual(moveOpeningOrder(order,'living','bedroom',true),['hidden','bedroom','living','office']);
+ assert.deepEqual(moveOpeningOrder(order,'office','bedroom',true),order);
+ assert.deepEqual(moveOpeningOrder(order,'missing','living'),order);
+ assert.deepEqual(order,['living','hidden','bedroom','office']);
 });

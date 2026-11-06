@@ -1,3 +1,6 @@
+import {motion,useReducedMotion} from 'motion/react';
+import OpeningReorderHandle from './OpeningReorderHandle';
+import {moveOpeningOrder} from '../../lib/planOpeningActions';
 import {arrangeOpenings} from '../../lib/planOpeningActions';
 import OpeningQuestions from './OpeningQuestions';
 import MeasureSheetOpeningCard from '../MeasureSheetOpeningCard';
@@ -5,7 +8,7 @@ import {resolveMeasureEntry} from '../../lib/measureMath';
 import {markLineCheckMeasured,markLinePlanEstimate} from '../../store/data';
 import {useRef,useState,useEffect,useImperativeHandle} from 'react';
 import {v4 as uuidv4} from 'uuid';
-import {X,Loader2,ExternalLink,ArrowUp,ArrowDown,Trash2,MoreHorizontal} from 'lucide-react';
+import {X,Loader2,ExternalLink,Trash2,MoreHorizontal} from 'lucide-react';
 import {getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {supabase} from '../../lib/supabase';
@@ -28,7 +31,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const restoredDraft=savedDraft?.sheetId===sheet?.id?savedDraft:null;
   const baseline=useRef(restoredDraft?.baseUpdatedAt || sheet?.updatedAt);
   useEffect(()=>{if(!baseline.current && sheet?.updatedAt) baseline.current=sheet.updatedAt;},[sheet?.updatedAt]);
-  const [tab,setTab]=useState(restoredDraft?.tab==='Bulk edit'?'Openings':(restoredDraft?.tab || 'Openings'));
+  const [tab,setTab]=useState(['Bulk edit','Room order'].includes(restoredDraft?.tab)?'Openings':(restoredDraft?.tab || 'Openings'));
   const [showAll,setShowAll]=useState(false);
   const questionsView=answersOnly && !showAll;
   const [expandedSpecs,setExpandedSpecs]=useState(new Set());
@@ -37,6 +40,8 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [additions,setAdditions]=useState(restoredDraft?.additions || []);
   const [removedIds,setRemovedIds]=useState(restoredDraft?.removedIds || []);
   const [lineOrder,setLineOrder]=useState(restoredDraft?.lineOrder || null);
+  const [dragTarget,setDragTarget]=useState(null);
+  const reducedMotion=useReducedMotion();
   const [confirmRemove,setConfirmRemove]=useState(null);
   const [toolMenu,setToolMenu]=useState(null);
   const [openingTool,setOpeningTool]=useState(null);
@@ -114,9 +119,9 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     setMessage(`${removed.size} opening${removed.size===1?'':'s'} removed from this draft. Save changes to apply to the sheet and plan.`);
   }
   function removeOpening(id){removeOpenings([id]);}
-  function moveOpening(id,position){
-    const ids=lines.map(l=>l.id),from=ids.indexOf(id);if(from<0 || position<0 || position>=ids.length)return;
-    ids.splice(from,1);ids.splice(position,0,id);setLineOrder(ids);setMessage('Room order updated. Save changes to apply it.');
+  function dropOpening(id,targetId,after){
+    setLineOrder(order=>moveOpeningOrder(order || lines.map(line=>line.id),id,targetId,after));
+    setMessage('Room order updated. Save changes to apply it.');
   }
   async function save() {
     setBusy(true);setError('');setMessage('');
@@ -198,21 +203,21 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     <div className="opening-workspace-heading flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-base lg:text-lg font-semibold">{questionsView?'Details to complete':'Openings & specifications'}</h2><p className="mt-1 text-xs text-slate-500">{questionsView?'Only the boxes that need an answer are shown here.':'Changes are saved only when you choose Save.'}</p></div>{embeddedInPlan && dirty && <button aria-label="Save opening answers" disabled={busy} onClick={save} className={`${action} shrink-0 min-h-11`}>Save</button>}{onClose && <button className="shrink-0 min-w-11 min-h-11 flex items-center justify-center" aria-label="Close opening editor" onClick={close}><X size={20}/></button>}</div>
     {!sheetId && sheets.length>1 && <label className="block text-xs font-medium">Measure sheet<select className={`${inputClass} mt-1`} value={chosenSheetId || ''} onChange={e=>{if(dirty){setError('Save your answers before switching sheets.');return;}const target=sheets.find(s=>s.id===e.target.value);setChosenSheetId(target.id);baseline.current=target.updatedAt;setSelected(new Set());setActiveId('');setSuggestions([]);setMessage('');}}>{sheets.map(s=><option key={s.id} value={s.id}>{s.title || s.name || s.measureDate || s.id} · {(s.lineItems || []).length} entries</option>)}</select></label>}
     {answersOnly && <button type="button" onClick={()=>setShowAll(value=>!value)} className="text-xs text-slate-500 underline">{showAll?'Show only boxes needing an answer':'Show all specifications'}</button>}
-    {!questionsView && <div className="opening-workspace-tabs flex flex-wrap gap-2">{['Openings','Room order','Customer brief','Plan evidence'].map(t=><button key={t} onClick={()=>{setTab(t);setSelectionStage('idle');setBulkRemoval(null);setBulkPreview(null);}} className={`${secondary} ${tab===t?'bg-amber-50 border-amber-300 text-amber-800':''}`}>{t}</button>)}</div>}
+    {!questionsView && <div className="opening-workspace-tabs flex flex-wrap gap-2">{['Openings','Customer brief','Plan evidence'].map(t=><button key={t} onClick={()=>{setTab(t);setSelectionStage('idle');setBulkRemoval(null);setBulkPreview(null);}} className={`${secondary} ${tab===t?'bg-amber-50 border-amber-300 text-amber-800':''}`}>{t}</button>)}</div>}
     {onDraftChange && dirty && <button type="button" className="text-xs text-slate-500 underline" onClick={()=>{if(!window.confirm('Discard your unsaved opening answers? Saved measure-sheet details are kept.'))return;setFills({});setAdditions([]);setBriefNote('');setRemovedIds([]);setLineOrder(null);baseline.current=sheet.updatedAt;setError('');setMessage('Unsaved opening answers discarded.');}}>Discard unsaved opening answers</button>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
     <div key={questionsView?'questions':tab} className="opening-content-enter">
     {questionsView?<OpeningQuestions lines={lines} savedLines={stored} productTypes={types} onChange={field} onReview={id=>{setShowAll(true);setTab('Openings');chooseActive(id);setExpandedSpecs(prev=>new Set([...prev,id]));}}/>:<>
 
-    {tab==='Room order' && <div className="space-y-3"><p className="text-xs text-slate-500">Move rooms up or down, or choose a position. This order is shared with the measure sheet. Save changes when finished.</p>{lines.map((line,index)=><div key={line.id} className="flex items-center gap-2 rounded-xl border border-slate-200 p-2"><span className="w-6 shrink-0 text-center text-xs text-slate-500">{index+1}</span><span className="min-w-0 flex-1 truncate text-sm font-medium">{line.location || 'Unnamed opening'}</span><select aria-label={`Position for ${line.location}`} className="min-h-11 rounded-lg border border-slate-200 bg-white px-2 text-sm" value={index} onChange={e=>moveOpening(line.id,Number(e.target.value))}>{lines.map((l,i)=><option key={l.id} value={i}>{i+1}</option>)}</select><button className={`${secondary} min-h-11 min-w-11`} aria-label={`Move ${line.location} up`} disabled={index===0} onClick={()=>moveOpening(line.id,index-1)}><ArrowUp size={16}/></button><button className={`${secondary} min-h-11 min-w-11`} aria-label={`Move ${line.location} down`} disabled={index===lines.length-1} onClick={()=>moveOpening(line.id,index+1)}><ArrowDown size={16}/></button></div>)}</div>}
+
     {tab==='Openings' && ['idle','select'].includes(selectionStage) && <>
       {!selecting && <details open={embeddedInPlan?undefined:true} className="rounded-xl bg-slate-50 p-3"><summary className="cursor-pointer text-sm font-medium min-h-8">Missing details & filters</summary><p className="mt-2 text-sm font-medium">{lines.length} opening / scope entries · {lines.filter(l=>isScopePlaceholder(l)).length} need opening count or mapping confirmed</p><div className="mt-2 flex flex-wrap gap-2">{groups.map(g=><button key={`${g.stage}:${g.label}`} onClick={()=>setFilter(g.label)} className={`rounded-full border px-2 py-1 text-xs ${g.stage==='pricing'?'border-amber-200 text-amber-800':'border-slate-200 text-slate-500'}`}>{g.lineIds.length} · {g.label}{g.stage==='ordering'?' · before ordering':''}</button>)}</div></details>}
       <div className="flex items-end gap-2"><div className="min-w-0 flex-1"><Field label="Find room or missing decision" value={filter} onChange={setFilter}/></div>{!selecting && <button type="button" className={`${secondary} min-h-11 shrink-0`} onClick={()=>{setSelectionStage('select');setSelected(new Set());setBulkRemoval(null);setBulkPreview(null);setActiveId('');}}>Select</button>}</div>
       {selecting && <div className="flex items-center justify-between gap-2 text-xs"><label className="flex min-h-11 items-center gap-2 text-slate-600"><input type="checkbox" aria-label={filter?'Select all shown rooms':'Select all rooms'} checked={filtered.length>0 && filtered.every(line=>selected.has(line.id))} onChange={e=>{const checked=e.target.checked;setSelected(current=>{const next=new Set(current);for(const line of filtered)checked?next.add(line.id):next.delete(line.id);return next;});}}/>Select all{filter?' shown':''}</label><span className="text-slate-500">{lines.filter(line=>selected.has(line.id)).length} selected</span></div>}
-      <div className="space-y-3">{filtered.map(line=>{const gaps=openingGaps(line),idx=lines.findIndex(l=>l.id===line.id);if(selecting)return <label key={line.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border p-3 ${selected.has(line.id)?'border-amber-300 bg-amber-50':'border-slate-200'}`}><input type="checkbox" aria-label={`Select ${line.location}`} checked={selected.has(line.id)} onChange={()=>toggle(setSelected,line.id)}/><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{line.location || 'Unnamed opening'}</span><span className="block truncate text-xs text-slate-500">{line.productNameSnapshot || 'Product not selected'} · {line.widthMm || '—'} × {line.dropMm || '—'} mm</span></span></label>;return <section key={line.id}>
+      <div className="space-y-3">{filtered.map(line=>{const gaps=openingGaps(line),idx=lines.findIndex(l=>l.id===line.id);if(selecting)return <label key={line.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border p-3 ${selected.has(line.id)?'border-amber-300 bg-amber-50':'border-slate-200'}`}><input type="checkbox" aria-label={`Select ${line.location}`} checked={selected.has(line.id)} onChange={()=>toggle(setSelected,line.id)}/><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{line.location || 'Unnamed opening'}</span><span className="block truncate text-xs text-slate-500">{line.productNameSnapshot || 'Product not selected'} · {line.widthMm || '—'} × {line.dropMm || '—'} mm</span></span></label>;return <motion.section layout={!reducedMotion} transition={{duration:0.18}} key={line.id} data-opening-order-id={line.id} className={dragTarget?.id===line.id?(dragTarget.after?'border-b-2 border-amber-400':'border-t-2 border-amber-400'):''}>
         <div className="mb-1 flex items-center gap-2 px-1">{selecting && <input type="checkbox" aria-label={`Select ${line.location}`} checked={selected.has(line.id)} onChange={()=>{toggle(setSelected,line.id);setBulkRemoval(null);}}/>}<span className="text-xs text-amber-700">{gaps.pricing.length?`Missing before pricing: ${gaps.pricing.join(', ')}`:'Pricing details complete'}</span></div>
-        <MeasureSheetOpeningCard item={line} idx={idx} productTypes={types} sheetId={sheet.id} lineCount={lines.length}
+        <MeasureSheetOpeningCard dragHandle={<OpeningReorderHandle id={line.id} label={line.location} onDrop={dropOpening} onTarget={setDragTarget} onNudge={direction=>{const target=lines[idx+direction];if(target)dropOpening(line.id,target.id,direction>0);}}/>} item={line} idx={idx} productTypes={types} sheetId={sheet.id} lineCount={lines.length}
           showExtras={Boolean(confirmRemove===line.id || openingTool?.lineId===line.id || line.planRevisionReview || line.takeoffRemoved || Object.keys(line.pendingPlanChanges || {}).length || (embeddedInPlan && !line.takeoffItemId))}
           specActions={<div className="relative flex shrink-0 items-center">
             <button type="button" aria-label={`Remove opening ${line.location || ''}`} title="Remove opening" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={()=>setConfirmRemove(line.id)}><Trash2 size={15}/></button>
@@ -256,7 +261,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
             </>}
           </div>}
         </MeasureSheetOpeningCard>
-      </section>;})}</div>
+      </motion.section>;})}</div>
     </>}
     {tab==='Openings' && ['edit','delete'].includes(selectionStage) && <div className="opening-content-enter space-y-4">
       <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{lines.filter(line=>selected.has(line.id)).length} rooms selected</h3><button type="button" className="min-h-11 text-xs text-slate-500 underline" onClick={()=>{setSelectionStage('select');setBulkRemoval(null);setBulkPreview(null);}}>Change selection</button></div>

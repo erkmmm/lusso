@@ -131,7 +131,7 @@ function OptionFamilyPicker({ item, productType, onAdd }) {
   );
 }
 
-function LineSummary({ item, idx, open, issues, onToggle }) {
+function LineSummary({ item, idx, open, issues, onToggle,dragHandle }) {
   const size = item.widthMm && item.dropMm
     ? `${item.widthMm} × ${item.dropMm}`
     : item.widthMm || item.dropMm
@@ -154,9 +154,9 @@ function LineSummary({ item, idx, open, issues, onToggle }) {
     // the top-left, right behind the number badge. Inheriting matches both
     // states for free: all four corners when collapsed (parent is the
     // rounded-xl card), top two only when open (parent is rounded-t-xl).
-    <button type="button" onClick={onToggle}
+    <div className="flex items-center rounded-[inherit]">{dragHandle}<button type="button" onClick={onToggle}
       aria-expanded={open}
-      className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left hover:bg-amber-50/60 transition-colors rounded-[inherit]">
+      className="min-w-0 flex-1 flex items-center gap-2.5 px-3 py-2.5 text-left hover:bg-amber-50/60 transition-colors rounded-[inherit]">
       <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${
         open ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'
       }`}>{idx + 1}</span>
@@ -214,7 +214,7 @@ function LineSummary({ item, idx, open, issues, onToggle }) {
       {open
         ? <ChevronUp size={15} className="text-slate-400 flex-shrink-0" />
         : <ChevronDown size={15} className="text-slate-300 flex-shrink-0" />}
-    </button>
+    </button></div>
   );
 }
 
@@ -335,7 +335,7 @@ function specSummary(item, productType) {
 }
 
 
-export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,specActions,showExtras=true,children}) {
+export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,specActions,dragHandle,showExtras=true,children}) {
   const setLineItem=(index,key,value)=>{
     writeLineItem(index,key,value);
     if(key==='curtainLayers') {
@@ -362,7 +362,7 @@ return (
                   {/* Collapsed: the whole card is this one row. */}
                   {!cardOpen && (
                     <LineSummary item={item} idx={idx} open={false}
-                      issues={limitIssues[item.id]} onToggle={() => toggleCard(item.id)} />
+                      dragHandle={dragHandle} issues={limitIssues[item.id]} onToggle={() => toggleCard(item.id)} />
                   )}
 
                   {cardOpen && <div className="opening-content-enter">
@@ -371,7 +371,7 @@ return (
                       see which room you're in — the thing that was missing. */}
                   <div className="opening-card-heading sticky top-0 z-20 border-b border-slate-200 rounded-t-xl">
                     <LineSummary item={item} idx={idx} open
-                      issues={limitIssues[item.id]} onToggle={() => toggleCard(item.id)} />
+                      dragHandle={dragHandle} issues={limitIssues[item.id]} onToggle={() => toggleCard(item.id)} />
                   </div>
 
                   {/* Item header. The row actions used to share this flex row

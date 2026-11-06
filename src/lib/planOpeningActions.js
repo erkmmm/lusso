@@ -44,3 +44,10 @@ export function measureOpening(takeoff,line,measurement,{itemId,dimension='width
  else {const pending={...line.pendingPlanChanges};delete pending[field];Object.assign(patch,{[field]:value,measureSource:'plan',pendingPlanChanges:pending});if(line.makeSizeCalculation)patch.makeSizeCalculation={...line.makeSizeCalculation,reviewed:false,reviewedAt:null};}
  return {takeoff:{...takeoff,items:existing?(takeoff.items || []).map(i=>i.id===id?item:i):[...(takeoff.items || []),item],measurements},patch,itemId:id};
 }
+
+/** Move one opening relative to another without dropping filtered-out rooms. */
+export function moveOpeningOrder(order,id,targetId,after=false){
+ if(id===targetId || !order.includes(id) || !order.includes(targetId))return order;
+ const next=order.filter(key=>key!==id),target=next.indexOf(targetId);
+ next.splice(target+(after?1:0),0,id);return next;
+}
