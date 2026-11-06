@@ -1,11 +1,12 @@
+import {arrangeOpenings} from '../../lib/planOpeningActions';
 import OpeningQuestions from './OpeningQuestions';
 import MeasureSheetOpeningCard from '../MeasureSheetOpeningCard';
 import {resolveMeasureEntry} from '../../lib/measureMath';
 import {markLineCheckMeasured,markLinePlanEstimate} from '../../store/data';
 import {useRef,useState,useEffect,useImperativeHandle} from 'react';
 import {v4 as uuidv4} from 'uuid';
-import {X,Loader2,ExternalLink} from 'lucide-react';
-import {getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
+import {X,Loader2,ExternalLink,ArrowUp,ArrowDown,Trash2} from 'lucide-react';
+import {getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {supabase} from '../../lib/supabase';
 import {useDataRefresh} from '../../hooks/useDataRefresh';
@@ -34,6 +35,9 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [otherSpecs,setOtherSpecs]=useState(new Set());
   const [fills,setFills]=useState(restoredDraft?.fills || {});
   const [additions,setAdditions]=useState(restoredDraft?.additions || []);
+  const [removedIds,setRemovedIds]=useState(restoredDraft?.removedIds || []);
+  const [lineOrder,setLineOrder]=useState(restoredDraft?.lineOrder || null);
+  const [confirmRemove,setConfirmRemove]=useState(null);
   const [activeId,setActiveId]=useState(()=>initialItemId?(sheet?.lineItems?.find(l=>l.takeoffItemId===initialItemId)?.id || ''):(restoredDraft?.activeId || ''));
   const [selected,setSelected]=useState(new Set());
   const [filter,setFilter]=useState('');
@@ -55,7 +59,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [referenceBasis,setReferenceBasis]=useState('');
   const types=getProductTypes().filter(p=>p.isActive!==false);
   const stored=[...(sheet?.lineItems || []),...additions];
-  const lines=stored.map(l=>({...l,...fills[l.id]}));
+  const lines=arrangeOpenings(stored.map(l=>({...l,...fills[l.id]})),{removedIds:removedIds.filter(id=>stored.some(l=>l.id===id)),orderIds:lineOrder?.filter(id=>stored.some(l=>l.id===id))});
   const active=lines.find(l=>l.id===activeId);
   const [previousItemId,setPreviousItemId]=useState(initialItemId);
   if(previousItemId!==initialItemId){
@@ -71,11 +75,11 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     if(embeddedInPlan && activeId)editorRoot.current?.querySelector(`[data-line-card="${CSS.escape(activeId)}"]`)?.scrollIntoView({block:'nearest'});
   },[activeId,embeddedInPlan]);
   const groups=readiness(lines);
-  const dirty=Object.keys(fills).length>0 || additions.length>0 || Boolean(briefNote);
+  const dirty=Object.keys(fills).length>0 || additions.length>0 || Boolean(briefNote) || removedIds.length>0 || lineOrder!==null;
   useEffect(()=>{
     if(!onDraftChange || !sheet?.id)return;
-    onDraftChange({sheetId:sheet.id,baseUpdatedAt:baseline.current,fills,additions,briefNote,brief,activeId,tab});
-  },[sheet?.id,fills,additions,briefNote,brief,activeId,tab,onDraftChange]);
+    onDraftChange({sheetId:sheet.id,baseUpdatedAt:baseline.current,fills,additions,briefNote,brief,activeId,tab,removedIds,lineOrder});
+  },[sheet?.id,fills,additions,briefNote,brief,activeId,tab,removedIds,lineOrder,onDraftChange]);
   useEffect(()=>{if(onDraftChange)onEditing(dirty);},[dirty,onDraftChange,onEditing]);
   useEffect(()=>{if(!dirty)return;const warn=event=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
   function chooseActive(id){setActiveId(id);setReferenceHeight('');setReferenceBasis('');setHeightSuggestions([]);}
@@ -97,6 +101,14 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     patch(id,values);
   }
   const toggle=(set,id)=>set(prev=>{const next=new Set(prev);next.has(id)?next.delete(id):next.add(id);return next;});
+  function removeOpening(id){
+    setRemovedIds(ids=>[...new Set([...ids,id])]);setLineOrder(order=>order?.filter(key=>key!==id) || null);
+    if(activeId===id)setActiveId('');setConfirmRemove(null);setMessage('Opening removed from this draft. Save changes to apply it to the sheet and plan.');
+  }
+  function moveOpening(id,position){
+    const ids=lines.map(l=>l.id),from=ids.indexOf(id);if(from<0 || position<0 || position>=ids.length)return;
+    ids.splice(from,1);ids.splice(position,0,id);setLineOrder(ids);setMessage('Room order updated. Save changes to apply it.');
+  }
   async function save() {
     setBusy(true);setError('');setMessage('');
     try {
@@ -110,14 +122,15 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
         if(changes[line.id]?.quantity!==undefined) changes[line.id]={...changes[line.id],quantity:Number(changes[line.id].quantity)};
         for(const key of ['widthMm','dropMm']) if(changes[line.id]?.[key]!==undefined && hasValue(changes[line.id][key]) && !(Number(changes[line.id][key])>0)) throw new Error(`Check ${line.location}'s ${key==='widthMm'?'width':'drop'}.`);
       }
-      const newLines=additions.map(l=>({...l,...fills[l.id]}));
-      const saved=saveOpeningChanges(jobId,changes,{sheetId:sheet.id,baseUpdatedAt:baseline.current,by:displayName,source:'Plan / opening review',newLines,internalNote:briefNote});
+      const newLines=additions.filter(l=>!removedIds.includes(l.id)).map(l=>({...l,...fills[l.id]}));
+      const saved=saveOpeningChanges(jobId,changes,{sheetId:sheet.id,baseUpdatedAt:baseline.current,by:displayName,source:'Plan / opening review',newLines,internalNote:briefNote,removedLineIds:removedIds.filter(id=>sheet.lineItems.some(l=>l.id===id)),lineOrder});
       if(saved?.__conflict) throw new Error('A newer sheet was saved. Reopen this editor to compare your answers.');
       baseline.current=saved.updatedAt;
-      await syncNow([{table:'measure_sheets',record:saved}]);
+      const plan=(removedIds.length || lineOrder)?getTakeoffByJob(jobId):null;
+      await syncNow([...(plan?[{table:'takeoffs',record:plan}]:[]),{table:'measure_sheets',record:saved}],{sequential:true});
       const verify=await supabase.from('measure_sheets').select('updated_at').eq('id',saved.id).single();
       if(verify.error || Date.parse(verify.data.updated_at)!==Date.parse(saved.updatedAt)) throw new Error('Saved on this Mac; the online save could not be confirmed. Check the connection and save again.');
-      setFills({});setAdditions([]);setBriefNote('');setMessage('Answers saved and confirmed online.');onEditing(false);onSaved({...saved,updatedAt:verify.data.updated_at});
+      setFills({});setAdditions([]);setBriefNote('');setRemovedIds([]);setLineOrder(null);setMessage('Changes saved and confirmed online.');onEditing(false);onSaved({...saved,updatedAt:verify.data.updated_at});
     } catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   async function analyseBrief() {
@@ -173,16 +186,17 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const bulkEditor={...(bulkType?{productTypeId:bulkType.productTypeId,productNameSnapshot:bulkType.productNameSnapshot}:{}),...bulk};
   const filtered=lines.filter(l=>!filter || `${l.location} ${openingGaps(l).pricing.join(' ')} ${openingGaps(l).ordering.join(' ')}`.toLowerCase().includes(filter.toLowerCase()));
   return <fieldset ref={editorRoot} disabled={busy} className="opening-workspace min-w-0 w-full space-y-4 text-slate-800">
-    <div className="opening-workspace-heading flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-base lg:text-lg font-semibold">{questionsView?'Details to complete':'Openings & specifications'}</h2><p className="mt-1 text-xs text-slate-500">{questionsView?'Only the boxes that need an answer are shown here.':'Changes are saved only when you choose Save answers.'}</p></div>{embeddedInPlan && dirty && <button aria-label="Save opening answers" disabled={busy} onClick={save} className={`${action} shrink-0 min-h-11`}>Save</button>}{onClose && <button className="shrink-0 min-w-11 min-h-11 flex items-center justify-center" aria-label="Close opening editor" onClick={close}><X size={20}/></button>}</div>
+    <div className="opening-workspace-heading flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-base lg:text-lg font-semibold">{questionsView?'Details to complete':'Openings & specifications'}</h2><p className="mt-1 text-xs text-slate-500">{questionsView?'Only the boxes that need an answer are shown here.':'Changes are saved only when you choose Save.'}</p></div>{embeddedInPlan && dirty && <button aria-label="Save opening answers" disabled={busy} onClick={save} className={`${action} shrink-0 min-h-11`}>Save</button>}{onClose && <button className="shrink-0 min-w-11 min-h-11 flex items-center justify-center" aria-label="Close opening editor" onClick={close}><X size={20}/></button>}</div>
     {!sheetId && sheets.length>1 && <label className="block text-xs font-medium">Measure sheet<select className={`${inputClass} mt-1`} value={chosenSheetId || ''} onChange={e=>{if(dirty){setError('Save your answers before switching sheets.');return;}const target=sheets.find(s=>s.id===e.target.value);setChosenSheetId(target.id);baseline.current=target.updatedAt;setSelected(new Set());setActiveId('');setSuggestions([]);setMessage('');}}>{sheets.map(s=><option key={s.id} value={s.id}>{s.title || s.name || s.measureDate || s.id} · {(s.lineItems || []).length} entries</option>)}</select></label>}
     {answersOnly && <button type="button" onClick={()=>setShowAll(value=>!value)} className="text-xs text-slate-500 underline">{showAll?'Show only boxes needing an answer':'Show all specifications'}</button>}
-    {!questionsView && <div className="opening-workspace-tabs flex flex-wrap gap-2">{['Openings','Bulk edit','Customer brief','Plan evidence'].map(t=><button key={t} onClick={()=>setTab(t)} className={`${secondary} ${tab===t?'bg-amber-50 border-amber-300 text-amber-800':''}`}>{t}</button>)}</div>}
-    {onDraftChange && dirty && <button type="button" className="text-xs text-slate-500 underline" onClick={()=>{if(!window.confirm('Discard your unsaved opening answers? Saved measure-sheet details are kept.'))return;setFills({});setAdditions([]);setBriefNote('');baseline.current=sheet.updatedAt;setError('');setMessage('Unsaved opening answers discarded.');}}>Discard unsaved opening answers</button>}
+    {!questionsView && <div className="opening-workspace-tabs flex flex-wrap gap-2">{['Openings','Room order','Bulk edit','Customer brief','Plan evidence'].map(t=><button key={t} onClick={()=>setTab(t)} className={`${secondary} ${tab===t?'bg-amber-50 border-amber-300 text-amber-800':''}`}>{t}</button>)}</div>}
+    {onDraftChange && dirty && <button type="button" className="text-xs text-slate-500 underline" onClick={()=>{if(!window.confirm('Discard your unsaved opening answers? Saved measure-sheet details are kept.'))return;setFills({});setAdditions([]);setBriefNote('');setRemovedIds([]);setLineOrder(null);baseline.current=sheet.updatedAt;setError('');setMessage('Unsaved opening answers discarded.');}}>Discard unsaved opening answers</button>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
     <div key={questionsView?'questions':tab} className="opening-content-enter">
     {questionsView?<OpeningQuestions lines={lines} savedLines={stored} productTypes={types} onChange={field} onReview={id=>{setShowAll(true);setTab('Openings');chooseActive(id);setExpandedSpecs(prev=>new Set([...prev,id]));}}/>:<>
 
+    {tab==='Room order' && <div className="space-y-3"><p className="text-xs text-slate-500">Move rooms up or down, or choose a position. This order is shared with the measure sheet. Save changes when finished.</p>{lines.map((line,index)=><div key={line.id} className="flex items-center gap-2 rounded-xl border border-slate-200 p-2"><span className="w-6 shrink-0 text-center text-xs text-slate-500">{index+1}</span><span className="min-w-0 flex-1 truncate text-sm font-medium">{line.location || 'Unnamed opening'}</span><select aria-label={`Position for ${line.location}`} className="min-h-11 rounded-lg border border-slate-200 bg-white px-2 text-sm" value={index} onChange={e=>moveOpening(line.id,Number(e.target.value))}>{lines.map((l,i)=><option key={l.id} value={i}>{i+1}</option>)}</select><button className={`${secondary} min-h-11 min-w-11`} aria-label={`Move ${line.location} up`} disabled={index===0} onClick={()=>moveOpening(line.id,index-1)}><ArrowUp size={16}/></button><button className={`${secondary} min-h-11 min-w-11`} aria-label={`Move ${line.location} down`} disabled={index===lines.length-1} onClick={()=>moveOpening(line.id,index+1)}><ArrowDown size={16}/></button></div>)}</div>}
     {tab==='Openings' && <>
       <details open={embeddedInPlan?undefined:true} className="rounded-xl bg-slate-50 p-3"><summary className="cursor-pointer text-sm font-medium min-h-8">Missing details & filters</summary><p className="mt-2 text-sm font-medium">{lines.length} opening / scope entries · {lines.filter(l=>isScopePlaceholder(l)).length} need opening count or mapping confirmed</p><div className="mt-2 flex flex-wrap gap-2">{groups.map(g=><button key={`${g.stage}:${g.label}`} onClick={()=>setFilter(g.label)} className={`rounded-full border px-2 py-1 text-xs ${g.stage==='pricing'?'border-amber-200 text-amber-800':'border-slate-200 text-slate-500'}`}>{g.lineIds.length} · {g.label}{g.stage==='ordering'?' · before ordering':''}</button>)}</div></details>
       <Field label="Find room or missing decision" value={filter} onChange={setFilter}/>
@@ -200,7 +214,8 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
           setLinePhotos={(_id,paths)=>patch(line.id,{photoPaths:paths})}>
           {embeddedInPlan && (!line.takeoffItemId || line.takeoffRemoved) && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">This opening is not placed on the current plan. Place it to link these specifications to a window.</p>}
           <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={!isScopePlaceholder(line)} onChange={e=>patch(line.id,{quantityConfirmed:e.target.checked,scopePlaceholder:!e.target.checked,...(isScopePlaceholder(line) && !line.measureSource?{measureSource:'plan'}:{})})}/>Opening count and mapping confirmed</label>
-          <div className="flex flex-wrap gap-2">{onJump && line.takeoffPage && <button className={secondary} onClick={()=>{if(dirty && !embeddedInPlan){setError('Save or discard your answers before returning to the plan.');return;}onJump(line.takeoffPage,line.takeoffItemId);}}>Show on plan · page {line.takeoffPage}</button>}{onPlace && !line.takeoffItemId && <button className={secondary} onClick={()=>{if(dirty){setError('Save your answers before placing this opening.');return;}onPlace(line.id);}}>Place this opening on the plan</button>}</div>
+          <div className="flex flex-wrap gap-2">{onJump && line.takeoffPage && <button className={secondary} onClick={()=>{if(dirty && !embeddedInPlan){setError('Save or discard your answers before returning to the plan.');return;}onJump(line.takeoffPage,line.takeoffItemId);}}>Show on plan · page {line.takeoffPage}</button>}{onPlace && <><button className={secondary} onClick={()=>{if(dirty){setError('Save your changes before measuring this opening.');return;}onPlace(line.id,'width',sheet.id);}}>Measure width on plan</button><button className={secondary} onClick={()=>{if(dirty){setError('Save your changes before measuring this opening.');return;}onPlace(line.id,'drop',sheet.id);}}>Measure drop on plan</button></>}</div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">{confirmRemove===line.id?<><span className="text-xs text-slate-500">Remove {line.location || 'this opening'} and its plan marks?</span><button type="button" className="min-h-11 rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700" onClick={()=>removeOpening(line.id)}>Confirm remove</button><button type="button" className={secondary} onClick={()=>setConfirmRemove(null)}>Keep opening</button></>:<button type="button" className="min-h-11 flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-red-700" onClick={()=>setConfirmRemove(line.id)}><Trash2 size={14}/>Remove opening</button>}</div>
           {line.planRevisionReview && <div className="rounded-lg border border-amber-200 p-3 text-sm"><p>Plan revision changed from r{line.planRevisionReview.from} to r{line.planRevisionReview.to}. Confirm this opening still matches the drawing. Existing specifications and site sizes are retained.</p><button className={secondary} onClick={()=>patch(line.id,{planRevisionReview:null,reviewedRevision:line.planRevisionReview.to})}>I compared this opening with the revised plan</button></div>}
           {line.takeoffRemoved && <div className="rounded-lg bg-amber-50 p-3 text-sm">This opening was removed from the current plan markup. Its sheet details are retained. Reposition it or confirm the scope before pricing.</div>}
           {Object.entries(line.pendingPlanChanges || {}).map(([key,value])=><div key={key} className="rounded-lg border border-amber-200 p-3 text-sm"><p>Plan proposes {key==='widthMm'?'width':key==='dropMm'?'drop':key}: <strong>{value.value}</strong>; current answer: <strong>{line[key] || '—'}</strong>.</p><p className="text-xs text-slate-500">{value.fileName} · p{value.page} · r{value.revision} · {value.reason}</p><div className="mt-2 flex gap-2"><button className={secondary} onClick={()=>acceptPlanChange(key,value)}>Use plan value (provisional)</button><button className={secondary} onClick={()=>{const next={...line.pendingPlanChanges};delete next[key];patch(line.id,{pendingPlanChanges:next,reviewedPlanValues:{...line.reviewedPlanValues,[key]:value.value}});}}>Keep my answer</button></div></div>)}
@@ -221,6 +236,6 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     {tab==='Plan evidence' && <div className="space-y-4"><p className="text-sm text-slate-600">Search all pages for room heights, window IDs, schedules, sections, bulkheads and floor levels. Check the drawing visually before associating a dimension with an opening.</p>{pdf?<button className={secondary} disabled={busy} onClick={readPlans}>{sources.length?'Read plans again':'Read all plan pages'}</button>:<a href={`/jobs/${jobId}/takeoff`} className="inline-flex items-center gap-1 text-sm text-amber-700">Open takeoff to search the PDF <ExternalLink size={14}/></a>}{pdf && active && <button className={action} disabled={busy} onClick={findHeights}>Find possible heights for {active.location}</button>}{heightSuggestions.map((ref,i)=><div key={i} className="rounded-xl border border-amber-200 p-3 space-y-2"><p className="font-semibold text-sm">{ref.heightMm} mm · {ref.basis}</p><p className="text-xs">{ref.source.fileName} · r{ref.source.revision} · p{ref.source.page}</p><blockquote className="whitespace-pre-wrap text-xs">{ref.evidence}</blockquote><p className="text-xs text-amber-800">{ref.mapping}</p><button className={secondary} onClick={()=>{addReference({...ref.source,excerpt:ref.evidence});setReferenceHeight(String(ref.heightMm));setReferenceBasis(ref.basis);setMessage('Candidate selected. Confirm its room mapping and record it in the calculator below; it is not a finished drop.');}}>Review this height reference</button></div>)}{progress && <p className="text-sm">{progress}</p>}{sources.some(s=>s.scanned) && <p className="text-sm text-amber-700">Some pages have no readable text. Inspect those pages visually; no dimensions have been inferred from them.</p>}<Field label="Search plan text (room, CH, bulkhead, W06, section…)" value={query} onChange={setQuery}/><label className="block text-xs">Attach references to<select className={`${inputClass} mt-1`} value={activeId} onChange={e=>chooseActive(e.target.value)}><option value="">Choose an opening</option>{lines.map(l=><option key={l.id} value={l.id}>{l.location}</option>)}</select></label>{active && <div className="rounded-xl border border-slate-200 p-3 space-y-3"><p className="text-sm font-medium">Record a height read from a referenced drawing</p><Field label="Stated height (mm)" type="number" value={referenceHeight} onChange={setReferenceHeight}/><Field label="What the height represents" value={referenceBasis} onChange={setReferenceBasis} options={['Ceiling / bracket to floor','Window height','Finished make drop']}/><button className={secondary} disabled={!(Number(referenceHeight)>0) || !referenceBasis || !active.planSources?.length} onClick={()=>{patch(active.id,{makeSizeCalculation:{inputs:{...(active.makeSizeCalculation?.inputs || {}),widthBasis:active.widthBasis || '',rawWidthMm:active.planWidthMm || active.widthMm || '',dropBasis:referenceBasis,rawDropMm:referenceHeight},reviewed:false}});setTab('Openings');setMessage('Height added to the calculator. Confirm its mapping, deductions and clearance before using a finished size.');}}>Use as a calculator reference, not a finished drop</button></div>}{findPlanEvidence(sources,query).map(s=><div key={s.id} className="rounded-xl border border-slate-200 p-3 space-y-2"><p className="text-sm font-semibold">{s.fileName} · r{s.revision} · p{s.page}</p><p className="whitespace-pre-wrap text-xs text-slate-600">{s.excerpt}</p><div className="flex gap-2"><button className={secondary} disabled={!active} onClick={()=>addReference(s)}>Attach this reference</button>{onJump && <button className={secondary} onClick={()=>{if(dirty){setError('Save your answers before opening the source drawing.');return;}onJump(s.page);}}>Inspect drawing</button>}</div><details><summary className="cursor-pointer text-xs text-slate-500">Full extracted page text</summary><p className="mt-2 whitespace-pre-wrap text-xs">{s.text}</p></details></div>)}</div>}
     </>}
     </div>
-    <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white p-3"><button className={action} disabled={busy || !dirty} onClick={save}>{busy?<Loader2 size={16} className="animate-spin"/>:'Save answers'}</button><p className="text-xs text-slate-500">{dirty?'Unsaved answers · existing sent quotes are unchanged':embeddedInPlan?'All changes saved':'Measure-sheet answers are shared with takeoff and new draft preparation.'}</p></div>
+    <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white p-3"><button className={action} disabled={busy || !dirty} onClick={save}>{busy?<Loader2 size={16} className="animate-spin"/>:(removedIds.length || lineOrder?'Save changes':'Save answers')}</button><p className="text-xs text-slate-500">{dirty?'Unsaved answers · existing sent quotes are unchanged':embeddedInPlan?'All changes saved':'Measure-sheet answers are shared with takeoff and new draft preparation.'}</p></div>
   </fieldset>;
 }

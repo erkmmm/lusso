@@ -36,6 +36,14 @@ test('actual takeoff reconciliation protects sheet answers, removals, heights an
   const conflict=data.saveOpeningChanges(job,{'second-line':{fabricColour:'Overwrite'}},{sheetId:'s2',baseUpdatedAt:'2020-01-01T00:00:00Z'});
   assert.equal(conflict.__conflict,true);assert.equal(data.getMeasureSheet('s2').lineItems[0].fabricColour,'Bedroom fabric');
   assert.throws(()=>data.saveOpeningChanges('different-job',{}, {sheetId:'s2'}));
+  const structureJob='structure-fixture';
+  data.saveMeasureSheet({id:'structure-sheet',jobId:structureJob,updatedAt:'2026-11-01T00:00:00Z',lineItems:[{id:'loose',source:'takeoff',takeoffGroup:'Bedroom',location:'Bedroom',fabricColour:'Keep fabric',widthMm:1000},{id:'manual',location:'Manual opening',fabricColour:'Manual fabric',widthMm:1200}]});
+  data.saveTakeoff({id:'structure-plan',jobId:structureJob,items:[],measurements:[{id:'loose-width',label:'Bedroom',tag:'Width',lengthMm:1000,pageNumber:1}]});
+  let structure=data.getMeasureSheet('structure-sheet');
+  const stale=data.saveOpeningChanges(structureJob,{}, {sheetId:structure.id,baseUpdatedAt:'2020-01-01',removedLineIds:['loose']});assert.equal(stale.__conflict,true);assert.equal(data.getTakeoffByJob(structureJob).measurements.length,1);
+  structure=data.saveOpeningChanges(structureJob,{}, {sheetId:structure.id,baseUpdatedAt:structure.updatedAt,removedLineIds:['loose'],lineOrder:['manual']});
+  assert.deepEqual(structure.lineItems.map(l=>l.id),['manual']);assert.equal(structure.lineItems[0].fabricColour,'Manual fabric');assert.equal(data.getTakeoffByJob(structureJob).measurements.length,0);
+  data.applyTakeoffToMeasureSheet(data.getTakeoffByJob(structureJob));assert.deepEqual(data.getMeasureSheet(structure.id).lineItems.map(l=>l.id),['manual']);
   const ai=await vite.ssrLoadModule('/src/lib/openingAI.js');
   assert.equal(ai.findPlanEvidence([{text:'OFFICE CH 3000'},{text:'WINDOW SCHEDULE'}],'CH').length,1);
   const fetchBefore=globalThis.fetch;

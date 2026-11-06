@@ -1,3 +1,4 @@
+import {arrangeOpenings,arrangePlan} from '../lib/planOpeningActions';
 import {isTestQuote} from '../lib/projectWorkspace';
 import {quoteGst} from '../lib/quoteGst';
 import { planUpdate, editOpening, isScopePlaceholder, OPENING_FIELDS } from '../lib/openingWorkflow';
@@ -1294,6 +1295,7 @@ export const takeoffRows = (takeoff) => {
     const common = {
       itemId: item.id,
       sheetLineId: item.sheetLineId || null,
+      sheetSortOrder:item.sheetSortOrder,
       widthBasis:item.widthBasis || '',
       heightMm:pickM('Height')?.lengthMm || '',
       quantity: Math.max(1, Number(item.quantity) || 1),
@@ -1309,6 +1311,7 @@ export const takeoffRows = (takeoff) => {
     // each facet becomes its own row — that's what actually gets ordered.
     if (item.splitSegments !== false && widthM?.kind === 'chain' && widthM.segments?.length > 1) {
       widthM.segments.forEach((seg, i) => {
+        if(item.excludedSegments?.includes(i))return;
         rows.push({
           ...common,
           sheetLineId:i===0?common.sheetLineId:null,
@@ -1337,8 +1340,10 @@ export const takeoffRows = (takeoff) => {
     const base = (m.label || '').trim() || `Unlabelled ${++unlabelled}`;
     let key = base, n = 1;
     while (groups.has(key) && groups.get(key)[col] !== '') { n += 1; key = `${base} (${n})`; }
-    if (!groups.has(key)) groups.set(key, { widthMm: '', dropMm: '', heightMm:'', pageNumber: m.pageNumber, notes: '' });
+    if (!groups.has(key)) groups.set(key, { widthMm: '', dropMm: '', heightMm:'', pageNumber: m.pageNumber, notes: '', measurementIds:[] });
     groups.get(key)[col] = Math.round(m.lengthMm);
+    groups.get(key).measurementIds.push(m.id);
+    if(m.sheetSortOrder!==undefined)groups.get(key).sheetSortOrder=m.sheetSortOrder;
     const shape = describeShape(m);
     if (shape) groups.get(key).notes = [groups.get(key).notes, shape].filter(Boolean).join(' · ');
   }
@@ -1347,6 +1352,8 @@ export const takeoffRows = (takeoff) => {
       // Legacy key format (the bare label) so sheets written before items
       // existed keep matching their rows instead of being rebuilt.
       key: label,
+      measurementIds: vals.measurementIds,
+      sheetSortOrder:vals.sheetSortOrder,
       itemId: null,
       label,
       widthMm: vals.widthMm,
@@ -1362,7 +1369,7 @@ export const takeoffRows = (takeoff) => {
       photoCount: 0,
     });
   }
-  return rows;
+  return rows.sort((a,b)=>(a.sheetSortOrder??Infinity)-(b.sheetSortOrder??Infinity));
 };
 
 /**
@@ -1477,7 +1484,7 @@ function reconcileTakeoffSheet(takeoff,rows,suppliedSheet) {
 };
 
 /** Explicit reviewed edits, shared by takeoff and quote preparation. */
-export const saveOpeningChanges = (jobId, changes, { baseUpdatedAt = null, by, source = 'Opening review', newLines = [], internalNote = '', sheetId = null } = {}) => {
+export const saveOpeningChanges = (jobId, changes, { baseUpdatedAt = null, by, source = 'Opening review', newLines = [], internalNote = '', sheetId = null, removedLineIds = [], lineOrder = null } = {}) => {
   const sheet = sheetId ? getMeasureSheet(sheetId) : getMeasureSheetByJob(jobId);
   if (sheet?.deletedAt) throw new Error('This measure sheet has been deleted.');
   if (sheet && sheet.jobId!==jobId) throw new Error('This sheet belongs to another project.');
@@ -1486,7 +1493,14 @@ export const saveOpeningChanges = (jobId, changes, { baseUpdatedAt = null, by, s
   const lineItems = (sheet.lineItems || []).map(line => changes[line.id] ? editOpening(line, changes[line.id], {by,source}) : line);
   const known = new Set(lineItems.map(l => l.id));
   for (const line of newLines) if (!known.has(line.id)) { lineItems.push(line); known.add(line.id); }
-  return saveMeasureSheet({ ...sheet, lineItems, internalNotes:[sheet.internalNotes,internalNote].filter(Boolean).join('\n\n') }, { baseUpdatedAt:baseUpdatedAt || sheet.updatedAt });
+  const arranged=arrangeOpenings(lineItems,{removedIds:removedLineIds,orderIds:lineOrder});
+  const saved=saveMeasureSheet({ ...sheet, lineItems:arranged, internalNotes:[sheet.internalNotes,internalNote].filter(Boolean).join('\n\n') }, { baseUpdatedAt:baseUpdatedAt || sheet.updatedAt,allowShrink:removedLineIds.length>0 });
+  if(saved?.__conflict || !saved)return saved;
+  if(removedLineIds.length || lineOrder){
+    const plan=getTakeoffByJob(jobId);
+    if(plan){const removed=sheet.lineItems.filter(l=>removedLineIds.includes(l.id));const remaining=getMeasureSheetsByJob(jobId).flatMap(s=>s.lineItems || []);saveTakeoff(arrangePlan(plan,removed,remaining,arranged,takeoffRows(plan)));}
+  }
+  return saved;
 };
 
 // ─── Check measure ──────────────────────────────────────────────────────────

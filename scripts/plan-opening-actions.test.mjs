@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {arrangeOpenings,arrangePlan,measureOpening} from '../src/lib/planOpeningActions.js';
+const lines=[{id:'a',location:'Living',fabricColour:'Chosen sheer',widthMm:1200,dropMm:2400,takeoffItemId:'i',takeoffGroup:'item:i'}, {id:'b',location:'Bedroom',fabricColour:'Chosen blockout',takeoffGroup:'Bedroom'},{id:'c',location:'Office'}];
+test('room order keeps all openings, all specs and stable ids, including ones absent from the order list',()=>{
+ const result=arrangeOpenings(lines,{orderIds:['c','a']});assert.deepEqual(result.map(l=>l.id),['c','a','b']);assert.equal(result[1].fabricColour,'Chosen sheer');assert.equal(result[1].sortOrder,1);assert.equal(lines[0].sortOrder,undefined);
+ assert.throws(()=>arrangeOpenings(lines,{orderIds:['a','a']}));assert.throws(()=>arrangeOpenings(lines,{removedIds:['foreign']}));
+});
+test('deletion removes exactly the selected item and its marks, retaining other products and dimensions',()=>{
+ const plan={items:[{id:'i'},{id:'other'}],measurements:[{id:'w',itemId:'i'},{id:'h',itemId:'i'},{id:'keep',itemId:'other'}]};
+ const result=arrangePlan(plan,[lines[0]],[lines[1],lines[2]],[lines[2],lines[1]],[]);
+ assert.deepEqual(result.items,[{id:'other'}]);assert.deepEqual(result.measurements,[{id:'keep',itemId:'other'}]);assert.equal(plan.items.length,2);
+ const duplicate={...lines[0],id:'alternative'};assert.equal(arrangePlan(plan,[lines[0]],[duplicate],[duplicate],[]).items.length,2);
+});
+test('legacy loose dimensions delete together without touching another room',()=>{
+ const plan={items:[],measurements:[{id:'bw'},{id:'bh'},{id:'ow'}]};
+ const rows=[{key:'Bedroom',measurementIds:['bw','bh']},{key:'Office',measurementIds:['ow']}];
+ assert.deepEqual(arrangePlan(plan,[lines[1]],[lines[2]],[lines[2]],rows).measurements,[{id:'ow'}]);
+});
+test('deleting one bay facet excludes only that facet, preserving the remaining bay',()=>{
+ const a={id:'a',takeoffGroup:'item:bay#0',takeoffItemId:'bay'},b={id:'b',takeoffGroup:'item:bay#1',takeoffItemId:'bay'};
+ const rows=[{key:a.takeoffGroup,itemId:'bay'},{key:b.takeoffGroup,itemId:'bay'}];
+ const result=arrangePlan({items:[{id:'bay'}],measurements:[{id:'w',itemId:'bay'}]},[a],[b],[b],rows);
+ assert.deepEqual(result.items[0].excludedSegments,[0]);assert.equal(result.measurements.length,1);
+});
+test('remeasuring replaces only the selected dimension on the same item, without duplicating the product',()=>{
+ const plan={items:[{id:'i',sheetLineId:'a'},{id:'other'}],measurements:[{id:'old',tag:'Width',itemId:'i',lengthMm:1200},{id:'height',tag:'Drop',itemId:'i',lengthMm:2400}]};
+ const m={id:'new',pageNumber:2,lengthMm:1800,points:[{x:0,y:0},{x:100,y:0}]};
+ const result=measureOpening(plan,lines[0],m,{itemId:'unused'});
+ assert.deepEqual(result.takeoff.items.map(i=>i.id),['i','other']);assert.equal(result.patch.widthMm,1800);assert.equal(result.patch.measureSource,'plan');assert.equal(result.patch.dropMm,undefined);
+ assert.deepEqual(result.takeoff.measurements.map(m=>m.id),['height','new']);assert.equal({...lines[0],...result.patch}.fabricColour,'Chosen sheer');
+ const drop=measureOpening(result.takeoff,{...lines[0],...result.patch},{...m,id:'drop',lengthMm:2500},{dimension:'drop'});
+ assert.equal(drop.patch.dropMm,2500);assert.equal(drop.patch.widthMm,undefined);assert.equal(drop.takeoff.items.length,2);
+});
+test('legacy room measurements migrate to a linked item; confirmed site sizes become review proposals',()=>{
+ const m={id:'new',pageNumber:3,lengthMm:1900};
+ const result=measureOpening({items:[],measurements:[{id:'old',tag:'Width',lengthMm:1000},{id:'drop',tag:'Drop',lengthMm:2400}]},lines[1],m,{itemId:'linked',sourceRow:{measurementIds:['old','drop']}});
+ assert.equal(result.takeoff.items[0].sheetLineId,'b');assert.ok(result.takeoff.measurements.every(m=>m.itemId==='linked'));assert.equal(result.takeoff.measurements.length,2);
+ const site=measureOpening({items:[],measurements:[]},{...lines[0],measureSource:'site'},m,{itemId:'linked'});
+ assert.equal(site.patch.widthMm,undefined);assert.equal(site.patch.pendingPlanChanges.widthMm.value,1900);
+ assert.throws(()=>measureOpening({items:[]},lines[0],{lengthMm:0},{itemId:'x'}));
+});

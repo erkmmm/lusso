@@ -1,3 +1,4 @@
+import {measureOpening} from '../lib/planOpeningActions';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react';
 import {
   getJob, getCustomer, getTakeoffByJob, saveTakeoff, deleteTakeoff,
-  applyTakeoffToMeasureSheet, takeoffRows, getProductTypes, addActivity, getMeasureSheetByJob, getMeasureSheetsByJob, saveOpeningChanges,
+  applyTakeoffToMeasureSheet, takeoffRows, getProductTypes, addActivity, getMeasureSheetByJob, getMeasureSheet, getMeasureSheetsByJob, saveOpeningChanges,
 } from '../store/data';
 import { useProfile } from '../contexts/UserProfileContext';
 import { useSidebar } from '../contexts/SidebarContext';
@@ -122,6 +123,7 @@ export default function JobTakeoff({active=true,onExit}) {
   const [planFocus,setPlanFocus] = useState(null);
   const pageBaseNumber = useRef(null);
   const [placementLineId, setPlacementLineId] = useState(requestedPlacement);
+  const [measurementTarget,setMeasurementTarget]=useState(null);
   const [newWidthBasis, setNewWidthBasis] = useState('Opening width');
   const [mode, setMode] = useState(requestedPlacement?'window':'pan');                // pan|window|measure|chain|arc|calibrate|count|verify
   // Points placed so far in the measurement being drawn. A straight line commits
@@ -884,6 +886,21 @@ export default function JobTakeoff({active=true,onExit}) {
     const measured = toMm(geom, scale.pxPerMm);
 
     if (mode === 'verify') { setDoorCheck({ measuredMm: measured.lengthMm }); setMode('window'); return; }
+    if(measurementTarget){
+      const sheet=getMeasureSheet(measurementTarget.sheetId),line=sheet?.lineItems?.find(l=>l.id===measurementTarget.lineId);
+      if(!line || JSON.stringify(line)!==measurementTarget.lineVersion){toast('This opening changed elsewhere. Select it again before measuring.');setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');return;}
+      try{
+        const t=baseRecord(),sourceRow=takeoffRows(t).find(r=>r.key===line.takeoffGroup || r.sheetLineId===line.id);
+        const result=measureOpening(t,line,newMeasurement(points,kind,measured),{itemId:uuidv4(),dimension:measurementTarget.dimension,sourceRow});
+        persist(result.takeoff);
+        const fresh=getMeasureSheet(sheet.id);
+        const saved=saveOpeningChanges(jobId,{[line.id]:result.patch},{sheetId:sheet.id,baseUpdatedAt:fresh.updatedAt,by:displayName,source:'Measure existing opening on plan'});
+        if(saved?.__conflict)throw new Error('The sheet changed before the measurement could be applied. Review this opening before measuring again.');
+        setSelectedIds(new Set([result.itemId]));setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');setOpeningEditor({itemId:result.itemId});
+        toast(line.measureSource==='site'?'Plan reference saved. The confirmed site size has been kept.':'Measurement saved to the selected opening.');
+      }catch(e){toast(e.message);}
+      return;
+    }
     if (dropTarget) {
       addMeasurement(points, kind, measured, { tag: 'Height', itemId: dropTarget });
       // This is a height reference, not an approved finished drop.
@@ -1902,7 +1919,7 @@ export default function JobTakeoff({active=true,onExit}) {
           {takeoff && !clientView && <button aria-label="Openings & specs" aria-expanded={specsOpen} aria-controls="takeoff-opening-specifications" onClick={()=>{if(specsOpen){openingCloseRef.current?.close();return;}flushSave();setOpeningEditor({});}} className="takeoff-open-specs rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white"><span className="md:hidden">Specs</span><span className="hidden md:inline">Openings & specs</span></button>}
 
           {!clientView && ['window','chain','arc'].includes(mode) && <label className="hidden xl:block text-xs text-slate-500">Measuring<select aria-label="New width measurement basis" value={newWidthBasis} onChange={e=>setNewWidthBasis(e.target.value)} className="ml-1 rounded border border-slate-200 bg-white p-1">{WIDTH_BASES.map(b=><option key={b}>{b}</option>)}</select></label>}
-          {placementLineId && <button className="text-xs text-amber-700" onClick={()=>setPlacementLineId(null)}>Cancel opening placement</button>}
+          {placementLineId && !measurementTarget && <button className="text-xs text-amber-700" onClick={()=>setPlacementLineId(null)}>Cancel opening placement</button>}
           {!online && (
             <span className="text-[11px] text-amber-600 flex items-center gap-1" title="Working offline — changes sync when you're back">
               <WifiOff size={12} /> <span className="hidden sm:inline">Offline</span>
@@ -2109,6 +2126,7 @@ export default function JobTakeoff({active=true,onExit}) {
               </div>
             </div>
 
+            {measurementTarget && <div role="status" className="shrink-0 flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"><span className="min-w-0 flex-1">Measuring {measurementTarget.dimension} for <strong>{measurementTarget.location}</strong>. Tap the two ends on the drawing. Product and fabric choices are kept.</span><button className="min-h-11 rounded-lg border border-amber-300 px-3 py-2 text-sm" onClick={()=>{cancelDraft();setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');}}>Cancel measurement</button></div>}
             {/* Mode hint */}
             <div className="takeoff-mode-hint px-3 py-1.5 text-xs text-slate-500 bg-slate-50/60 border-b border-slate-100 flex shrink-0 items-center gap-2">
               {clientView && (
@@ -2125,7 +2143,7 @@ export default function JobTakeoff({active=true,onExit}) {
                 {dropTarget && 'Drag across the DROP on an elevation sheet for this window.'}
                 {!dropTarget && mode === 'pan' && 'Drag to pan · scroll or pinch to zoom.'}
                 {!dropTarget && mode === 'window' && (drawing ? 'Tap the other side of the opening.' : 'Tap each side of a window — the room name is filled in for you.')}
-                {!dropTarget && mode === 'measure' && (drawing ? 'Tap the second point.' : 'Tap two points for a loose measurement.')}
+                {!dropTarget && mode === 'measure' && (drawing ? 'Tap the second point.' : measurementTarget ? `Tap the top and bottom of ${measurementTarget.location} on an elevation.` : 'Tap two points for a loose measurement.')}
                 {!dropTarget && mode === 'chain' && (draftPoints.length >= 2
                   ? `${draftPoints.length - 1} facet${draftPoints.length === 2 ? '' : 's'} — keep tapping corners, then Finish (or Enter). Backspace undoes the last point.`
                   : drawing ? 'Tap the next corner of the bay.' : 'Trace a bay or splayed window corner by corner — every facet is measured, and the total is the real track length.')}
@@ -2345,7 +2363,7 @@ export default function JobTakeoff({active=true,onExit}) {
                 embeddedInPlan closeRef={openingCloseRef} onFocusOpening={focusOpeningOnPlan}
                 onClose={()=>{cancelViewAnimation();setOpeningEditor(null);setPlanFocus(null);}}
                 onJump={(page,itemId)=>{setPageNumber(page);if(itemId)focusOpeningOnPlan({takeoffItemId:itemId,takeoffPage:page});}}
-                onPlace={lineId=>{setOpeningEditor(null);setPlanFocus(null);setPlacementLineId(lineId);setMode('window');toast('Choose the correct plan page, then draw the width for this existing opening.');}} />
+                onPlace={(lineId,dimension='width',sheetId)=>{flushSave();const sheet=getMeasureSheet(sheetId) || getMeasureSheetsByJob(jobId).find(s=>s.lineItems?.some(l=>l.id===lineId));const line=sheet?.lineItems?.find(l=>l.id===lineId);if(!line){toast('This opening no longer exists. Reopen the measure sheet.');return;}cancelDraft();setDropTarget(null);setOpeningEditor(null);setSelectedIds(new Set());setPlanFocus(null);setPlacementLineId(lineId);setMeasurementTarget({lineId,sheetId:sheet.id,lineVersion:JSON.stringify(line),dimension,location:line.location});setMode(dimension==='drop'?'measure':'window');toast(`Choose the drawing page, then mark the ${dimension} for ${line.location}.`);}} />
               </div>
             </motion.aside>}
             </AnimatePresence>
