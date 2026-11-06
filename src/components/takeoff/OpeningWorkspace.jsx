@@ -1,3 +1,4 @@
+import {readTakeoffView,writeTakeoffView} from '../../lib/takeoffViewState';
 import {nextWindowLabel} from '../../lib/roomNaming';
 import {motion,useReducedMotion} from 'motion/react';
 import OpeningReorderHandle from './OpeningReorderHandle';
@@ -7,7 +8,7 @@ import OpeningQuestions from './OpeningQuestions';
 import MeasureSheetOpeningCard from '../MeasureSheetOpeningCard';
 import {resolveMeasureEntry} from '../../lib/measureMath';
 import {markLineCheckMeasured,markLinePlanEstimate} from '../../store/data';
-import {useRef,useState,useEffect,useImperativeHandle} from 'react';
+import {useRef,useState,useEffect,useLayoutEffect,useImperativeHandle} from 'react';
 import {v4 as uuidv4} from 'uuid';
 import {X,Loader2,ExternalLink,Trash2,MoreHorizontal,Copy} from 'lucide-react';
 import {getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
@@ -25,18 +26,20 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   useDataRefresh();
   const editorRoot=useRef(null);
   const sheets=getMeasureSheetsByJob(jobId).filter(s=>!s.deletedAt);
-  const [chosenSheetId,setChosenSheetId]=useState(()=>sheetId || (initialItemId?sheets.find(s=>s.lineItems?.some(l=>l.takeoffItemId===initialItemId))?.id:null) || getMeasureSheetByJob(jobId)?.id);
+  const [rememberedView]=useState(()=>readTakeoffView(`openings:${jobId}:${sheetId || 'plan'}`));
+  const [chosenSheetId,setChosenSheetId]=useState(()=>sheetId || (sheets.some(s=>s.id===rememberedView?.sheetId)?rememberedView.sheetId:null) || (initialItemId?sheets.find(s=>s.lineItems?.some(l=>l.takeoffItemId===initialItemId))?.id:null) || getMeasureSheetByJob(jobId)?.id);
   const candidate=getMeasureSheet(sheetId || chosenSheetId);
   const sheet=candidate?.jobId===jobId?candidate:null;
   const {displayName}=useProfile() || {};
   const restoredDraft=savedDraft?.sheetId===sheet?.id?savedDraft:null;
+  const restoredView=rememberedView?.sheetId===sheet?.id?rememberedView:null;
   const baseline=useRef(restoredDraft?.baseUpdatedAt || sheet?.updatedAt);
   useEffect(()=>{if(!baseline.current && sheet?.updatedAt) baseline.current=sheet.updatedAt;},[sheet?.updatedAt]);
-  const [tab,setTab]=useState(['Bulk edit','Room order'].includes(restoredDraft?.tab)?'Openings':(restoredDraft?.tab || 'Openings'));
+  const [tab,setTab]=useState(['Bulk edit','Room order'].includes(restoredDraft?.tab || restoredView?.tab)?'Openings':(restoredDraft?.tab || restoredView?.tab || 'Openings'));
   const [showAll,setShowAll]=useState(false);
   const questionsView=answersOnly && !showAll;
-  const [expandedSpecs,setExpandedSpecs]=useState(new Set());
-  const [otherSpecs,setOtherSpecs]=useState(new Set());
+  const [expandedSpecs,setExpandedSpecs]=useState(()=>new Set(restoredView?.expandedSpecs || []));
+  const [otherSpecs,setOtherSpecs]=useState(()=>new Set(restoredView?.otherSpecs || []));
   const [fills,setFills]=useState(restoredDraft?.fills || {});
   const [additions,setAdditions]=useState(restoredDraft?.additions || []);
   const [removedIds,setRemovedIds]=useState(restoredDraft?.removedIds || []);
@@ -45,13 +48,13 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const reducedMotion=useReducedMotion();
   const [confirmRemove,setConfirmRemove]=useState(null);
   const [toolMenu,setToolMenu]=useState(null);
-  const [openingTool,setOpeningTool]=useState(null);
-  const [activeId,setActiveId]=useState(()=>initialItemId?(sheet?.lineItems?.find(l=>l.takeoffItemId===initialItemId)?.id || ''):(restoredDraft?.activeId || ''));
+  const [openingTool,setOpeningTool]=useState(restoredView?.openingTool || null);
+  const [activeId,setActiveId]=useState(()=>initialItemId?(sheet?.lineItems?.find(l=>l.takeoffItemId===initialItemId)?.id || ''):(restoredDraft?.activeId || restoredView?.activeId || ''));
   const [selected,setSelected]=useState(new Set());
   const [selectionStage,setSelectionStage]=useState('idle');
   const selecting=selectionStage==='select';
   const [bulkRemoval,setBulkRemoval]=useState(null);
-  const [filter,setFilter]=useState('');
+  const [filter,setFilter]=useState(restoredView?.filter || '');
   const [bulk,setBulk]=useState({});
   const [overwrite,setOverwrite]=useState(false);
   const [bulkPreview,setBulkPreview]=useState(null);
@@ -82,9 +85,32 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   useEffect(()=>{
     if(focusLineId)onFocusOpening?.({id:focusLineId,takeoffItemId:focusItemId,takeoffPage:focusPage,takeoffRemoved:focusRemoved});
   },[focusLineId,focusItemId,focusPage,focusRemoved,onFocusOpening]);
+  const initialScrollRestore=useRef(Boolean(restoredView));
   useEffect(()=>{
+    if(initialScrollRestore.current)return;
     if(embeddedInPlan && activeId)editorRoot.current?.querySelector(`[data-line-card="${CSS.escape(activeId)}"]`)?.scrollIntoView({block:'nearest'});
   },[activeId,embeddedInPlan]);
+  const openingViewSnapshot=useRef(null);
+  useLayoutEffect(()=>{
+    const root=editorRoot.current;if(!root || !sheet?.id)return;
+    const scroller=embeddedInPlan?root.closest('.takeoff-spec-panel-inner'):document.scrollingElement;
+    if(!scroller)return;
+    let restoring=initialScrollRestore.current,frame,timer;
+    const remember=()=>{if(restoring)return;const value={...openingViewSnapshot.current,scrollTop:scroller.scrollTop,details:[...root.querySelectorAll('details')].map(detail=>({label:detail.querySelector('summary')?.textContent,open:detail.open}))};writeTakeoffView(`openings:${jobId}:${sheetId || 'plan'}`,value);};
+    const restore=()=>{if(!restoring)return;for(const detail of root.querySelectorAll('details')){const saved=restoredView?.details?.find(value=>value.label===detail.querySelector('summary')?.textContent);if(saved)detail.open=saved.open;}scroller.scrollTop=Math.max(0,Number(restoredView?.scrollTop)||0);};
+    const stop=()=>{restoring=false;initialScrollRestore.current=false;};
+    if(restoring){restore();frame=requestAnimationFrame(restore);timer=setTimeout(()=>{restore();stop();},350);}
+    const observer=restoring?new ResizeObserver(restore):null;if(observer)observer.observe(root);
+    root.addEventListener('toggle',remember,true);scroller.addEventListener('scroll',remember,{passive:true});scroller.addEventListener('pointerdown',stop,{passive:true});
+    const flush=()=>{stop();remember();};window.addEventListener('beforeunload',flush);window.addEventListener('pagehide',flush);
+    return()=>{cancelAnimationFrame(frame);clearTimeout(timer);observer?.disconnect();root.removeEventListener('toggle',remember,true);scroller.removeEventListener('scroll',remember);scroller.removeEventListener('pointerdown',stop);window.removeEventListener('beforeunload',flush);window.removeEventListener('pagehide',flush);};
+  },[sheet?.id,jobId,sheetId,embeddedInPlan,restoredView?.scrollTop,restoredView?.details]);
+  useEffect(()=>{
+    if(!sheet?.id)return;
+    const scroller=embeddedInPlan?editorRoot.current?.closest('.takeoff-spec-panel-inner'):document.scrollingElement;
+    const value={sheetId:sheet.id,activeId,expandedSpecs:[...expandedSpecs],otherSpecs:[...otherSpecs],filter,tab,openingTool,details:[...(editorRoot.current?.querySelectorAll('details') || [])].map(detail=>({label:detail.querySelector('summary')?.textContent,open:detail.open})),scrollTop:initialScrollRestore.current?(restoredView?.scrollTop || 0):(scroller?.scrollTop || 0)};
+    openingViewSnapshot.current=value;writeTakeoffView(`openings:${jobId}:${sheetId || 'plan'}`,value);
+  },[sheet?.id,jobId,sheetId,activeId,expandedSpecs,otherSpecs,filter,tab,openingTool,embeddedInPlan,restoredView?.scrollTop]);
   const groups=readiness(lines);
   const dirty=Object.keys(fills).length>0 || additions.length>0 || Boolean(briefNote) || removedIds.length>0 || lineOrder!==null;
   useEffect(()=>{

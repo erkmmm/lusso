@@ -1,3 +1,4 @@
+import {readTakeoffView,writeTakeoffView,validPlanView} from '../lib/takeoffViewState';
 import {measureOpening} from '../lib/planOpeningActions';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
@@ -74,7 +75,12 @@ export default function JobTakeoff({active=true,onExit}) {
   const { id: jobId } = useProjectParams();
   const navigate = useProjectNavigate();
   const [searchParams]=useProjectSearchParams();
-  const requestedPage=Number(searchParams.get('page')) || 1;
+  const [rememberedView]=useState(()=>readTakeoffView(`plan:${jobId}`));
+  const savedPlanView=rememberedView?.filePath===getTakeoffByJob(jobId)?.filePath?rememberedView:null;
+  const routePage=searchParams.get('page') || '';
+  const requestedPage=(savedPlanView?.routePage===routePage?savedPlanView.pageNumber:null) || Number(routePage) || 1;
+  const restorePlan=useRef(savedPlanView && validPlanView(savedPlanView.view)?savedPlanView:null);
+  const skipInitialOpeningFocus=useRef(Boolean(savedPlanView?.specsOpen && restorePlan.current));
   const requestedOpening=searchParams.get('opening') || '';
   const requestedPlacement=searchParams.get('place') || null;
   const { displayName = '' } = useProfile() || {};
@@ -104,20 +110,28 @@ export default function JobTakeoff({active=true,onExit}) {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
 
   // view = screen transform of the page: screen = base*scale + (tx,ty)
-  const [view, setView] = useState({ scale: 1, tx: 0, ty: 0 });
+  const [view, setView] = useState(()=>restorePlan.current?.view || { scale: 1, tx: 0, ty: 0 });
   const [rasterScale, setRasterScale] = useState(1);
   // Mirror of `view` kept in sync synchronously. A pinch on a phone fires far
   // more moves than React commits renders, so gesture maths must read the value
   // it just wrote, not the one from the last render.
-  const viewRef = useRef({ scale: 1, tx: 0, ty: 0 });
+  const viewRef = useRef(restorePlan.current?.view || { scale: 1, tx: 0, ty: 0 });
   const viewAnimation=useRef(null);
   const cancelViewAnimation=useCallback(()=>{viewAnimation.current?.stop();viewAnimation.current=null;},[]);
   useEffect(()=>cancelViewAnimation,[cancelViewAnimation]);
 
   // interaction
   const dataTick = useDataRefresh();
-  const [openingEditor, setOpeningEditor] = useState(null);
+  const [openingEditor, setOpeningEditor] = useState(()=>savedPlanView?.specsOpen?{}:null);
   const specsOpen=Boolean(openingEditor);
+  const viewSnapshot=useRef(null);
+  useEffect(()=>{
+    if(status!=='ready' || !takeoff?.filePath)return;
+    const snapshot={filePath:takeoff.filePath,pageNumber,view,specsOpen,routePage};viewSnapshot.current=snapshot;
+    const timer=setTimeout(()=>writeTakeoffView(`plan:${jobId}`,snapshot),100);
+    return ()=>clearTimeout(timer);
+  },[jobId,status,takeoff?.filePath,pageNumber,view,specsOpen,routePage]);
+  useEffect(()=>{const remember=()=>{if(viewSnapshot.current)writeTakeoffView(`plan:${jobId}`,viewSnapshot.current);};window.addEventListener('pagehide',remember);window.addEventListener('beforeunload',remember);return()=>{remember();window.removeEventListener('pagehide',remember);window.removeEventListener('beforeunload',remember);};},[jobId]);
   const openingCloseRef=useRef(null);
   const reducedMotion=useReducedMotion();
   const [planFocus,setPlanFocus] = useState(null);
@@ -367,6 +381,11 @@ export default function JobTakeoff({active=true,onExit}) {
       const key = `${pageNumber}:${rotation}:${Math.round(viewSize.width)}x${Math.round(viewSize.height)}:${Math.round(r.width)}x${Math.round(r.height)}`;
       if (fittedKey.current === key) return;
       fittedKey.current = key;
+      const remembered=restorePlan.current;
+      if(remembered && remembered.pageNumber===pageNumber){
+        restorePlan.current=null;viewRef.current=remembered.view;setView(remembered.view);setRasterScale(remembered.view.scale);return;
+      }
+      restorePlan.current=null;
       fitPage(viewSize,{deferRaster:true});
     };
     tryFit();
@@ -429,6 +448,7 @@ export default function JobTakeoff({active=true,onExit}) {
 
   // Selecting a spec card changes the view only; stored drawing coordinates stay untouched.
   const focusOpeningOnPlan=useCallback(line=>{
+    if(skipInitialOpeningFocus.current){skipInitialOpeningFocus.current=false;return;}
     cancelViewAnimation();
     if(!line.takeoffItemId || line.takeoffRemoved){setSelectedIds(new Set());setPlanFocus(null);return;}
     const t=takeoffRef.current;
@@ -2355,7 +2375,7 @@ export default function JobTakeoff({active=true,onExit}) {
             <AnimatePresence initial={false}>
             {openingEditor && <motion.aside key="opening-specifications" id="takeoff-opening-specifications" aria-label="Opening specifications beside plan"
               className="takeoff-spec-panel min-h-0 min-w-0 flex-1 overflow-hidden border-t md:border-t-0 md:border-l border-slate-200 bg-white md:flex-none"
-              initial={{width:0,opacity:0,x:24}}
+              initial={savedPlanView?.specsOpen?false:{width:0,opacity:0,x:24}}
               animate={{width:'var(--opening-panel-width)',opacity:1,x:0}}
               exit={{width:0,opacity:0,x:24}}
               transition={{duration:reducedMotion?0:0.24,ease:[0.16,1,0.3,1]}}>
