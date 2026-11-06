@@ -1918,7 +1918,7 @@ export default function JobTakeoff({active=true,onExit}) {
         <div className="takeoff-header-actions ml-auto flex shrink-0 items-center gap-1 md:gap-2">
           {takeoff && !clientView && <button aria-label="Openings & specs" aria-expanded={specsOpen} aria-controls="takeoff-opening-specifications" onClick={()=>{if(specsOpen){openingCloseRef.current?.close();return;}flushSave();setOpeningEditor({});}} className="takeoff-open-specs rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white"><span className="md:hidden">Specs</span><span className="hidden md:inline">Openings & specs</span></button>}
 
-          {!clientView && ['window','chain','arc'].includes(mode) && <label className="hidden xl:block text-xs text-slate-500">Measuring<select aria-label="New width measurement basis" value={newWidthBasis} onChange={e=>setNewWidthBasis(e.target.value)} className="ml-1 rounded border border-slate-200 bg-white p-1">{WIDTH_BASES.map(b=><option key={b}>{b}</option>)}</select></label>}
+          {!clientView && !measurementTarget && ['window','chain','arc'].includes(mode) && <label className="hidden xl:block text-xs text-slate-500">Measuring<select aria-label="New width measurement basis" value={newWidthBasis} onChange={e=>setNewWidthBasis(e.target.value)} className="ml-1 rounded border border-slate-200 bg-white p-1">{WIDTH_BASES.map(b=><option key={b}>{b}</option>)}</select></label>}
           {placementLineId && !measurementTarget && <button className="text-xs text-amber-700" onClick={()=>setPlacementLineId(null)}>Cancel opening placement</button>}
           {!online && (
             <span className="text-[11px] text-amber-600 flex items-center gap-1" title="Working offline — changes sync when you're back">
@@ -2142,7 +2142,7 @@ export default function JobTakeoff({active=true,onExit}) {
               <span className={`truncate ${clientView || namingFromPlan ? 'hidden' : ''}`}>
                 {dropTarget && 'Drag across the DROP on an elevation sheet for this window.'}
                 {!dropTarget && mode === 'pan' && 'Drag to pan · scroll or pinch to zoom.'}
-                {!dropTarget && mode === 'window' && (drawing ? 'Tap the other side of the opening.' : 'Tap each side of a window — the room name is filled in for you.')}
+                {!dropTarget && mode === 'window' && (drawing ? 'Tap the other side of the opening.' : measurementTarget ? (measurementTarget.dimension==='drop' ? 'Tap the top and bottom on an elevation.' : 'Tap each side of the selected opening.') : 'Tap each side of a window — the room name is filled in for you.')}
                 {!dropTarget && mode === 'measure' && (drawing ? 'Tap the second point.' : measurementTarget ? `Tap the top and bottom of ${measurementTarget.location} on an elevation.` : 'Tap two points for a loose measurement.')}
                 {!dropTarget && mode === 'chain' && (draftPoints.length >= 2
                   ? `${draftPoints.length - 1} facet${draftPoints.length === 2 ? '' : 's'} — keep tapping corners, then Finish (or Enter). Backspace undoes the last point.`
@@ -2363,7 +2363,7 @@ export default function JobTakeoff({active=true,onExit}) {
                 embeddedInPlan closeRef={openingCloseRef} onFocusOpening={focusOpeningOnPlan}
                 onClose={()=>{cancelViewAnimation();setOpeningEditor(null);setPlanFocus(null);}}
                 onJump={(page,itemId)=>{setPageNumber(page);if(itemId)focusOpeningOnPlan({takeoffItemId:itemId,takeoffPage:page});}}
-                onPlace={(lineId,dimension='width',sheetId)=>{flushSave();const sheet=getMeasureSheet(sheetId) || getMeasureSheetsByJob(jobId).find(s=>s.lineItems?.some(l=>l.id===lineId));const line=sheet?.lineItems?.find(l=>l.id===lineId);if(!line){toast('This opening no longer exists. Reopen the measure sheet.');return;}cancelDraft();setDropTarget(null);setOpeningEditor(null);setSelectedIds(new Set());setPlanFocus(null);setPlacementLineId(lineId);setMeasurementTarget({lineId,sheetId:sheet.id,lineVersion:JSON.stringify(line),dimension,location:line.location});setMode(dimension==='drop'?'measure':'window');toast(`Choose the drawing page, then mark the ${dimension} for ${line.location}.`);}} />
+                onPlace={(lineId,dimension='width',sheetId)=>{flushSave();const sheet=getMeasureSheet(sheetId) || getMeasureSheetsByJob(jobId).find(s=>s.lineItems?.some(l=>l.id===lineId));const line=sheet?.lineItems?.find(l=>l.id===lineId);if(!line){toast('This opening no longer exists. Reopen the measure sheet.');return;}cancelDraft();setDropTarget(null);setOpeningEditor(null);setSelectedIds(new Set());setPlanFocus(null);setPlacementLineId(lineId);setMeasurementTarget({lineId,sheetId:sheet.id,lineVersion:JSON.stringify(line),dimension,location:line.location});setSheetOpen(false);setMode('window');toast(`Choose the drawing page, then mark the ${dimension} for ${line.location}.`);}} />
               </div>
             </motion.aside>}
             </AnimatePresence>
@@ -2502,6 +2502,7 @@ function ToolBtn({ active, onClick, icon: Icon, label, disabled, hint }) {
     <button
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={active}
       className={`relative w-12 min-h-11 py-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-colors disabled:opacity-40 flex-shrink-0 ${
         active ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-slate-100'
       }`}
