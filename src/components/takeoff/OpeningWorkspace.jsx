@@ -69,7 +69,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [referenceHeight,setReferenceHeight]=useState('');
   const [referenceBasis,setReferenceBasis]=useState('');
   const types=getProductTypes().filter(p=>p.isActive!==false);
-  const stored=[...(sheet?.lineItems || []),...additions];
+  const stored=[...(sheet?.lineItems || []),...additions.filter(line=>!sheet?.lineItems?.some(saved=>saved.id===line.id))];
   const lines=arrangeOpenings(stored.map(l=>({...l,...fills[l.id]})),{removedIds:removedIds.filter(id=>stored.some(l=>l.id===id)),orderIds:lineOrder?.filter(id=>stored.some(l=>l.id===id))});
   const active=lines.find(l=>l.id===activeId);
   const [previousItemId,setPreviousItemId]=useState(initialItemId);
