@@ -151,7 +151,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
       await syncNow([...(plan?[{table:'takeoffs',record:plan}]:[]),{table:'measure_sheets',record:saved}],{sequential:true});
       const verify=await supabase.from('measure_sheets').select('updated_at').eq('id',saved.id).single();
       if(verify.error || Date.parse(verify.data.updated_at)!==Date.parse(saved.updatedAt)) throw new Error('Saved on this Mac; the online save could not be confirmed. Check the connection and save again.');
-      setFills({});setAdditions([]);setBriefNote('');setRemovedIds([]);setLineOrder(null);setMessage('Changes saved and confirmed online.');onEditing(false);onSaved({...saved,updatedAt:verify.data.updated_at});
+      setFills({});setAdditions([]);setBriefNote('');setRemovedIds([]);setLineOrder(null);setMessage('Changes saved and confirmed online.');onEditing(false);onSaved({...saved,updatedAt:verify.data.updated_at});return saved;
     } catch(e) {setError(e.message);} finally {setBusy(false);}
   }
   async function analyseBrief() {
@@ -232,7 +232,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
             <button type="button" aria-label={`Opening tools for ${line.location || 'opening'}`} aria-haspopup="menu" aria-expanded={toolMenu===line.id} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={()=>setToolMenu(toolMenu===line.id?null:line.id)}><MoreHorizontal size={17}/></button>
             {toolMenu===line.id && <><div className="fixed inset-0 z-40" onClick={()=>setToolMenu(null)}/><div role="menu" aria-label="Opening tools" className="absolute right-0 top-full z-50 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl" onKeyDown={e=>{if(e.key==='Escape')setToolMenu(null);}}>{['Plan references','Size adjustments','Change history','Opening count'].map(label=><button key={label} type="button" role="menuitem" className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-xs text-slate-600 hover:bg-slate-50" onClick={()=>{setOpeningTool({lineId:line.id,label});setToolMenu(null);}}>{label}</button>)}</div></>}
           </div>}
-          onMeasurePlan={onPlace ? dimension=>{if(dirty){setError('Save your changes before measuring this opening.');return;}onPlace(line.id,dimension,sheet.id);} : undefined}
+          onMeasurePlan={onPlace ? async dimension=>{if(removedIds.length){setError('Save or discard the pending removals before measuring.');return;}if(dirty && !await save())return;onPlace(line.id,dimension,sheet.id);} : undefined}
           cardOpen={activeId===line.id} isExpanded={expandedSpecs.has(line.id)} otherOpen={otherSpecs.has(line.id)}
           nextItem={filtered[filtered.findIndex(l=>l.id===line.id)+1]}
           toggleCard={id=>chooseActive(activeId===id?'':id)} openOnly={chooseActive}

@@ -44,6 +44,23 @@ test('actual takeoff reconciliation protects sheet answers, removals, heights an
   structure=data.saveOpeningChanges(structureJob,{}, {sheetId:structure.id,baseUpdatedAt:structure.updatedAt,removedLineIds:['loose'],lineOrder:['manual']});
   assert.deepEqual(structure.lineItems.map(l=>l.id),['manual']);assert.equal(structure.lineItems[0].fabricColour,'Manual fabric');assert.equal(data.getTakeoffByJob(structureJob).measurements.length,0);
   data.applyTakeoffToMeasureSheet(data.getTakeoffByJob(structureJob));assert.deepEqual(data.getMeasureSheet(structure.id).lineItems.map(l=>l.id),['manual']);
+  // Saving a new duplicate before measuring must link only the copy, without
+  // changing the source room or creating another row during reconciliation.
+  const actions=await vite.ssrLoadModule('/src/lib/planOpeningActions.js');
+  const copyJob='duplicate-measure-job';data.saveJob({id:copyJob,customerId:'fixture-customer'});
+  const original={id:'original',location:'Master',widthMm:1800,dropMm:2500,quantity:1,fabricColour:'Keep chosen fabric',measureSource:'plan',takeoffItemId:'original-mark',takeoffGroup:'item:original-mark',source:'takeoff'};
+  const originalPlan={id:'copy-plan',jobId:copyJob,items:[{id:'original-mark',sheetLineId:'original',label:'Master',pageNumber:1,splitSegments:false}],measurements:[{id:'original-width',itemId:'original-mark',tag:'Width',lengthMm:1800,pageNumber:1}]};
+  data.saveTakeoff(originalPlan);const originalSheet=data.saveMeasureSheet({id:'copy-sheet',jobId:copyJob,lineItems:[original]});
+  const duplicate=actions.duplicateOpening(original,{id:'duplicate',location:'Master B'});
+  const prepared=data.saveOpeningChanges(copyJob,{}, {sheetId:originalSheet.id,baseUpdatedAt:originalSheet.updatedAt,newLines:[duplicate],lineOrder:['original','duplicate']});
+  assert.equal(prepared.lineItems.length,2);
+  const measurement=actions.measureOpening(data.getTakeoffByJob(copyJob),prepared.lineItems[1],{id:'new-width',tag:'Width',lengthMm:2200,pageNumber:1,kind:'line',points:[{x:0,y:0},{x:100,y:0}]},{itemId:'duplicate-mark'});
+  data.saveTakeoff(measurement.takeoff);data.applyTakeoffToMeasureSheet(measurement.takeoff);
+  const reconciled=data.getMeasureSheet(originalSheet.id);
+  data.saveOpeningChanges(copyJob,{duplicate:measurement.patch},{sheetId:reconciled.id,baseUpdatedAt:reconciled.updatedAt});
+  const finalCopySheet=data.getMeasureSheet(originalSheet.id);
+  assert.equal(finalCopySheet.lineItems.length,2);assert.equal(finalCopySheet.lineItems.find(l=>l.id==='original').widthMm,1800);
+  const measuredCopy=finalCopySheet.lineItems.find(l=>l.id==='duplicate');assert.equal(measuredCopy.widthMm,2200);assert.equal(measuredCopy.takeoffItemId,'duplicate-mark');assert.equal(measuredCopy.fabricColour,'Keep chosen fabric');assert.equal(measuredCopy.dropMm,2500);
   const ai=await vite.ssrLoadModule('/src/lib/openingAI.js');
   assert.equal(ai.findPlanEvidence([{text:'OFFICE CH 3000'},{text:'WINDOW SCHEDULE'}],'CH').length,1);
   const fetchBefore=globalThis.fetch;
