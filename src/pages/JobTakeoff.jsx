@@ -1,5 +1,5 @@
 import {readTakeoffView,writeTakeoffView,validPlanView} from '../lib/takeoffViewState';
-import {measureOpening} from '../lib/planOpeningActions';
+import {measureOpening,resizedOpeningPatches} from '../lib/planOpeningActions';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
@@ -137,7 +137,13 @@ export default function JobTakeoff({active=true,onExit}) {
   const [planFocus,setPlanFocus] = useState(null);
   const pageBaseNumber = useRef(null);
   const [placementLineId, setPlacementLineId] = useState(requestedPlacement);
-  const [measurementTarget,setMeasurementTarget]=useState(null);
+  const [measurementTarget,setMeasurementTarget]=useState(()=>{
+    if(!requestedPlacement)return null;const sheet=getMeasureSheet(searchParams.get('sheet')) || getMeasureSheetsByJob(jobId).find(s=>s.lineItems?.some(l=>l.id===requestedPlacement));const line=sheet?.lineItems?.find(l=>l.id===requestedPlacement);if(!line)return null;
+    return {token:uuidv4(),lineId:line.id,sheetId:sheet.id,dimension:searchParams.get('dimension')==='drop'?'drop':'width',location:line.location,lineVersion:JSON.stringify(line),ready:Promise.resolve({lineVersion:JSON.stringify(line)})};
+  });
+  const measurementTargetToken=useRef(measurementTarget?.token || null);
+  const [liveResizeId,setLiveResizeId]=useState(null);
+  const preserveMeasuredFocus=useRef(null);
   const [newWidthBasis, setNewWidthBasis] = useState('Opening width');
   const [mode, setMode] = useState(requestedPlacement?'window':'pan');                // pan|window|measure|chain|arc|calibrate|count|verify
   // Points placed so far in the measurement being drawn. A straight line commits
@@ -448,6 +454,9 @@ export default function JobTakeoff({active=true,onExit}) {
 
   // Selecting a spec card changes the view only; stored drawing coordinates stay untouched.
   const focusOpeningOnPlan=useCallback(line=>{
+    const preserve=preserveMeasuredFocus.current;
+    if(preserve && (preserve.lineId===line.id || (preserve.itemId && preserve.itemId===line.takeoffItemId))){preserveMeasuredFocus.current=null;return;}
+    preserveMeasuredFocus.current=null;
     if(skipInitialOpeningFocus.current){skipInitialOpeningFocus.current=false;return;}
     cancelViewAnimation();
     if(!line.takeoffItemId || line.takeoffRemoved){setSelectedIds(new Set());setPlanFocus(null);return;}
@@ -502,7 +511,7 @@ export default function JobTakeoff({active=true,onExit}) {
 
   useEffect(() => () => flushSave(), [flushSave]);
 
-  const persist = useCallback((next, { debounce = false, record = true } = {}) => {
+  const persist = useCallback((next, { debounce = false, record = true, deferSave = false } = {}) => {
     if (record) {
       const prev = takeoffRef.current;
       if (prev) {
@@ -515,6 +524,7 @@ export default function JobTakeoff({active=true,onExit}) {
     takeoffRef.current = next;
     setTakeoff(next);
     pendingSave.current = next;
+    if(deferSave){if(saveTimer.current)clearTimeout(saveTimer.current);saveTimer.current=null;return;}
     if (debounce) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
@@ -715,7 +725,8 @@ export default function JobTakeoff({active=true,onExit}) {
     if (status !== 'ready') return;
     cancelViewAnimation();
     try { stageRef.current?.setPointerCapture?.(e.pointerId); } catch { /* non-capturable */ }
-    handleDrag.current = { id, index, moved: false };
+    flushSave();preserveMeasuredFocus.current={itemId:takeoffRef.current?.measurements?.find(m=>m.id===id)?.itemId};setPlanFocus(null);setLiveResizeId(id);
+    handleDrag.current = { id, index, moved: false, original:takeoffRef.current };
     setActiveHandle(index);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
@@ -801,7 +812,20 @@ export default function JobTakeoff({active=true,onExit}) {
     try { stageRef.current?.releasePointerCapture?.(e.pointerId); } catch { /* not captured */ }
     panState.current = null;
 
-    if (hd) { handleDrag.current = null; return; }
+    if (hd) {
+      handleDrag.current=null;
+      if(cancelled){takeoffRef.current=hd.original;setTakeoff(hd.original);pendingSave.current=null;if(saveTimer.current)clearTimeout(saveTimer.current);saveTimer.current=null;}
+      else if(hd.moved){
+        flushSave();const current=takeoffRef.current,measurement=current?.measurements?.find(m=>m.id===hd.id),rows=takeoffRows(current),allPatches={};
+        for(const sheet of getMeasureSheetsByJob(jobId).filter(sheet=>!sheet.deletedAt)){
+          const patches=resizedOpeningPatches(sheet.lineItems || [],rows,measurement);if(!Object.keys(patches).length)continue;
+          const saved=saveOpeningChanges(jobId,patches,{sheetId:sheet.id,baseUpdatedAt:sheet.updatedAt,by:displayName,source:'Resize opening on plan'});
+          if(saved?.__conflict)toast('The sheet changed. Review this opening before resizing again.');else Object.assign(allPatches,patches);
+        }
+        openingCloseRef.current?.measurementSaved(allPatches);
+      }
+      setLiveResizeId(null);return;
+    }
 
     if (wasPinching) {
       pinchState.current = null;
@@ -876,7 +900,7 @@ export default function JobTakeoff({active=true,onExit}) {
    * chord and orders short, so a chain keeps every facet and an arc keeps its
    * radius. Those are the numbers the workroom actually builds to.
    */
-  function commitDraft(pts0) {
+  async function commitDraft(pts0) {
     let points = pts0;
     setDraftPoints([]);
     setHover(null);
@@ -907,8 +931,11 @@ export default function JobTakeoff({active=true,onExit}) {
 
     if (mode === 'verify') { setDoorCheck({ measuredMm: measured.lengthMm }); setMode('window'); return; }
     if(measurementTarget){
-      const sheet=getMeasureSheet(measurementTarget.sheetId),line=sheet?.lineItems?.find(l=>l.id===measurementTarget.lineId);
-      if(!line || JSON.stringify(line)!==measurementTarget.lineVersion){toast('This opening changed elsewhere. Select it again before measuring.');setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');return;}
+      const target=measurementTarget,prepared=await target.ready;
+      if(measurementTargetToken.current!==target.token)return;
+      if(prepared?.error){toast(prepared.error);return;}
+      const sheet=getMeasureSheet(target.sheetId),line=sheet?.lineItems?.find(l=>l.id===target.lineId);
+      if(!line || JSON.stringify(line)!==(prepared?.lineVersion || target.lineVersion)){toast('This opening changed elsewhere. Select it again before measuring.');setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');return;}
       try{
         const t=baseRecord(),sourceRow=takeoffRows(t).find(r=>r.key===line.takeoffGroup || r.sheetLineId===line.id);
         const result=measureOpening(t,line,newMeasurement(points,kind,measured),{itemId:uuidv4(),dimension:measurementTarget.dimension,sourceRow});
@@ -916,7 +943,7 @@ export default function JobTakeoff({active=true,onExit}) {
         const fresh=getMeasureSheet(sheet.id);
         const saved=saveOpeningChanges(jobId,{[line.id]:result.patch},{sheetId:sheet.id,baseUpdatedAt:fresh.updatedAt,by:displayName,source:'Measure existing opening on plan'});
         if(saved?.__conflict)throw new Error('The sheet changed before the measurement could be applied. Review this opening before measuring again.');
-        setSelectedIds(new Set([result.itemId]));setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');
+        measurementTargetToken.current=null;setSelectedIds(new Set([result.itemId]));setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');
         toast(line.measureSource==='site'?'Plan reference saved. The confirmed site size has been kept.':'Measurement saved to the selected opening.');
       }catch(e){toast(e.message);}
       return;
@@ -1224,7 +1251,8 @@ export default function JobTakeoff({active=true,onExit}) {
           ...(scale ? toMm(geom, scale.pxPerMm) : {}),
         };
       }),
-    }, { record, debounce: true });
+      items:t.items.map(item=>{const mark=t.measurements.find(m=>m.id===id);return mark?.tag==='Drop' && mark.itemId===item.id && scale?{...item,dropMm:toMm(shapeOf(mark.kind || 'line',pointsOf(mark).map((p,i)=>i===index?point:p)),scale.pxPerMm).lengthMm}:item;}),
+    }, { record, debounce: true, deferSave:Boolean(handleDrag.current) });
   }
 
   /**
@@ -1938,7 +1966,7 @@ export default function JobTakeoff({active=true,onExit}) {
         <div className="takeoff-header-actions ml-auto flex shrink-0 items-center gap-1 md:gap-2">
           {takeoff && !clientView && <button aria-label="Openings & specs" aria-expanded={specsOpen} aria-controls="takeoff-opening-specifications" onClick={()=>{if(specsOpen){openingCloseRef.current?.close();return;}flushSave();setOpeningEditor({});}} className="takeoff-open-specs rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white"><span className="md:hidden">Specs</span><span className="hidden md:inline">Openings & specs</span></button>}
 
-          {measurementTarget && <button type="button" aria-label="Cancel measurement" title={`Cancel measuring ${measurementTarget.dimension} for ${measurementTarget.location}`} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-amber-700" onClick={()=>{cancelDraft();setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');}}><X size={16}/><span className="hidden md:inline">Cancel measurement</span></button>}
+          {measurementTarget && <button type="button" aria-label="Cancel measurement" title={`Cancel measuring ${measurementTarget.dimension} for ${measurementTarget.location}`} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-amber-700" onClick={()=>{measurementTargetToken.current=null;cancelDraft();setMeasurementTarget(null);setPlacementLineId(null);setMode('pan');}}><X size={16}/><span className="hidden md:inline">Cancel measurement</span></button>}
           {!clientView && !measurementTarget && ['window','chain','arc'].includes(mode) && <label className="hidden xl:block text-xs text-slate-500">Measuring<select aria-label="New width measurement basis" value={newWidthBasis} onChange={e=>setNewWidthBasis(e.target.value)} className="ml-1 rounded border border-slate-200 bg-white p-1">{WIDTH_BASES.map(b=><option key={b}>{b}</option>)}</select></label>}
           {placementLineId && !measurementTarget && <button className="text-xs text-amber-700" onClick={()=>setPlacementLineId(null)}>Cancel opening placement</button>}
           {!online && (
@@ -2380,11 +2408,17 @@ export default function JobTakeoff({active=true,onExit}) {
               exit={{width:0,opacity:0,x:24}}
               transition={{duration:reducedMotion?0:0.24,ease:[0.16,1,0.3,1]}}>
               <div className="takeoff-spec-panel-inner h-full overflow-y-auto overscroll-contain p-3 lg:p-4">
-              <OpeningWorkspace jobId={jobId} takeoff={takeoff} pdf={pdf} initialItemId={openingEditor.itemId}
+              <OpeningWorkspace jobId={jobId} takeoff={takeoff} pdf={pdf} liveResizeId={liveResizeId} initialItemId={openingEditor.itemId}
                 embeddedInPlan closeRef={openingCloseRef} onFocusOpening={focusOpeningOnPlan}
                 onClose={()=>{cancelViewAnimation();setOpeningEditor(null);setPlanFocus(null);}}
                 onJump={(page,itemId)=>{setPageNumber(page);if(itemId)focusOpeningOnPlan({takeoffItemId:itemId,takeoffPage:page});}}
-                onPlace={(lineId,dimension='width',sheetId)=>{flushSave();const sheet=getMeasureSheet(sheetId) || getMeasureSheetsByJob(jobId).find(s=>s.lineItems?.some(l=>l.id===lineId));const line=sheet?.lineItems?.find(l=>l.id===lineId);if(!line){toast('This opening no longer exists. Reopen the measure sheet.');return;}cancelViewAnimation();cancelDraft();setDropTarget(null);setSelectedIds(new Set());setPlanFocus(null);setPlacementLineId(lineId);setMeasurementTarget({lineId,sheetId:sheet.id,lineVersion:JSON.stringify(line),dimension,location:line.location});setMode('window');}} />
+                onPlace={(lineId,dimension='width',sheetId,options={})=>{
+                  flushSave();const sheet=getMeasureSheet(sheetId) || getMeasureSheetsByJob(jobId).find(s=>s.lineItems?.some(l=>l.id===lineId));const line=options.line || sheet?.lineItems?.find(l=>l.id===lineId);
+                  if(!line){toast('This opening no longer exists. Reopen the measure sheet.');return;}
+                  const token=uuidv4();measurementTargetToken.current=token;preserveMeasuredFocus.current={lineId};
+                  const ready=options.prepare?Promise.resolve().then(options.prepare).then(saved=>{if(!saved)return {error:'The opening could not be saved. Check the message in its card, then press Measure on plan again.'};const current=getMeasureSheet(sheetId)?.lineItems?.find(l=>l.id===lineId);return {lineVersion:JSON.stringify(current)};}).catch(error=>({error:error.message})):Promise.resolve({lineVersion:JSON.stringify(line)});
+                  cancelViewAnimation();cancelDraft();setDropTarget(null);setSelectedIds(new Set());setPlanFocus(null);setPlacementLineId(lineId);setMeasurementTarget({token,ready,lineId,sheetId:sheetId || sheet?.id,lineVersion:JSON.stringify(line),dimension,location:line.location});setMode('window');
+                }} />
               </div>
             </motion.aside>}
             </AnimatePresence>

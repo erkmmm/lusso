@@ -2,7 +2,7 @@ import {readTakeoffView,writeTakeoffView} from '../../lib/takeoffViewState';
 import {nextWindowLabel} from '../../lib/roomNaming';
 import {motion,useReducedMotion} from 'motion/react';
 import OpeningReorderHandle from './OpeningReorderHandle';
-import {moveOpeningOrder,duplicateOpening} from '../../lib/planOpeningActions';
+import {moveOpeningOrder,duplicateOpening,resizedOpeningPatches} from '../../lib/planOpeningActions';
 import {arrangeOpenings} from '../../lib/planOpeningActions';
 import OpeningQuestions from './OpeningQuestions';
 import MeasureSheetOpeningCard from '../MeasureSheetOpeningCard';
@@ -11,7 +11,7 @@ import {markLineCheckMeasured,markLinePlanEstimate} from '../../store/data';
 import {useRef,useState,useEffect,useLayoutEffect,useImperativeHandle} from 'react';
 import {v4 as uuidv4} from 'uuid';
 import {X,Loader2,ExternalLink,Trash2,MoreHorizontal,Copy} from 'lucide-react';
-import {getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
+import {takeoffRows,getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {supabase} from '../../lib/supabase';
 import {useDataRefresh} from '../../hooks/useDataRefresh';
@@ -22,7 +22,7 @@ import OpeningFields,{Field,inputClass} from './OpeningFields';
 import MakeSizeCalculator from './MakeSizeCalculator';
 const action='rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40';
 const secondary='rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 disabled:opacity-40';
-export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemId,onClose,onJump,onPlace,onFocusOpening,embeddedInPlan=false,closeRef,savedDraft,onDraftChange,answersOnly=false,onSaved=()=>{},onEditing=()=>{}}) {
+export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,liveResizeId,initialItemId,onClose,onJump,onPlace,onFocusOpening,embeddedInPlan=false,closeRef,savedDraft,onDraftChange,answersOnly=false,onSaved=()=>{},onEditing=()=>{}}) {
   useDataRefresh();
   const editorRoot=useRef(null);
   const sheets=getMeasureSheetsByJob(jobId).filter(s=>!s.deletedAt);
@@ -73,7 +73,8 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [referenceBasis,setReferenceBasis]=useState('');
   const types=getProductTypes().filter(p=>p.isActive!==false);
   const stored=[...(sheet?.lineItems || []),...additions.filter(line=>!sheet?.lineItems?.some(saved=>saved.id===line.id))];
-  const lines=arrangeOpenings(stored.map(l=>({...l,...fills[l.id]})),{removedIds:removedIds.filter(id=>stored.some(l=>l.id===id)),orderIds:lineOrder?.filter(id=>stored.some(l=>l.id===id))});
+  const resizePreview=liveResizeId?resizedOpeningPatches(stored,takeoffRows(takeoff),(takeoff?.measurements || []).find(m=>m.id===liveResizeId)):{};
+  const lines=arrangeOpenings(stored.map(l=>({...l,...fills[l.id],...resizePreview[l.id]})),{removedIds:removedIds.filter(id=>stored.some(l=>l.id===id)),orderIds:lineOrder?.filter(id=>stored.some(l=>l.id===id))});
   const active=lines.find(l=>l.id===activeId);
   const [previousItemId,setPreviousItemId]=useState(initialItemId);
   if(previousItemId!==initialItemId){
@@ -113,6 +114,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   },[sheet?.id,jobId,sheetId,activeId,expandedSpecs,otherSpecs,filter,tab,openingTool,embeddedInPlan,restoredView?.scrollTop]);
   const groups=readiness(lines);
   const dirty=Object.keys(fills).length>0 || additions.length>0 || Boolean(briefNote) || removedIds.length>0 || lineOrder!==null;
+  useEffect(()=>{if(!dirty && sheet?.updatedAt)baseline.current=sheet.updatedAt;},[dirty,sheet?.updatedAt]);
   useEffect(()=>{
     if(!onDraftChange || !sheet?.id)return;
     onDraftChange({sheetId:sheet.id,baseUpdatedAt:baseline.current,fills,additions,briefNote,brief,activeId,tab,removedIds,lineOrder});
@@ -221,7 +223,10 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     const pending={...active.pendingPlanChanges};delete pending[key];
     patch(active.id,{[key]:suggestion.value,pendingPlanChanges:pending,...(key!=='location'?{measureSource:'plan'}:{})});
   }
-  useImperativeHandle(closeRef,()=>({close}));
+  useImperativeHandle(closeRef,()=>({close,measurementSaved(patches){
+    setFills(current=>Object.fromEntries(Object.entries(current).map(([id,values])=>{const next={...values};for(const field of ['widthMm','dropMm'])if(patches[id]?.[field]!==undefined){delete next[field];delete next[`${field}Expr`];}return [id,next];}).filter(([,values])=>Object.keys(values).length)));
+    baseline.current=getMeasureSheet(sheet?.id)?.updatedAt || baseline.current;
+  }}));
   function close() {
     if(busy)return;
     if(dirty && !window.confirm('Discard the unsaved answers in this editor?')) return;
@@ -258,7 +263,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
             <button type="button" aria-label={`Opening tools for ${line.location || 'opening'}`} aria-haspopup="menu" aria-expanded={toolMenu===line.id} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={()=>setToolMenu(toolMenu===line.id?null:line.id)}><MoreHorizontal size={17}/></button>
             {toolMenu===line.id && <><div className="fixed inset-0 z-40" onClick={()=>setToolMenu(null)}/><div role="menu" aria-label="Opening tools" className="absolute right-0 top-full z-50 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl" onKeyDown={e=>{if(e.key==='Escape')setToolMenu(null);}}>{['Plan references','Size adjustments','Change history','Opening count'].map(label=><button key={label} type="button" role="menuitem" className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-xs text-slate-600 hover:bg-slate-50" onClick={()=>{setOpeningTool({lineId:line.id,label});setToolMenu(null);}}>{label}</button>)}</div></>}
           </div>}
-          onMeasurePlan={onPlace ? async dimension=>{if(removedIds.length){setError('Save or discard the pending removals before measuring.');return;}if(dirty && !await save())return;onPlace(line.id,dimension,sheet.id);} : undefined}
+          onMeasurePlan={onPlace ? dimension=>{if(removedIds.length){setError('Save or discard the pending removals before measuring.');return;}onPlace(line.id,dimension,sheet.id,{line,prepare:dirty?save:null});} : undefined}
           cardOpen={activeId===line.id} isExpanded={expandedSpecs.has(line.id)} otherOpen={otherSpecs.has(line.id)}
           nextItem={filtered[filtered.findIndex(l=>l.id===line.id)+1]}
           toggleCard={id=>chooseActive(activeId===id?'':id)} openOnly={chooseActive}

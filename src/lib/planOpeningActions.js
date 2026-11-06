@@ -58,3 +58,20 @@ export function duplicateOpening(line,{id,location}){
  const copy=Object.fromEntries(Object.entries(line).filter(([key])=>!excluded.has(key) && !/^(takeoff|plan|lastPlan|pendingPlan|reviewedPlan|checkMeasured)/.test(key)));
  return {...structuredClone(copy),id,location,source:'manual',measureSource:'plan',quantity:line.quantity || 1,...(line.makeSizeCalculation?{makeSizeCalculation:{...structuredClone(line.makeSizeCalculation),reviewed:false,reviewedAt:null}}:{})};
 }
+
+/** Explicit resize: provisional card sizes follow the dragged width/drop; site sizes stay protected. */
+export function resizedOpeningPatches(lines,rows,measurement){
+ const dimension=measurement?.tag==='Width'?'width':measurement?.tag==='Drop'?'drop':null;
+ if(!dimension)return {};
+ const field=`${dimension}Mm`,planField=dimension==='width'?'planWidthMm':'planDropMm',patches={};
+ for(const line of lines){
+  const row=rows.find(row=>(line.takeoffGroup && row.key===line.takeoffGroup) || (row.sheetLineId===line.id) || (measurement.itemId && line.takeoffItemId===measurement.itemId && row.itemId===measurement.itemId && !row.key.includes('#')));
+  if(!row || (measurement.itemId?row.itemId!==measurement.itemId:!row.measurementIds?.includes(measurement.id)))continue;
+  const value=Math.round(dimension==='width'?Number(row.widthMm):Number(measurement.lengthMm));if(!(value>0))continue;
+  const patch={[planField]:value},pending={...line.pendingPlanChanges};
+  if(line.measureSource==='site')pending[field]={value,page:measurement.pageNumber,reason:'Site measurement retained'};
+  else {patch[field]=value;patch.measureSource='plan';delete pending[field];if(line.makeSizeCalculation)patch.makeSizeCalculation={...line.makeSizeCalculation,reviewed:false,reviewedAt:null};}
+  patch.pendingPlanChanges=pending;patches[line.id]=patch;
+ }
+ return patches;
+}

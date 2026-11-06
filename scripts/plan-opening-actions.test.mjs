@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {arrangeOpenings,arrangePlan,measureOpening,moveOpeningOrder,duplicateOpening} from '../src/lib/planOpeningActions.js';
+import {arrangeOpenings,arrangePlan,measureOpening,moveOpeningOrder,duplicateOpening,resizedOpeningPatches} from '../src/lib/planOpeningActions.js';
 const lines=[{id:'a',location:'Living',fabricColour:'Chosen sheer',widthMm:1200,dropMm:2400,takeoffItemId:'i',takeoffGroup:'item:i'}, {id:'b',location:'Bedroom',fabricColour:'Chosen blockout',takeoffGroup:'Bedroom'},{id:'c',location:'Office'}];
 test('room order keeps all openings, all specs and stable ids, including ones absent from the order list',()=>{
  const result=arrangeOpenings(lines,{orderIds:['c','a']});assert.deepEqual(result.map(l=>l.id),['c','a','b']);assert.equal(result[1].fabricColour,'Chosen sheer');assert.equal(result[1].sortOrder,1);assert.equal(lines[0].sortOrder,undefined);
@@ -70,4 +70,14 @@ test('duplicates keep dimensions and specs but detach plan marks, choice groups 
  assert.equal(copy.widthMm,1200);assert.equal(copy.dropMm,2400);assert.equal(copy.fabricColour,'Chosen sheer');assert.equal(copy.id,'copy');
  assert.equal(copy.takeoffItemId,undefined);assert.equal(copy.takeoffGroup,undefined);assert.equal(copy.choiceGroupId,undefined);assert.equal(copy.checkMeasuredAt,undefined);assert.equal(copy.photoPaths,undefined);assert.equal(copy.measureSource,'plan');assert.equal(copy.makeSizeCalculation.reviewed,false);
  copy.makeSizeCalculation.inputs.rawWidthMm=2000;assert.equal(line.makeSizeCalculation.inputs.rawWidthMm,1200);
+});
+
+test('resize previews replace only the dragged provisional dimension and protect confirmed site sizes',()=>{
+ const original={...lines[0],measureSource:'plan',planWidthMm:1200,pendingPlanChanges:{widthMm:{value:1250}}};
+ const rows=[{key:'item:i',itemId:'i',sheetLineId:'a',widthMm:1900,dropMm:2400}];
+ const width=resizedOpeningPatches([original,lines[2]],rows,{id:'w',itemId:'i',tag:'Width',lengthMm:1900});
+ assert.equal(width.a.widthMm,1900);assert.equal(width.a.dropMm,undefined);assert.equal(width.c,undefined);assert.equal(original.widthMm,1200);assert.equal(width.a.pendingPlanChanges.widthMm,undefined);
+ const drop=resizedOpeningPatches([original],rows,{id:'d',itemId:'i',tag:'Drop',lengthMm:2600});assert.equal(drop.a.dropMm,2600);assert.equal(drop.a.widthMm,undefined);
+ const site=resizedOpeningPatches([{...original,measureSource:'site'}],rows,{id:'w',itemId:'i',tag:'Width',lengthMm:1900});assert.equal(site.a.widthMm,undefined);assert.equal(site.a.pendingPlanChanges.widthMm.value,1900);
+ assert.deepEqual(resizedOpeningPatches([original],rows,{id:'h',itemId:'i',tag:'Height',lengthMm:3000}),{});
 });

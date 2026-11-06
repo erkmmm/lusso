@@ -61,6 +61,14 @@ test('actual takeoff reconciliation protects sheet answers, removals, heights an
   const finalCopySheet=data.getMeasureSheet(originalSheet.id);
   assert.equal(finalCopySheet.lineItems.length,2);assert.equal(finalCopySheet.lineItems.find(l=>l.id==='original').widthMm,1800);
   const measuredCopy=finalCopySheet.lineItems.find(l=>l.id==='duplicate');assert.equal(measuredCopy.widthMm,2200);assert.equal(measuredCopy.takeoffItemId,'duplicate-mark');assert.equal(measuredCopy.fabricColour,'Keep chosen fabric');assert.equal(measuredCopy.dropMm,2500);
+  // During a resize only preview data changes; release explicitly applies the
+  // measured dimension to the canonical card instead of leaving a review proposal.
+  const resizingPlan={...measurement.takeoff,measurements:measurement.takeoff.measurements.map(mark=>mark.id==='new-width'?{...mark,lengthMm:2400}:mark)};
+  const resizePreview=actions.resizedOpeningPatches(finalCopySheet.lineItems,data.takeoffRows(resizingPlan),resizingPlan.measurements.find(mark=>mark.id==='new-width'));
+  assert.equal(resizePreview.duplicate.widthMm,2400);assert.equal(data.getMeasureSheet(originalSheet.id).lineItems.find(line=>line.id==='duplicate').widthMm,2200);
+  data.saveTakeoff(resizingPlan);data.applyTakeoffToMeasureSheet(resizingPlan);const resizeSheet=data.getMeasureSheet(originalSheet.id);
+  data.saveOpeningChanges(copyJob,resizePreview,{sheetId:resizeSheet.id,baseUpdatedAt:resizeSheet.updatedAt});
+  assert.equal(data.getMeasureSheet(originalSheet.id).lineItems.find(line=>line.id==='duplicate').widthMm,2400);assert.equal(data.getMeasureSheet(originalSheet.id).lineItems.find(line=>line.id==='original').widthMm,1800);
   const ai=await vite.ssrLoadModule('/src/lib/openingAI.js');
   assert.equal(ai.findPlanEvidence([{text:'OFFICE CH 3000'},{text:'WINDOW SCHEDULE'}],'CH').length,1);
   const fetchBefore=globalThis.fetch;
