@@ -51,3 +51,10 @@ export function moveOpeningOrder(order,id,targetId,after=false){
  const next=order.filter(key=>key!==id),target=next.indexOf(targetId);
  next.splice(target+(after?1:0),0,id);return next;
 }
+
+/** A copied room is a new opening, with its own future plan mark and site check. */
+export function duplicateOpening(line,{id,location}){
+ const excluded=new Set(['id','source','measureSource','specHistory','photoPaths','photos','briefEvidence','choiceGroupId','choiceGroupLabel','sortOrder']);
+ const copy=Object.fromEntries(Object.entries(line).filter(([key])=>!excluded.has(key) && !/^(takeoff|plan|lastPlan|pendingPlan|reviewedPlan|checkMeasured)/.test(key)));
+ return {...structuredClone(copy),id,location,source:'manual',measureSource:'plan',quantity:line.quantity || 1,...(line.makeSizeCalculation?{makeSizeCalculation:{...structuredClone(line.makeSizeCalculation),reviewed:false,reviewedAt:null}}:{})};
+}

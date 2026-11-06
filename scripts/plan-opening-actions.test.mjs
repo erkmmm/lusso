@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {arrangeOpenings,arrangePlan,measureOpening,moveOpeningOrder} from '../src/lib/planOpeningActions.js';
+import {arrangeOpenings,arrangePlan,measureOpening,moveOpeningOrder,duplicateOpening} from '../src/lib/planOpeningActions.js';
 const lines=[{id:'a',location:'Living',fabricColour:'Chosen sheer',widthMm:1200,dropMm:2400,takeoffItemId:'i',takeoffGroup:'item:i'}, {id:'b',location:'Bedroom',fabricColour:'Chosen blockout',takeoffGroup:'Bedroom'},{id:'c',location:'Office'}];
 test('room order keeps all openings, all specs and stable ids, including ones absent from the order list',()=>{
  const result=arrangeOpenings(lines,{orderIds:['c','a']});assert.deepEqual(result.map(l=>l.id),['c','a','b']);assert.equal(result[1].fabricColour,'Chosen sheer');assert.equal(result[1].sortOrder,1);assert.equal(lines[0].sortOrder,undefined);
@@ -62,4 +62,12 @@ test('drag order moves before or after a visible room without losing hidden room
  assert.deepEqual(moveOpeningOrder(order,'office','bedroom',true),order);
  assert.deepEqual(moveOpeningOrder(order,'missing','living'),order);
  assert.deepEqual(order,['living','hidden','bedroom','office']);
+});
+
+test('duplicates keep dimensions and specs but detach plan marks, choice groups and site confirmation',()=>{
+ const line={...lines[0],measureSource:'site',checkMeasuredAt:'yesterday',choiceGroupId:'choice',photoPaths:['original.jpg'],makeSizeCalculation:{inputs:{rawWidthMm:1200},reviewed:true}};
+ const copy=duplicateOpening(line,{id:'copy',location:'Living B'});
+ assert.equal(copy.widthMm,1200);assert.equal(copy.dropMm,2400);assert.equal(copy.fabricColour,'Chosen sheer');assert.equal(copy.id,'copy');
+ assert.equal(copy.takeoffItemId,undefined);assert.equal(copy.takeoffGroup,undefined);assert.equal(copy.choiceGroupId,undefined);assert.equal(copy.checkMeasuredAt,undefined);assert.equal(copy.photoPaths,undefined);assert.equal(copy.measureSource,'plan');assert.equal(copy.makeSizeCalculation.reviewed,false);
+ copy.makeSizeCalculation.inputs.rawWidthMm=2000;assert.equal(line.makeSizeCalculation.inputs.rawWidthMm,1200);
 });

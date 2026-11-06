@@ -1,6 +1,7 @@
+import {nextWindowLabel} from '../../lib/roomNaming';
 import {motion,useReducedMotion} from 'motion/react';
 import OpeningReorderHandle from './OpeningReorderHandle';
-import {moveOpeningOrder} from '../../lib/planOpeningActions';
+import {moveOpeningOrder,duplicateOpening} from '../../lib/planOpeningActions';
 import {arrangeOpenings} from '../../lib/planOpeningActions';
 import OpeningQuestions from './OpeningQuestions';
 import MeasureSheetOpeningCard from '../MeasureSheetOpeningCard';
@@ -8,7 +9,7 @@ import {resolveMeasureEntry} from '../../lib/measureMath';
 import {markLineCheckMeasured,markLinePlanEstimate} from '../../store/data';
 import {useRef,useState,useEffect,useImperativeHandle} from 'react';
 import {v4 as uuidv4} from 'uuid';
-import {X,Loader2,ExternalLink,Trash2,MoreHorizontal} from 'lucide-react';
+import {X,Loader2,ExternalLink,Trash2,MoreHorizontal,Copy} from 'lucide-react';
 import {getTakeoffByJob,getMeasureSheetByJob,getMeasureSheet,getMeasureSheetsByJob,getProductTypes,saveOpeningChanges} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {supabase} from '../../lib/supabase';
@@ -123,6 +124,12 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     setLineOrder(order=>moveOpeningOrder(order || lines.map(line=>line.id),id,targetId,after));
     setMessage('Room order updated. Save changes to apply it.');
   }
+  function copyOpening(line){
+    const id=uuidv4(),copy=duplicateOpening(line,{id,location:nextWindowLabel(line.location,lines.map(item=>item.location))});
+    const order=lines.map(item=>item.id);order.splice(order.indexOf(line.id)+1,0,id);
+    setAdditions(current=>[...current,copy]);setLineOrder(order);setFilter('');setActiveId(id);setConfirmRemove(null);setOpeningTool(null);
+    setMessage('Opening duplicated. Update its room name or measurements, then Save changes.');
+  }
   async function save() {
     setBusy(true);setError('');setMessage('');
     try {
@@ -220,6 +227,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
         <MeasureSheetOpeningCard dragHandle={<OpeningReorderHandle id={line.id} label={line.location} onDrop={dropOpening} onTarget={setDragTarget} onNudge={direction=>{const target=lines[idx+direction];if(target)dropOpening(line.id,target.id,direction>0);}}/>} item={line} idx={idx} productTypes={types} sheetId={sheet.id} lineCount={lines.length}
           showExtras={Boolean(confirmRemove===line.id || openingTool?.lineId===line.id || line.planRevisionReview || line.takeoffRemoved || Object.keys(line.pendingPlanChanges || {}).length || (embeddedInPlan && !line.takeoffItemId))}
           specActions={<div className="relative flex shrink-0 items-center">
+            <button type="button" aria-label={`Duplicate opening ${line.location || ''}`} title="Duplicate opening" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={()=>copyOpening(line)}><Copy size={15}/></button>
             <button type="button" aria-label={`Remove opening ${line.location || ''}`} title="Remove opening" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={()=>setConfirmRemove(line.id)}><Trash2 size={15}/></button>
             <button type="button" aria-label={`Opening tools for ${line.location || 'opening'}`} aria-haspopup="menu" aria-expanded={toolMenu===line.id} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={()=>setToolMenu(toolMenu===line.id?null:line.id)}><MoreHorizontal size={17}/></button>
             {toolMenu===line.id && <><div className="fixed inset-0 z-40" onClick={()=>setToolMenu(null)}/><div role="menu" aria-label="Opening tools" className="absolute right-0 top-full z-50 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl" onKeyDown={e=>{if(e.key==='Escape')setToolMenu(null);}}>{['Plan references','Size adjustments','Change history','Opening count'].map(label=><button key={label} type="button" role="menuitem" className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-xs text-slate-600 hover:bg-slate-50" onClick={()=>{setOpeningTool({lineId:line.id,label});setToolMenu(null);}}>{label}</button>)}</div></>}
