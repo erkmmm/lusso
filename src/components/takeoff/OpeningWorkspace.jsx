@@ -42,6 +42,8 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
   const [openingTool,setOpeningTool]=useState(null);
   const [activeId,setActiveId]=useState(()=>initialItemId?(sheet?.lineItems?.find(l=>l.takeoffItemId===initialItemId)?.id || ''):(restoredDraft?.activeId || ''));
   const [selected,setSelected]=useState(new Set());
+  const [selecting,setSelecting]=useState(false);
+  const [bulkRemoval,setBulkRemoval]=useState(null);
   const [filter,setFilter]=useState('');
   const [bulk,setBulk]=useState({});
   const [overwrite,setOverwrite]=useState(false);
@@ -103,10 +105,14 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     patch(id,values);
   }
   const toggle=(set,id)=>set(prev=>{const next=new Set(prev);next.has(id)?next.delete(id):next.add(id);return next;});
-  function removeOpening(id){
-    setRemovedIds(ids=>[...new Set([...ids,id])]);setLineOrder(order=>order?.filter(key=>key!==id) || null);
-    if(activeId===id)setActiveId('');setConfirmRemove(null);setMessage('Opening removed from this draft. Save changes to apply it to the sheet and plan.');
+  function removeOpenings(ids){
+    const removed=new Set(ids.filter(id=>lines.some(line=>line.id===id)));
+    setRemovedIds(current=>[...new Set([...current,...removed])]);setLineOrder(order=>order?.filter(id=>!removed.has(id)) || null);
+    setSelected(current=>new Set([...current].filter(id=>!removed.has(id))));
+    if(removed.has(activeId))setActiveId('');setConfirmRemove(null);setBulkRemoval(null);
+    setMessage(`${removed.size} opening${removed.size===1?'':'s'} removed from this draft. Save changes to apply to the sheet and plan.`);
   }
+  function removeOpening(id){removeOpenings([id]);}
   function moveOpening(id,position){
     const ids=lines.map(l=>l.id),from=ids.indexOf(id);if(from<0 || position<0 || position>=ids.length)return;
     ids.splice(from,1);ids.splice(position,0,id);setLineOrder(ids);setMessage('Room order updated. Save changes to apply it.');
@@ -202,8 +208,13 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,initialItemI
     {tab==='Openings' && <>
       <details open={embeddedInPlan?undefined:true} className="rounded-xl bg-slate-50 p-3"><summary className="cursor-pointer text-sm font-medium min-h-8">Missing details & filters</summary><p className="mt-2 text-sm font-medium">{lines.length} opening / scope entries · {lines.filter(l=>isScopePlaceholder(l)).length} need opening count or mapping confirmed</p><div className="mt-2 flex flex-wrap gap-2">{groups.map(g=><button key={`${g.stage}:${g.label}`} onClick={()=>setFilter(g.label)} className={`rounded-full border px-2 py-1 text-xs ${g.stage==='pricing'?'border-amber-200 text-amber-800':'border-slate-200 text-slate-500'}`}>{g.lineIds.length} · {g.label}{g.stage==='ordering'?' · before ordering':''}</button>)}</div></details>
       <Field label="Find room or missing decision" value={filter} onChange={setFilter}/>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={secondary} onClick={()=>{setSelecting(value=>!value);setSelected(new Set());setBulkRemoval(null);}}>{selecting?'Done selecting':'Select multiple'}</button>
+        {selecting && <><button type="button" className={secondary} disabled={!filtered.length} onClick={()=>{setSelected(current=>new Set([...current,...filtered.map(line=>line.id)]));setBulkRemoval(null);}}>Select all{filter?' shown':''}</button><button type="button" className={secondary} onClick={()=>{setSelected(new Set());setBulkRemoval(null);}}>Clear</button><span className="text-xs text-slate-500">{lines.filter(line=>selected.has(line.id)).length} selected</span><button type="button" className="min-h-11 rounded-lg border border-red-200 px-3 py-2 text-xs text-red-700 disabled:opacity-40" disabled={!lines.some(line=>selected.has(line.id))} onClick={()=>setBulkRemoval(lines.filter(line=>selected.has(line.id)).map(line=>line.id))}>Delete selected</button></>}
+      </div>
+      {bulkRemoval && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 space-y-2"><p className="text-sm font-medium text-red-800">Remove {bulkRemoval.length} selected opening{bulkRemoval.length===1?'':'s'} and their plan marks?</p><p className="text-xs text-slate-600">{bulkRemoval.map(id=>lines.find(line=>line.id===id)?.location || 'Unnamed opening').join(', ')}</p><p className="text-xs text-slate-500">Save changes afterwards to apply the removal.</p><div className="flex flex-wrap gap-2"><button type="button" className="min-h-11 rounded-lg border border-red-300 px-3 py-2 text-xs font-medium text-red-700" onClick={()=>removeOpenings(bulkRemoval)}>Confirm remove {bulkRemoval.length}</button><button type="button" className={secondary} onClick={()=>setBulkRemoval(null)}>Keep openings</button></div></div>}
       <div className="space-y-3">{filtered.map(line=>{const gaps=openingGaps(line),idx=lines.findIndex(l=>l.id===line.id);return <section key={line.id}>
-        <div className="mb-1 flex items-center gap-2 px-1"><input type="checkbox" aria-label={`Select ${line.location}`} checked={selected.has(line.id)} onChange={()=>toggle(setSelected,line.id)}/><span className="text-xs text-amber-700">{gaps.pricing.length?`For pricing: ${gaps.pricing.join(', ')}`:'Pricing specifications recorded'}</span></div>
+        <div className="mb-1 flex items-center gap-2 px-1">{selecting && <input type="checkbox" aria-label={`Select ${line.location}`} checked={selected.has(line.id)} onChange={()=>{toggle(setSelected,line.id);setBulkRemoval(null);}}/>}<span className="text-xs text-amber-700">{gaps.pricing.length?`Missing before pricing: ${gaps.pricing.join(', ')}`:'Pricing details complete'}</span></div>
         <MeasureSheetOpeningCard item={line} idx={idx} productTypes={types} sheetId={sheet.id} lineCount={lines.length}
           showExtras={Boolean(confirmRemove===line.id || openingTool?.lineId===line.id || line.planRevisionReview || line.takeoffRemoved || Object.keys(line.pendingPlanChanges || {}).length || (embeddedInPlan && !line.takeoffItemId))}
           specActions={<div className="relative flex shrink-0 items-center">

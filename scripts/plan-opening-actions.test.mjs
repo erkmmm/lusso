@@ -40,3 +40,17 @@ test('legacy room measurements migrate to a linked item; confirmed site sizes be
  assert.equal(site.patch.widthMm,undefined);assert.equal(site.patch.pendingPlanChanges.widthMm.value,1900);
  assert.throws(()=>measureOpening({items:[]},lines[0],{lengthMm:0},{itemId:'x'}));
 });
+
+test('bulk removal removes selected linked and loose openings while retaining unselected rooms and shared items',()=>{
+ const original=[...lines,{...lines[0],id:'alternative',location:'Alternate Living'}];
+ const remaining=arrangeOpenings(original,{removedIds:['a','b']});
+ assert.deepEqual(remaining.map(l=>l.id),['c','alternative']);
+ const plan={items:[{id:'i'},{id:'office'}],measurements:[{id:'living',itemId:'i'},{id:'bed-width'},{id:'bed-drop'},{id:'office-width',itemId:'office'}]};
+ const rows=[{key:'Bedroom',measurementIds:['bed-width','bed-drop']}];
+ const result=arrangePlan(plan,original.slice(0,2),remaining,remaining,rows);
+ assert.deepEqual(result.measurements.map(m=>m.id),['living','office-width']);
+ assert.equal(result.items.length,2);assert.equal(remaining[1].fabricColour,'Chosen sheer');
+ const empty=arrangeOpenings(original,{removedIds:original.map(l=>l.id)});
+ const cleared=arrangePlan(plan,original,empty,empty,rows);
+ assert.equal(empty.length,0);assert.deepEqual(cleared.items.map(i=>i.id),['office']);assert.deepEqual(cleared.measurements.map(m=>m.id),['office-width']);
+});
