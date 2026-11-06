@@ -335,7 +335,7 @@ function specSummary(item, productType) {
 }
 
 
-export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,children}) {
+export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,children}) {
   const setLineItem=(index,key,value)=>{
     writeLineItem(index,key,value);
     if(key==='curtainLayers') {
@@ -482,6 +482,7 @@ return (
                             onBlur={e => commitMeasure(idx, field, e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                             className="w-full border border-slate-200 rounded-xl text-2xl font-semibold text-slate-900 px-2 py-3.5 bg-white text-center tabular-nums no-spin placeholder:text-slate-300 placeholder:font-normal placeholder:text-lg focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-200" />
+                          {onMeasurePlan && <button type="button" aria-label={`Measure ${label.toLowerCase()} on plan`} onClick={()=>onMeasurePlan(field==='widthMm'?'width':'drop')} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Measure on plan</button>}
                           {notANumber ? (
                             <p className="mt-1 text-center text-[11px] text-red-500">Not a number</p>
                           ) : working ? (
