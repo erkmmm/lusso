@@ -12,3 +12,10 @@ export function openingQuestionFields(saved,line=saved){
   if(gaps.has('Plan changes'))fields.push('planReview');
   return [...new Set(fields)];
 }
+
+// Filter against saved and draft values so fixing a gap cannot unmount its input mid-keystroke.
+export function filterOpeningLines(lines,savedLines,query=''){
+ const text=query.trim().toLowerCase();if(!text)return lines;
+ const savedById=new Map(savedLines.map(line=>[line.id,line]));
+ return lines.filter(line=>[savedById.get(line.id),line].filter(Boolean).some(value=>`${value.location || ''} ${openingGaps(value).pricing.join(' ')} ${openingGaps(value).ordering.join(' ')}`.toLowerCase().includes(text)));
+}

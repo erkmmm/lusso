@@ -1,3 +1,4 @@
+import {filterOpeningLines} from '../../lib/openingQuestions';
 import {readTakeoffView,writeTakeoffView} from '../../lib/takeoffViewState';
 import {nextWindowLabel} from '../../lib/roomNaming';
 import {motion,useReducedMotion} from 'motion/react';
@@ -236,7 +237,7 @@ export default function OpeningWorkspace({jobId,sheetId,takeoff,pdf,liveResizeId
   const selectedTypes=[...new Set(lines.filter(l=>selected.has(l.id)).map(l=>l.productTypeId || l.productNameSnapshot))];
   const bulkType=selectedTypes.length===1?lines.find(l=>selected.has(l.id)):null;
   const bulkEditor={...(bulkType?{productTypeId:bulkType.productTypeId,productNameSnapshot:bulkType.productNameSnapshot}:{}),...bulk};
-  const filtered=lines.filter(l=>!filter || `${l.location} ${openingGaps(l).pricing.join(' ')} ${openingGaps(l).ordering.join(' ')}`.toLowerCase().includes(filter.toLowerCase()));
+  const filtered=filterOpeningLines(lines,stored,filter);
   return <fieldset ref={editorRoot} disabled={busy} className="opening-workspace min-w-0 w-full space-y-4 text-slate-800">
     <div className="opening-workspace-heading flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-base lg:text-lg font-semibold">{questionsView?'Details to complete':'Openings & specifications'}</h2><p className="mt-1 text-xs text-slate-500">{questionsView?'Only the boxes that need an answer are shown here.':'Changes are saved only when you choose Save.'}</p></div>{embeddedInPlan && dirty && <button aria-label="Save opening answers" disabled={busy} onClick={save} className={`${action} shrink-0 min-h-11`}>Save</button>}{onClose && <button className="shrink-0 min-w-11 min-h-11 flex items-center justify-center" aria-label="Close opening editor" onClick={close}><X size={20}/></button>}</div>
     {!sheetId && sheets.length>1 && <label className="block text-xs font-medium">Measure sheet<select className={`${inputClass} mt-1`} value={chosenSheetId || ''} onChange={e=>{if(dirty){setError('Save your answers before switching sheets.');return;}const target=sheets.find(s=>s.id===e.target.value);setChosenSheetId(target.id);baseline.current=target.updatedAt;setSelected(new Set());setActiveId('');setSuggestions([]);setMessage('');}}>{sheets.map(s=><option key={s.id} value={s.id}>{s.title || s.name || s.measureDate || s.id} · {(s.lineItems || []).length} entries</option>)}</select></label>}
