@@ -483,7 +483,12 @@ export function PrintedDimensionPrompt({ suggestion, measuredMm, onAccept, onDis
   }, [onDismiss]);
   if (!suggestion) return null;
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-slate-900 text-white rounded-xl shadow-2xl px-4 py-3 flex items-center gap-3 max-w-[92vw]">
+    <div
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-slate-900 text-white rounded-xl shadow-2xl px-4 py-3 flex items-center gap-3 max-w-[92vw]"
+      // Keep the drawing stage from capturing this pointer and swallowing button clicks.
+      onPointerDown={e => e.stopPropagation()}
+      onPointerUp={e => e.stopPropagation()}
+    >
       <Ruler size={16} className="text-amber-400 flex-shrink-0" />
       <div className="text-xs min-w-0">
         <p className="font-medium">
@@ -493,10 +498,10 @@ export function PrintedDimensionPrompt({ suggestion, measuredMm, onAccept, onDis
           You measured {Math.round(measuredMm)} mm — {suggestion.deltaPercent.toFixed(1)}% out
         </p>
       </div>
-      <button onClick={onAccept} className="px-3 py-1.5 rounded-lg bg-amber-500 text-xs font-semibold hover:bg-amber-400 flex-shrink-0">
+      <button type="button" onClick={onAccept} className="px-3 py-1.5 rounded-lg bg-amber-500 text-xs font-semibold hover:bg-amber-400 flex-shrink-0">
         Use it
       </button>
-      <button onClick={onDismiss} className="text-slate-400 hover:text-white flex-shrink-0"><X size={15} /></button>
+      <button type="button" aria-label="Keep measured dimension" onClick={onDismiss} className="text-slate-400 hover:text-white flex-shrink-0"><X size={15} /></button>
     </div>
   );
 }
