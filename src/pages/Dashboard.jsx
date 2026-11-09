@@ -1,4 +1,5 @@
-import {projectStatusLabel} from '../lib/projectLifecycle';
+import '../styles/dashboard.css';
+import { activeWorkStages, upcomingWork } from '../lib/dashboardOverview';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useMountAnimation } from '../hooks/useMountAnimation';
@@ -15,13 +16,13 @@ import {
   DollarSign, ChevronDown, BarChart2, HardHat, Percent,
   SlidersHorizontal, Eye, EyeOff, FileText, X, Mail, Target, Package,
   Pencil, Trophy, CalendarDays, CalendarX, Timer, FileDown, UserX, Loader2,
-  Globe,
+  Globe, MoreHorizontal,
 } from 'lucide-react';
 import {
   getJobsFiltered, getCustomersFiltered, getActivity,
   getQuotesFiltered, computeQuoteTotals, linePricing,
-  getInstallRequests, getCalendarEvents, JOB_STATUSES, isStalledJob,
-  getDismissedSchedulingIds, JOB_EXIT_STATUSES, isJobOpen,
+  getInstallRequests, getCalendarEvents, isStalledJob,
+  getDismissedSchedulingIds, isJobOpen,
   getDismissedFollowUpIds, dismissQuoteFollowUp,
 } from '../store/data';
 import { useProfile } from '../contexts/UserProfileContext';
@@ -49,13 +50,6 @@ function loadLarp() {
   catch { return false; }
 }
 function saveLarp(v) { localStorage.setItem(LARP_KEY, v ? 'true' : 'false'); }
-
-// Ordered job pipeline stages (label === status key). Derived from the
-// canonical status ladder so new statuses appear automatically; Cancelled and
-// Lost are excluded — they're exits, not stages. Coloured via PIPELINE_RAMP,
-// which has exactly one stop per stage, so an exit leaking in here would shift
-// every colour after it and leave the last stage undefined.
-const PIPELINE_STAGES = JOB_STATUSES.filter(s => !JOB_EXIT_STATUSES.includes(s));
 
 // Quote statuses that count as "in the pipeline" (sent, not yet decided).
 const PIPELINE_STATUSES = ['Draft', 'Sent', 'Viewed', 'Waiting'];
@@ -227,7 +221,7 @@ function DateRangeSelect({ value, onChange, years = [] }) {
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
+        aria-label="Sales reporting period" className="appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2.5 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
       >
         {DATE_RANGE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
         {years.length > 0 && (
@@ -241,48 +235,25 @@ function DateRangeSelect({ value, onChange, years = [] }) {
   );
 }
 
-function DeltaBadge({ current, previous }) {
-  const change = pct(current, previous);
+function DeltaBadge({ current, previous, points = false }) {
+  if (previous === 0 && current !== 0 && !points) return <span className="text-xs text-slate-500">No prior-period value</span>;
+  const change = points ? current - previous : pct(current, previous);
   const isUp   = change >= 0;
   const Icon   = isUp ? TrendingUp : TrendingDown;
   return (
-    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${isUp ? 'text-green-600' : 'text-red-500'}`}>
-      <Icon size={12} /><Fig>{Math.abs(change).toFixed(1)}%</Fig>
+    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${change === 0 ? 'text-slate-500' : isUp ? 'text-green-600' : 'text-red-500'}`}>
+      <Icon size={12} /><Fig>{change > 0 ? '+' : change < 0 ? '−' : ''}{Math.abs(change).toFixed(1)}{points ? ' pp' : '%'}</Fig>
     </span>
   );
 }
 
-// Count-up number (Apex-style). Animates 0 → value on mount / value change,
-// eased out over ~0.9s. `format` turns the interpolated number into display text.
-function CountUp({ value, format = (v) => v }) {
-  const reduced = typeof window !== 'undefined'
-    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const [display, setDisplay] = useState(0);
-  const rafRef = useRef();
-  useEffect(() => {
-    if (reduced) return;
-    const from = 0, dur = 900, t0 = performance.now();
-    const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setDisplay(from + (value - from) * eased);
-      if (p < 1) rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [value, reduced]);
-  return <>{format(reduced ? value : display)}</>;
-}
-
-// Apex-style KPI stat card: label + icon, big value, delta + caption, sparkline.
-// Pass `raw` (number) + `format` to get the count-up animation; `value` is the
-// static fallback for non-numeric values ("—").
+// Stable figures keep the summary readable when filters or privacy change.
 function StatCard({ icon: Icon, label, value, raw, format, valueTitle, delta, caption, footer, spark, sparkColor = ACCENT, onClick, delay = 0 }) {
   return (
     <button
       onClick={onClick}
       style={{ animationDelay: `${delay}ms` }}
-      className="animate-fade-up bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 text-left hover:shadow-md transition-shadow flex flex-col min-w-0"
+      className="dash-stat bg-white rounded-xl border border-slate-200 p-4 sm:p-5 text-left flex flex-col min-w-0"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm text-slate-500 font-medium truncate">{label}</span>
@@ -291,11 +262,11 @@ function StatCard({ icon: Icon, label, value, raw, format, valueTitle, delta, ca
         </span>
       </div>
       <div className="mt-2 text-2xl font-bold text-slate-900 truncate" title={valueTitle}>
-        <Fig>{raw !== undefined ? <CountUp value={raw} format={format} /> : value}</Fig>
+        <Fig>{raw !== undefined ? (format ? format(raw) : raw) : value}</Fig>
       </div>
-      <div className="mt-1 flex items-center gap-1.5 min-w-0 text-xs">
-        {delta}
-        <span className="text-slate-400 truncate">{caption}</span>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 min-w-0 text-xs">
+        {delta && <Fig>{delta}</Fig>}
+        <span className="text-slate-500"><Fig>{caption}</Fig></span>
       </div>
       {/* A breakdown that needs more room than the caption line — the split of
           a total, or how it is distributed. Sits above the sparkline. */}
@@ -338,12 +309,25 @@ function StatCard({ icon: Icon, label, value, raw, format, valueTitle, delta, ca
 const SOLID_SURFACE = { backgroundColor: 'rgb(from var(--card) r g b / 1)' };
 
 function StatDetail({ card, onClose }) {
-  // Escape closes it, like every other dismissible layer in the app.
+  const panelRef = useRef(null);
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    if (!card) return;
+    const previousFocus = document.activeElement;
+    const panel = panelRef.current;
+    const controls = () => [...(panel?.querySelectorAll('button:not(:disabled), a[href], select, input, [tabindex="0"]') || [])];
+    (controls()[0] || panel)?.focus();
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      if (e.key === 'Tab') {
+        const nodes = controls(); const first = nodes[0]; const last = nodes.at(-1);
+        if (!nodes.length) { e.preventDefault(); panel?.focus(); }
+        else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', onKey); if (previousFocus?.isConnected) previousFocus.focus(); };
+  }, [card, onClose]);
 
   if (!card) return null;
   const { icon: Icon, label, value, delta, caption, series, rows, action, note } = card;
@@ -357,7 +341,7 @@ function StatDetail({ card, onClose }) {
       aria-modal="true"
       aria-label={label}
     >
-      <div
+      <div ref={panelRef} tabIndex={-1}
         onClick={e => e.stopPropagation()}
         style={SOLID_SURFACE}
         className="w-full sm:max-w-3xl sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[92vh] overflow-y-auto"
@@ -478,7 +462,6 @@ function NeedsAttention({ jobs, quotes, customers, navigate, infl }) {
   const eligible=projectReminderFilter(jobs);
   const activeQuotes=quotes.filter(eligible);
   const stalled = jobs.filter(isStalledJob).length;
-  const quotesOut       = activeQuotes.filter(q => ['Sent', 'Viewed'].includes(q.status)).length;
   const pendingInstalls = getInstallRequests().filter(eligible).filter(r => r.status === 'Sent').length;
 
   // Projects ready to install but with nothing booked yet — mirrors the
@@ -533,7 +516,6 @@ function NeedsAttention({ jobs, quotes, customers, navigate, infl }) {
     { key: 'unreachable', count: unreachable, label: 'Missing details', sub: 'Open work, no phone or address', icon: UserX, color: 'text-fuchsia-600', bg: 'bg-fuchsia-50', onClick: () => navigate('/customers/missing-details') },
     { key: 'stalled',    count: stalled,         label: 'Stalled projects', sub: 'No activity 14+ days',  icon: AlertTriangle, color: 'text-red-500',   bg: 'bg-red-50',   onClick: () => navigate('/jobs?stalled=1') },
     { key: 'schedule',   count: needsScheduling, label: 'Needs scheduling', sub: 'Ready, no install booked', icon: CalendarDays, color: 'text-teal-600',  bg: 'bg-teal-50',  onClick: () => navigate('/calendar') },
-    { key: 'quotesOut',  count: quotesOut,       label: 'Quotes out',       sub: 'Awaiting customer',     icon: Clock,         color: 'text-amber-600', bg: 'bg-amber-50', onClick: () => navigate('/jobs') },
     { key: 'install',    count: pendingInstalls, label: 'Install requests', sub: 'Awaiting installer',    icon: HardHat,       color: 'text-blue-600',  bg: 'bg-blue-50',  onClick: () => navigate('/calendar') },
   ].filter(i => i.count > 0);
 
@@ -552,32 +534,16 @@ function NeedsAttention({ jobs, quotes, customers, navigate, infl }) {
   }
 
   return (
-    <div>
-      <div className="flex items-center gap-2 mb-3">
-        <h2 className="font-semibold text-slate-800">Needs Attention</h2>
-        <span className="text-xs font-medium bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full">
-          {infl(items.reduce((s, i) => s + i.count, 0))}
-        </span>
+    <Card className="dash-attention overflow-hidden">
+      <div className="dash-card-heading"><div><h2>Needs attention</h2><p>Review the exceptions, then open the work.</p></div><span className="dash-live-label"><span/> Current</span></div>
+      <div className="divide-y divide-slate-100">
+        {items.map(({icon: Icon, ...i}) => <button key={i.key} onClick={i.onClick} className="dash-action-row">
+          <span className={`dash-action-icon ${i.key === 'pastExpiry' ? 'dash-action-urgent' : ''}`}><Icon size={17}/></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{i.label}</span><span className="block text-xs text-slate-500 mt-0.5">{['pastExpiry', 'expiring'].includes(i.key) ? <Fig>{i.sub}</Fig> : i.sub}</span></span>
+          <span className="dash-action-count"><Fig>{infl(i.count)}</Fig></span><ArrowRight size={15} className="text-slate-400"/>
+        </button>)}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        {items.map(({ icon: Icon, ...i }) => (
-          <button
-            key={i.key}
-            onClick={i.onClick}
-            className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex items-center gap-3 hover:shadow-md transition-shadow text-left"
-          >
-            <div className={`w-10 h-10 rounded-xl ${i.bg} flex items-center justify-center flex-shrink-0`}>
-              <Icon size={20} className={i.color} />
-            </div>
-            <div className="min-w-0">
-              <div className="text-2xl font-bold text-slate-900 leading-none">{infl(i.count)}</div>
-              <div className="text-sm font-medium text-slate-700 mt-1 truncate">{i.label}</div>
-              <div className="text-xs text-slate-400 truncate">{i.sub}</div>
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
+    </Card>
   );
 }
 
@@ -1284,6 +1250,38 @@ function TopCustomers({ items, navigate, lM, lI }) {
   );
 }
 
+function ActiveWork({ work, navigate, lI }) {
+  const [selected, setSelected] = useState(null);
+  const stage = work.stages.find(s => s.key === selected);
+  const max = Math.max(1, ...work.stages.map(s => s.jobs.length));
+  return <Card className="min-w-0 overflow-hidden">
+    <div className="dash-card-heading"><div><h2>Active projects</h2><p><Fig>{lI(work.total)}</Fig> in progress · completed work excluded</p></div><button className="dash-text-link" onClick={() => navigate('/jobs')}>View projects <ArrowRight size={13}/></button></div>
+    <div className="px-5 py-3 space-y-1">
+      {work.stages.map(s => <button key={s.key} aria-expanded={selected === s.key} onClick={() => setSelected(selected === s.key ? null : s.key)} className={`dash-stage ${selected === s.key ? 'is-selected' : ''}`}>
+        <span className="text-xs text-slate-600 w-28 shrink-0 text-left">{s.label}</span><span className="h-1.5 bg-slate-100 flex-1 rounded-full overflow-hidden"><span className="block h-full rounded-full bg-amber-600" style={{width:`${s.jobs.length/max*100}%`}}/></span><span className="text-sm font-semibold text-slate-800 w-7 text-right"><Fig>{lI(s.jobs.length)}</Fig></span>
+      </button>)}
+    </div>
+    {stage && <div className="border-t border-slate-100 px-5 py-3"><p className="dash-eyebrow mb-2">{stage.label}</p>{stage.jobs.length ? <ul className="divide-y divide-slate-100">{stage.jobs.map(j => <li key={j.id}><button className="w-full text-left flex items-center gap-2 py-2 text-xs text-slate-700" onClick={() => navigate(`/jobs/${j.id}`)}><span className="flex-1 min-w-0 truncate">{j.jobNumber} · {j.title || 'Project'}</span><ArrowRight size={12}/></button></li>)}</ul> : <p className="text-xs text-slate-500 py-2">No projects at this stage.</p>}</div>}
+  </Card>;
+}
+
+function UpcomingAgenda({ items, jobs, customers, navigate }) {
+  const next = items.slice(0, 4);
+  return <Card className="dash-agenda min-w-0 overflow-hidden">
+    <div className="dash-card-heading"><div><h2>Coming up</h2><p>Next 7 days · visible open projects</p></div><button className="dash-text-link" onClick={() => navigate('/calendar')}>Calendar <ArrowRight size={13}/></button></div>
+    {next.length ? <div className="divide-y divide-slate-100">{next.map(e => {
+      const job = jobs.find(j => j.id === e.jobId);
+      const customer = customers.find(c => c.id === job?.customerId);
+      const at = parseISO(e.at);
+      return <button key={e.id} className="dash-agenda-row" onClick={() => navigate(`/jobs/${e.jobId}`)}>
+        <span className="dash-date"><span>{format(at, 'MMM')}</span><strong>{format(at, 'd')}</strong></span>
+        <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800 truncate">{customer?.name || job?.title || e.title}</span><span className="block text-xs text-slate-500 mt-1">{e.kind} · {e.timeUnset ? 'Time not set' : e.allDay ? 'All day' : format(at, 'h:mm a')}{e.tentative ? ' · Proposed' : ''}</span></span><ArrowRight size={14} className="text-slate-400"/>
+      </button>;
+    })}</div> : <div className="px-5 py-10"><CalendarDays size={22} className="text-slate-400 mb-3"/><p className="text-sm font-medium text-slate-700">No appointments in the next 7 days</p><p className="text-xs text-slate-500 mt-1">Check the calendar to plan the next visit.</p></div>}
+    <div className="px-5 py-3 border-t border-slate-100 text-xs text-slate-500">{items.length > 4 ? `${items.length - 4} more in the calendar` : 'Measures and installations in one place'}</div>
+  </Card>;
+}
+
 // ─── Main Dashboard ────────────────────────────────────────────────────────────
 export default function Dashboard() {
   const collapse = useCollapsedSections('dashboard');
@@ -1291,6 +1289,7 @@ export default function Dashboard() {
   const navigate  = useNavigate();
   const { isAM = true, displayName = '', isSP } = useProfile() || {};
   const [salesFilter, setSalesFilter] = useState('all');
+  const [view, setView] = useState('overview');
   // Range selection persists across refreshes and navigation.
   const RANGE_KEY = 'lusso_dashboard_range';
   const [globalRange, setGlobalRangeState] = useState(() => {
@@ -1330,15 +1329,6 @@ export default function Dashboard() {
   const lM  = (v) => larpActive ? ((v || 0) * 237)          : (v || 0);
   const lW  = (p) => (larpActive && p !== null) ? Math.min(100, p * 1.5) : p;
   const larpMul = larpActive ? 237 : 1;
-
-  // ── Current-state stats ──────────────────────────────────────────────────────
-  const stats = useMemo(() => {
-    const counts = {};
-    jobs.forEach(j => { counts[j.status] = (counts[j.status] || 0) + 1; });
-    const active = jobs.filter(isJobOpen).length;
-    const urgent = jobs.filter(j => isJobOpen(j) && ['Urgent', 'High'].includes(j.urgency)).length;
-    return { counts, active, urgent };
-  }, [jobs]);
 
   const recentJobs = useMemo(() =>
     [...jobs].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 6),
@@ -1820,11 +1810,12 @@ export default function Dashboard() {
     return [...ys].filter(y => y >= 2000).sort((a, b) => b - a);
   }, [quotes]);
 
-  // Pipeline donut data
-  const dc = larpActive
-    ? Object.fromEntries(Object.entries(stats.counts).map(([k, v]) => [k, Math.round(v * 91)]))
-    : stats.counts;
-  const pipelineData  = PIPELINE_STAGES.map((label, i) => ({ label:projectStatusLabel(label), value: dc[label] || 0, color: PIPELINE_RAMP[i] }));
+  const work = activeWorkStages(jobs);
+  const agenda = upcomingWork(jobs, getCalendarEvents(), getInstallRequests());
+  const comparisonRange = getDateRange(globalRange);
+  const previousRange = getPreviousPeriod(globalRange);
+  const periodDates = `${format(comparisonRange.start, 'd MMM yyyy')} – ${format(comparisonRange.end, 'd MMM yyyy')}`;
+  const comparisonDates = `${format(previousRange.start, 'd MMM yyyy')} – ${format(previousRange.end, 'd MMM yyyy')}`;
 
   const revValues = revView === 'monthly'
     ? monthly.map(m => m.acceptedValue * larpMul)
@@ -1857,7 +1848,7 @@ export default function Dashboard() {
   const marginSeries  = definedSeries(m => m.marginPct);
   const details = {
     revenue: {
-      icon: DollarSign, label: 'Total Revenue',
+      icon: DollarSign, label: 'Won revenue',
       value: fmt$(lM(analytics.acceptedValue)),
       delta: <DeltaBadge current={analytics.acceptedValue} previous={analytics.acceptedValuePrev} />,
       caption: `vs same time last year · ${rangeLabel}`,
@@ -1870,7 +1861,7 @@ export default function Dashboard() {
       action: { label: 'Open jobs', onClick: () => navigate('/jobs') },
     },
     pipeline: {
-      icon: BarChart2, label: 'Pipeline Value',
+      icon: BarChart2, label: 'Open quote value',
       value: fmt$(lM(analytics.pipelineValue)),
       caption: `${lI(analytics.pipelineCount)} open quote${lI(analytics.pipelineCount) === 1 ? '' : 's'}`,
       series: { label: 'Quotes raised by month', values: monthly.map(m => lI(m.newQuotes)), xLabels: mLabels, color: '#2E6E65', format: (v) => Math.round(v) },
@@ -1901,7 +1892,7 @@ export default function Dashboard() {
       icon: Percent, label: 'Win Rate',
       value: analytics.winRate !== null ? `${lW(analytics.winRate).toFixed(0)}%` : '—',
       delta: analytics.winRate !== null && analytics.winRatePrev !== null
-        ? <DeltaBadge current={analytics.winRate} previous={analytics.winRatePrev} /> : null,
+        ? <DeltaBadge current={analytics.winRate} previous={analytics.winRatePrev} points /> : null,
       caption: `of ${lI(analytics.decisions)} resolved quote${lI(analytics.decisions) === 1 ? '' : 's'}`,
       series: winRateSeries && {
         label: 'Win rate by month', values: winRateSeries.values.map(lW),
@@ -1916,7 +1907,7 @@ export default function Dashboard() {
       action: { label: 'Open jobs', onClick: () => navigate('/jobs') },
     },
     margin: {
-      icon: TrendingUp, label: 'Gross Margin',
+      icon: TrendingUp, label: 'Gross profit',
       value: insights.marginPct !== null ? fmt$(lM(insights.marginValue)) : '—',
       delta: insights.marginPct !== null
         ? <span className="text-xs font-semibold text-green-600"><Fig>{insights.marginPct.toFixed(0)}%</Fig></span> : null,
@@ -1977,25 +1968,43 @@ export default function Dashboard() {
     },
   };
 
+  const marginCard = (
+        <StatCard
+          icon={TrendingUp} label="Gross profit" delay={60}
+          {...(insights.marginPct !== null
+            ? { raw: lM(insights.marginValue), format: fmtCompact }
+            : { value: '—' })}
+          delta={insights.marginPct !== null
+            ? <span className="text-xs font-semibold text-green-600"><Fig>{insights.marginPct.toFixed(0)}%</Fig></span> : null}
+          caption={insights.marginPct !== null
+            ? `gross margin · costs known for ${insights.knownShare.toFixed(0)}% of revenue`
+            : 'no cost prices in period'}
+          sparkColor="#16A34A"
+          onClick={() => setDetail(details.margin)}
+        />
+  );
+
   return (
     <PrivacyCtx.Provider value={privacy}>
     <StatDetail card={detail} onClose={() => setDetail(null)} />
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="lusso-dashboard p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-6">
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
+          <p className="dash-eyebrow">{format(new Date(), 'EEEE, d MMMM')}</p>
+          <h1 className="text-[28px] sm:text-[32px] font-semibold tracking-tight text-slate-900">Dashboard</h1>
           <p className="text-slate-500 text-sm mt-0.5">
             {isSP
-              ? `Welcome back, ${displayName} — here's what's happening with your pipeline.`
-              : "Welcome back — here's what's happening with your business today."}
+              ? `${displayName}, here’s your work and sales at a glance.`
+              : "Your work, your pipeline, and where to focus next."}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+        <div className="dash-header-tools flex items-center gap-2 flex-wrap flex-shrink-0">
           {isAM && salespeople.length > 0 && (
             <div className="relative">
               <select
+                aria-label="Salesperson"
                 value={salesFilter}
                 onChange={e => setSalesFilter(e.target.value)}
                 className="appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
@@ -2006,7 +2015,7 @@ export default function Dashboard() {
               <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             </div>
           )}
-          <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
+          <button className="dash-primary" onClick={() => navigate('/today')}><CalendarDays size={15}/> Today’s work <ArrowRight size={14}/></button>
           <button
             onClick={() => updatePrivacy(!privacy)}
             title={privacy ? 'Figures hidden — tap to show' : 'Hide figures (for when clients can see the screen)'}
@@ -2018,6 +2027,7 @@ export default function Dashboard() {
             {privacy ? <EyeOff size={15} /> : <Eye size={15} />}
             <span className="hidden sm:inline text-xs font-medium">{privacy ? 'Hidden' : 'Hide figures'}</span>
           </button>
+          <details className="dash-more"><summary aria-label="Dashboard options" title="Dashboard options"><MoreHorizontal size={16}/></summary><div className="dash-more-menu">
           <button
             onClick={handleExportPdf}
             disabled={exporting}
@@ -2025,7 +2035,7 @@ export default function Dashboard() {
             className="flex items-center justify-center gap-1.5 rounded-lg p-2 sm:px-3 border bg-white text-slate-500 border-slate-200 hover:bg-slate-50 disabled:opacity-50 transition-colors"
           >
             <FileDown size={15} />
-            <span className="hidden sm:inline text-xs font-medium">{exporting ? 'Exporting…' : 'Report'}</span>
+            <span className="text-xs font-medium">{exporting ? 'Exporting…' : 'Report'}</span>
           </button>
           {isAM && (
             <button
@@ -2035,9 +2045,9 @@ export default function Dashboard() {
                 larpMode ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <SlidersHorizontal size={15} />
+              <SlidersHorizontal size={15} /><span className="text-xs">Presentation mode</span>
             </button>
-          )}
+          )}          </div></details>
         </div>
       </div>
 
@@ -2054,19 +2064,30 @@ export default function Dashboard() {
         </div>
       )}
 
+      <nav className="dash-tabs" aria-label="Dashboard views">
+        {[['overview', 'Overview'], ['performance', 'Sales performance'], ['customers', 'Customers & products']].map(([id, label]) => (
+          <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => {setView(id);setDetail(null);}}>{label}</button>
+        ))}
+      </nav>
+
+      {view !== 'customers' && <>
+        <div className="dash-report-heading">
+          <div><h2>{view === 'overview' ? 'Sales at a glance' : 'Sales performance'}</h2><p>{periodDates}<span className="block sm:inline"> · compared with {comparisonDates}</span></p></div>
+          <div className="flex items-center gap-2 flex-wrap">          <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
+</div>
+        </div>
       {/* ── Row 1 · KPI stat cards ───────────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
-          icon={DollarSign} label="Total Revenue"
+          icon={DollarSign} label="Won revenue"
           raw={lM(analytics.acceptedValue)} format={fmtCompact}
           valueTitle={fmt$(lM(analytics.acceptedValue))}
           delta={<DeltaBadge current={analytics.acceptedValue} previous={analytics.acceptedValuePrev} />}
-          caption={`vs same time last year · ${rangeLabel}`}
-          spark={monthly.map(m => m.acceptedValue)}
+          caption={`${lI(analytics.acceptedCount)} accepted quotes`}
           onClick={() => setDetail(details.revenue)}
         />
         <StatCard
-          icon={BarChart2} label="Pipeline Value" delay={70}
+          icon={BarChart2} label="Open quote value" delay={70}
           raw={lM(analytics.pipelineValue)} format={fmtCompact}
           valueTitle={fmt$(lM(analytics.pipelineValue))}
           delta={<span className="text-xs font-semibold text-blue-600"><Fig>{lI(analytics.pipelineCount)}</Fig></span>}
@@ -2075,27 +2096,27 @@ export default function Dashboard() {
             // waiting on us. Opposite actions, so they shouldn't read as one.
             ? `open · ${lI(analytics.pipelineOutCount)} out, ${lI(analytics.pipelineDraftCount)} draft`
             : `open quote${lI(analytics.pipelineCount) !== 1 ? 's' : ''} · ${rangeLabel}`}
-          footer={<AgeBar bands={analytics.pipelineAge} infl={lM} />}
-          spark={monthly.map(m => m.newQuotes)}
+          footer={view === 'performance' ? <AgeBar bands={analytics.pipelineAge} infl={lM} /> : null}
           sparkColor="#2E6E65"
           onClick={() => setDetail(details.pipeline)}
         />
+        {view === 'performance' ? (
         <StatCard
           icon={CheckCircle2} label="Quotes Won" delay={140}
           raw={lI(analytics.acceptedCount)} format={(v) => Math.round(v)}
           delta={<DeltaBadge current={analytics.acceptedCount} previous={analytics.acceptedCountPrev} />}
           caption={<>avg <Fig>{fmtCompact(lM(analytics.acceptedAvg))}</Fig></>}
-          spark={monthly.map(m => m.acceptedCount)}
           sparkColor="#16A34A"
           onClick={() => setDetail(details.won)}
         />
+        ) : marginCard}
         <StatCard
           icon={Percent} label="Win Rate" delay={210}
           {...(analytics.winRate !== null
             ? { raw: lW(analytics.winRate), format: (v) => `${v.toFixed(0)}%` }
             : { value: '—' })}
           delta={analytics.winRate !== null && analytics.winRatePrev !== null
-            ? <DeltaBadge current={analytics.winRate} previous={analytics.winRatePrev} /> : null}
+            ? <DeltaBadge current={analytics.winRate} previous={analytics.winRatePrev} points /> : null}
           caption={analytics.decisions > 0
             // Show the working. "of 14 resolved quotes" gave no way to tell a
             // good month from one where nothing was decided, and no hint that
@@ -2105,28 +2126,14 @@ export default function Dashboard() {
                analytics.declined ? `${lI(analytics.declined)} declined` : null,
               ].filter(Boolean).join(' · ')
             : 'no resolved quotes yet'}
-          spark={monthly.map(m => m.winRate)}
           sparkColor="#9333EA"
           onClick={() => setDetail(details.winRate)}
         />
       </div>
 
       {/* ── Row 1b · Insight KPIs: margin, decision speed, repeat business ────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-        <StatCard
-          icon={TrendingUp} label="Gross Margin" delay={60}
-          {...(insights.marginPct !== null
-            ? { raw: lM(insights.marginValue), format: fmtCompact }
-            : { value: '—' })}
-          delta={insights.marginPct !== null
-            ? <span className="text-xs font-semibold text-green-600"><Fig>{insights.marginPct.toFixed(0)}%</Fig></span> : null}
-          caption={insights.marginPct !== null
-            ? `margin · costs known for ${insights.knownShare.toFixed(0)}% of revenue`
-            : 'no cost prices in period'}
-          spark={monthly.map(m => m.marginPct)}
-          sparkColor="#16A34A"
-          onClick={() => setDetail(details.margin)}
-        />
+      {view === 'performance' && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {marginCard}
         <StatCard
           icon={CalendarX} label="Lapsed" delay={100}
           raw={lM(analytics.lapsedValue)} format={fmtCompact}
@@ -2170,35 +2177,28 @@ export default function Dashboard() {
             : 'no accepted quotes in period'}
           onClick={() => setDetail(details.repeat)}
         />
-      </div>
+      </div>}
 
-      {/* ── Needs Attention ──────────────────────────────────────────────────── */}
-      <div className="animate-fade-up" style={{ animationDelay: '120ms' }}>
-        <NeedsAttention jobs={jobs} quotes={quotes} customers={customers} navigate={navigate} infl={lI} />
-      </div>
-
-      {/* ── Row 1c · Follow-ups + Decision time ─────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '160ms' }}>
-        <div className="lg:col-span-2 min-w-0">
-          <FollowUps
-            items={followUps} customers={customers} navigate={navigate} lM={lM}
-            onSend={sendFollowUp} onSkip={skipFollowUp}
-            busyId={followUpBusy} sentIds={followUpSent}
-          />
+      </>}
+      {view === 'overview' && <>
+        <div className="dash-section-heading"><div><h2>Keep work moving</h2><p>Current open work · independent of the sales reporting period</p></div></div>
+        <div className="grid grid-cols-1 xl:grid-cols-[1.5fr_1fr] gap-5 items-start">
+          <NeedsAttention jobs={jobs} quotes={quotes} customers={customers} navigate={navigate} infl={lI}/>
+          <UpcomingAgenda items={agenda} jobs={jobs} customers={customers} navigate={navigate}/>
         </div>
-        <DecisionTime insights={insights} lI={lI} />
-      </div>
+      </>}
 
+      {view !== 'customers' && <>
       {/* ── Row 2 · Revenue area chart + Pipeline donut ──────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '200ms' }}>
         <Card className="lg:col-span-2 min-w-0">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                <BarChart2 size={15} className="text-amber-500" /> Revenue
+                <BarChart2 size={15} className="text-amber-500" /> Won revenue
               </h2>
               <p className="text-xs text-slate-400 mt-0.5 truncate">
-                {revView === 'monthly' ? 'Last 12 months' : 'By financial year'} · {fmt$(revTotal)} accepted
+                {revView === 'monthly' ? 'Last 12 months · independent of reporting period' : 'Full financial years · current year to date'} · <Fig>{fmt$(revTotal)}</Fig> accepted
               </p>
             </div>
             <div className="inline-flex rounded-lg bg-slate-100 p-0.5 flex-shrink-0">
@@ -2216,78 +2216,34 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="px-2 pt-4 pb-2">
-            <AreaChart values={revValues} xLabels={revLabels} color={ACCENT} height={260} />
+            <AreaChart values={revValues} xLabels={revLabels} color={ACCENT} height={230} />
           </div>
         </Card>
 
-        <CollapsibleSection
-          className="min-w-0"
-          bodyClass=""
-          id="pipeline" collapse={collapse} title="Job Pipeline"
-          actions={<button onClick={() => navigate('/jobs')} className="text-xs text-amber-600 hover:underline flex items-center gap-1">View all <ArrowRight size={12} /></button>}
-        >
-          <div className="p-5">
-            <DonutChart data={pipelineData} centerValue={lI(stats.active)} centerLabel="active projects" />
-          </div>
-        </CollapsibleSection>
+        {view === 'overview' ? <ActiveWork work={work} navigate={navigate} lI={lI}/> :
+          <div className="space-y-5"><TargetsCard revenue={monthProgress.revenue} quotesWon={monthProgress.quotesWon} newCustomers={monthProgress.newCustomers} lM={lM} lI={lI}/><DecisionTime insights={insights} lI={lI}/></div>}
       </div>
+      </>}
 
-      {/* ── Row 3 · Top products + Sales by category donut ───────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '280ms' }}>
-        <div className="lg:col-span-2 min-w-0">
-          <TopProducts products={products} lM={lM} lI={lI} />
-        </div>
-        <CollapsibleSection
-          className="min-w-0"
-          bodyClass=""
-          id="category" collapse={collapse} title="Sales by Category" hint="Revenue by product type"
-        >
-          <div className="p-5">
-            <DonutChart
-              data={products.map((p, i) => ({ label: p.name, value: Math.round(lM(p.revenue)), color: PIPELINE_RAMP[(i * 2) % PIPELINE_RAMP.length] }))}
-              centerValue={fmtCompact(products.reduce((s, p) => s + lM(p.revenue), 0))}
-              centerLabel="accepted"
-              valueFmt={fmtCompact}
-            />
-          </div>
-        </CollapsibleSection>
-      </div>
-
-      {/* ── Row 3b · Seasonality + Top customers ─────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '320ms' }}>
-        <div className="lg:col-span-2 min-w-0">
-          <Seasonality data={seasonality} lM={lM} />
-        </div>
-        <TopCustomers items={topCustomers} navigate={navigate} lM={lM} lI={lI} />
-      </div>
-
-      {/* ── Row 3c · Where website leads come from ───────────────────────────── */}
-      <div className="animate-fade-up" style={{ animationDelay: '340ms' }}>
-        <LeadSources summary={leadSummary} loading={leadsLoading} navigate={navigate} lI={lI} />
-      </div>
-
-      {/* ── Row 4 · Recent quotes + Targets / Top salespeople ────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '360ms' }}>
-        <div className="lg:col-span-2 min-w-0">
-          <RecentQuotes quotes={quotes} customers={customers} navigate={navigate} lM={lM} />
-        </div>
-        <div className="min-w-0 space-y-6">
-          <TargetsCard
-            revenue={monthProgress.revenue}
-            quotesWon={monthProgress.quotesWon}
-            newCustomers={monthProgress.newCustomers}
-            lM={lM} lI={lI}
+      {view === 'overview' && <>
+      {/* ── Row 1c · Follow-ups + Decision time ─────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-1 gap-6 animate-fade-up" style={{ animationDelay: '160ms' }}>
+        <div className="lg:col-span-1 min-w-0">
+          <FollowUps
+            items={followUps} customers={customers} navigate={navigate} lM={lM}
+            onSend={sendFollowUp} onSkip={skipFollowUp}
+            busyId={followUpBusy} sentIds={followUpSent}
           />
-          {reps.length > 1 && <TopSalesReps reps={reps} lM={lM} lI={lI} lW={lW} />}
         </div>
+
       </div>
 
       {/* ── Row 5 · Recent jobs table + Activity feed ────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '440ms' }}>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start animate-fade-up" style={{ animationDelay: '440ms' }}>
         <CollapsibleSection
           className="lg:col-span-2 min-w-0 overflow-hidden"
           bodyClass=""
-          id="recentjobs" collapse={collapse} title="Recent Jobs"
+          id="recentjobs" collapse={collapse} title="Recent projects" defaultOpen={false}
           actions={<button onClick={() => navigate('/jobs')} className="text-xs text-amber-600 hover:underline flex items-center gap-1">View all <ArrowRight size={12} /></button>}
         >
           {/* Phone: stacked rows — no sideways scrolling */}
@@ -2364,7 +2320,7 @@ export default function Dashboard() {
         <CollapsibleSection
           className="min-w-0"
           bodyClass=""
-          id="activity" collapse={collapse} title="Recent Activity"
+          id="activity" collapse={collapse} title="Recent activity" defaultOpen={false}
         >
           <div className="divide-y divide-slate-50">
             {recentActivity.map(act => {
@@ -2396,6 +2352,58 @@ export default function Dashboard() {
           </div>
         </CollapsibleSection>
       </div>
+      </>}
+      {view === 'performance' && <>
+      {/* ── Row 4 · Recent quotes + Targets / Top salespeople ────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '360ms' }}>
+        <div className="lg:col-span-2 min-w-0">
+          <RecentQuotes quotes={quotes} customers={customers} navigate={navigate} lM={lM} />
+        </div>
+        <div className="min-w-0 space-y-6">
+
+          {reps.length > 1 && <TopSalesReps reps={reps} lM={lM} lI={lI} lW={lW} />}
+        </div>
+      </div>
+
+      </>}
+      {view === 'customers' && <>
+        <div className="dash-report-heading"><div><h2>Customers & products</h2><p>{periodDates} · customer ranking uses lifetime value</p></div><div className="flex gap-2 flex-wrap">          <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
+</div></div>
+      {/* ── Row 3 · Top products + Sales by category donut ───────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '280ms' }}>
+        <div className="lg:col-span-2 min-w-0">
+          <TopProducts products={products} lM={lM} lI={lI} />
+        </div>
+        <CollapsibleSection
+          className="min-w-0"
+          bodyClass=""
+          id="category" collapse={collapse} title="Sales by Category" hint="Revenue by product type"
+        >
+          <div className="p-5">
+            <DonutChart
+              data={products.map((p, i) => ({ label: p.name, value: Math.round(lM(p.revenue)), color: PIPELINE_RAMP[(i * 2) % PIPELINE_RAMP.length] }))}
+              centerValue={fmtCompact(products.reduce((s, p) => s + lM(p.revenue), 0))}
+              centerLabel="accepted"
+              valueFmt={fmtCompact}
+            />
+          </div>
+        </CollapsibleSection>
+      </div>
+
+      {/* ── Row 3b · Seasonality + Top customers ─────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '320ms' }}>
+        <div className="lg:col-span-2 min-w-0">
+          <Seasonality data={seasonality} lM={lM} />
+        </div>
+        <TopCustomers items={topCustomers} navigate={navigate} lM={lM} lI={lI} />
+      </div>
+
+      {/* ── Row 3c · Where website leads come from ───────────────────────────── */}
+      <div className="animate-fade-up" style={{ animationDelay: '340ms' }}>
+        <LeadSources summary={leadSummary} loading={leadsLoading} navigate={navigate} lI={lI} />
+      </div>
+
+      </>}
 
     </div>
     </PrivacyCtx.Provider>
