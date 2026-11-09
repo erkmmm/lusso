@@ -1940,6 +1940,7 @@ export default function QuoteBuilder({embedded=false}) {
     } catch (err) {
       if (err instanceof SendFailed) throw err;   // not a save failure — let it through
       console.error('Quote save error:', err);
+      setErrors(previous=>({...previous,save:err.message || 'The quote could not be saved. Please try again.'}));
       setSaving(false);
       return null;
     }
@@ -1954,7 +1955,7 @@ export default function QuoteBuilder({embedded=false}) {
       showToast('success', isDraft ? 'Draft saved successfully.' : 'Quote updated successfully.');
       if (!isEdit) navigate(`/quotes/${q.id}/edit`);
     } else {
-      showToast('error', 'Could not save. Please fix errors and try again.');
+      showToast('error', 'Could not save. See the message above for the reason.');
     }
   };
 
