@@ -61,5 +61,5 @@
 .quote-item-costs > label { min-width:0; }
 .quote-cost-input { display:flex; align-items:center; gap:5px; border:1px solid var(--quote-border); border-radius:8px; padding:8px 10px; background:var(--quote-surface); font-size:13px; color:var(--quote-secondary-ink); }
 .quote-cost-input:focus-within { border-color:var(--quote-accent); outline:2px solid color-mix(in srgb,var(--quote-accent) 20%,transparent); }
-.quote-cost-input input { width:100%; min-width:0; background:transparent; color:var(--quote-ink); text-align:right; outline:none; font-variant-numeric:tabular-nums; }
+.quote-cost-input input { width:100%; min-width:0; border:0; padding:0; background:transparent; color:var(--quote-ink); text-align:right; outline:none; font-variant-numeric:tabular-nums; }
 @media(max-width:700px) { .quote-item-costs { max-width:none; gap:8px; } .quote-cost-input { padding:9px 7px; } .quote-item-costs .quote-item-label { font-size:10px; } }
