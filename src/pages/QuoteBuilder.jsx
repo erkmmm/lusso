@@ -1,3 +1,4 @@
+import {syncNow} from '../store/db';
 import { useQuoteSaveShortcut } from '../hooks/useQuoteSaveShortcut';
 import { createPortal } from 'react-dom';
 import { swapQuoteGroups } from '../lib/quoteBuilderItems';
@@ -1961,7 +1962,8 @@ export default function QuoteBuilder({embedded=false}) {
     setSaving(true);
     try {
       let q;
-      if(isEdit)workspaceDraft.checkFresh(getQuote(id));
+      const existingQuote = getQuote(form.id);
+      if(existingQuote)workspaceDraft.checkFresh(existingQuote);
       // Stamp the customer-facing name onto every line before it is stored.
       // The public quote page has no product-type list to compose one from —
       // a customer's browser has no localStorage copy — so the name is
@@ -1969,15 +1971,23 @@ export default function QuoteBuilder({embedded=false}) {
       const saveForm = { ...form, lineItems: form.lineItems.map(li => ({
         ...li, displayName: describeLine(li, productTypes, wording),
       })) };
-      if (isEdit) {
+      if (existingQuote) {
         const now = new Date().toISOString();
         saveQuote({ ...saveForm, updatedAt: now });
         addQuoteActivity(form.id, 'edited', 'Quote updated', form.salesperson || 'Admin');
         q = getQuote(form.id);
       } else {
-        q = createQuote({ ...saveForm, status: 'Draft' });
+        const created = createQuote({ ...saveForm, status: 'Draft' });
+        q = getQuote(created.id);
       }
       if(q) { workspaceDraft.markSaved(q); setForm(q); setSavedForm(JSON.stringify(q)); }
+      if (q) {
+        const entries = [];
+        if (!existingQuote && !form.jobId && q.jobId) entries.push({ table: 'jobs', record: getJob(q.jobId) });
+        entries.push({ table: 'quotes', record: q });
+        const result = await syncNow(entries, { sequential: true });
+        if (result.errors.length) throw new Error(result.errors.join('; '));
+      }
       if (andSend && q) {
         // Email first, mark Sent second — deliverQuote enforces that order, so
         // a quote is never left showing "Sent" (and counting down to expiry)
@@ -2059,20 +2069,18 @@ export default function QuoteBuilder({embedded=false}) {
    * and puts the send control past the end of it, so the quote gets read on
    * the way out.
    */
-  const openSendPreview = () => {
+  const openSendPreview = async () => {
     if(isTestQuote(form)){showToast('error','TEST drafts cannot be sent to a customer.');return;}
     if (!validate()) {
       showToast('error', 'Fix the errors above before previewing.');
       return;
     }
-    // A snapshot of the form as it stands — unsaved edits included, and
-    // nothing is written or sent until Send is pressed at the bottom.
-    //
-    // The accessory presets are re-resolved here rather than taken from the
-    // quote's stored snapshot: sending is what writes that snapshot, so the
-    // preview has to show the prices the send is about to use. Taken from the
-    // saved copy instead, a preview opened after a price change in Settings
-    // would quote the old figure and the customer would get the new one.
+    const savedQuote = await doSave(false);
+    if (!savedQuote) {
+      showToast('error', 'Could not save the quote. Preview has not opened. Please try again.');
+      return;
+    }
+    // Preview exactly the saved version, including its snapshotted prices.
     // An unanswered suggestion is a quote going out with no handsets on it.
     // That is a legitimate choice — plenty of jobs are quoted without them —
     // but it should not be made by not noticing, so it is said out loud here,
@@ -2083,13 +2091,7 @@ export default function QuoteBuilder({embedded=false}) {
         showToast('info', `Sending without ${pending.length} suggested accessory line${pending.length === 1 ? '' : 's'} — add them below the line items if they belong on this quote.`);
       }
     }
-    setSendPreview({
-      ...form,
-      motorisationPresets: resolveAccessoryPresets(pricedItems),
-      lineItems: form.lineItems.map(li => ({
-        ...li, displayName: describeLine(li, productTypes, wording),
-      })),
-    });
+    setSendPreview(savedQuote);
   };
 
   const handlePreview = async () => {
@@ -2135,7 +2137,10 @@ export default function QuoteBuilder({embedded=false}) {
           isDraft={isDraft}
           saving={saving}
           onSend={handleSaveAndSend}
-          onClose={() => setSendPreview(null)}
+          onClose={() => {
+            setSendPreview(null);
+            if (!isEdit && getQuote(form.id)) navigate(`/quotes/${form.id}/edit`, { replace: true });
+          }}
         />
       )}
 
