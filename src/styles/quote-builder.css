@@ -55,3 +55,11 @@
 .quote-send-preview { isolation:isolate; }
 
 @media(max-width:700px) { .quote-item { padding:14px; margin-block:16px; } .quote-item-header { margin:-14px -14px 14px; padding:12px; gap:10px; } .quote-item-identity { flex-basis:120px; } .quote-item-header-total { margin-left:auto; } }
+
+/* Costing stays in the compact item row while product details are folded away. */
+.quote-item-costs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; max-width:460px; margin:14px 0 0 auto; }
+.quote-item-costs > label { min-width:0; }
+.quote-cost-input { display:flex; align-items:center; gap:5px; border:1px solid var(--quote-border); border-radius:8px; padding:8px 10px; background:var(--quote-surface); font-size:13px; color:var(--quote-secondary-ink); }
+.quote-cost-input:focus-within { border-color:var(--quote-accent); outline:2px solid color-mix(in srgb,var(--quote-accent) 20%,transparent); }
+.quote-cost-input input { width:100%; min-width:0; background:transparent; color:var(--quote-ink); text-align:right; outline:none; font-variant-numeric:tabular-nums; }
+@media(max-width:700px) { .quote-item-costs { max-width:none; gap:8px; } .quote-cost-input { padding:9px 7px; } .quote-item-costs .quote-item-label { font-size:10px; } }

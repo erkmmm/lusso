@@ -479,14 +479,33 @@ function Section({ title, icon: Icon, children, defaultOpen = true }) {
  * a blind is, so quoting it at a flat sell price left it out of every margin
  * figure the business actually runs on.
  */
+function ItemCostInputs({ item, set }) {
+  return (
+    <div className="quote-item-costs" role="group" aria-label="Internal item costing">
+      {[
+        ['unitCostPrice', 'Material cost', '$', '0.00'],
+        ['labourCost', 'Labour cost', '$', '0.00'],
+        ['marginPercent', 'Margin', '%', String(DEFAULT_MARGIN_PERCENT)],
+      ].map(([field, label, unit, placeholder]) => (
+        <label key={field}>
+          <span className="quote-item-label">{label}{unit === '%' ? ' %' : ' / each'}</span>
+          <span className="quote-cost-input">
+            {unit === '$' && <span aria-hidden="true">$</span>}
+            <input aria-label={unit === '%' ? 'Margin %' : label} type="number" step="0.01" placeholder={placeholder}
+              value={item[field] ?? ''} onChange={e => set(field, e.target.value)} />
+            {unit === '%' && <span aria-hidden="true">%</span>}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function PricingFields({ item, set, pricing }) {
   const { finalSell, lineTotal, grossProfit, gpPercent, totalCost, calcSell, preDiscountSell, discountTotal } = pricing;
   return (
     <div className="bg-slate-50 rounded-xl p-3 space-y-3">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <FieldInput label="Material Cost 🔒" value={item.unitCostPrice} onChange={v => set('unitCostPrice', v)} type="number" placeholder="0.00" prefix="$" />
-        <FieldInput label="Labour Cost 🔒" value={item.labourCost} onChange={v => set('labourCost', v)} type="number" placeholder="0.00" prefix="$" />
-        <FieldInput label="Margin % 🔒" value={item.marginPercent} onChange={v => set('marginPercent', v)} type="number" placeholder={String(DEFAULT_MARGIN_PERCENT)} />
         <FieldInput label="Supplier 🔒" value={item.supplier} onChange={v => set('supplier', v)} placeholder="e.g. Acmeda" />
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1081,6 +1100,7 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
         <label><span className="quote-item-label">Quantity</span><input aria-label="Item quantity" className="quote-field" type="number" min="1" step="1" value={item.quantity} onChange={e => set('quantity', e.target.value)}/></label>
         <label><span className="quote-item-label">Price / each</span><input aria-label="Item unit price" className="quote-field" type="number" step="0.01" placeholder={pricing.preDiscountSell.toFixed(2)} value={item.manualSellPrice ?? ''} onChange={e => set('manualSellPrice', e.target.value)}/></label>
       </div>
+      <ItemCostInputs item={item} set={set} />
       <div className="quote-item-tools">
         <button type="button" aria-expanded={isExpanded} onClick={onToggle} className="inline-flex items-center gap-1">{isExpanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>} {isExpanded ? 'Hide item details' : 'Product, measurements & costing'}</button>
         <button type="button" onClick={() => onSaveToLibrary(item)} className="inline-flex items-center gap-1"><BookOpen size={13}/> Save to Price Library</button>
