@@ -4,6 +4,8 @@ import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
 import {quoteContentRows,moveQuoteContent,reorderQuoteContent,addQuoteAttachments} from '../lib/quoteContent';
 import QuoteSupplementEditor from '../components/QuoteSupplementEditor';
 import {useAuth} from '../contexts/AuthContext';
+import CustomerEmailsEditor from '../components/CustomerEmailsEditor';
+import {customerEmailFields} from '../lib/customerEmails';
 import {syncNow} from '../store/db';
 import { useQuoteSaveShortcut } from '../hooks/useQuoteSaveShortcut';
 import { createPortal } from 'react-dom';
@@ -26,7 +28,7 @@ import {
   FileText, DollarSign,
   Package, ClipboardList, BookOpen, Sparkles, Check, Copy,
   AlertCircle, CheckCircle2, X, Loader2, Map, RefreshCw, Ruler,
-  Calculator, Mail,
+  Calculator,
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
@@ -562,133 +564,40 @@ function PricingFields({ item, set, pricing }) {
  */
 function RecipientsField({ customer, onSaved, onError }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ name: '', role: '', email: '', phone: '' });
+  const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
-
-  const has = !!customer.secondaryEmail || !!customer.secondaryName;
-
-  const startEdit = () => {
-    setDraft({
-      name:  customer.secondaryName  || '',
-      role:  customer.secondaryRole  || '',
-      email: customer.secondaryEmail || '',
-      phone: customer.secondaryPhone || '',
-    });
-    setOpen(true);
-  };
-
-  const persist = (patch, message) => {
+  const startEdit = () => { setDraft({email:customer.email || '',secondaryEmail:customer.secondaryEmail || '',secondaryName:customer.secondaryName || '',secondaryRole:customer.secondaryRole || '',secondaryPhone:customer.secondaryPhone || ''}); setOpen(true); };
+  const save = async () => {
     setSaving(true);
     try {
-      saveCustomer({ ...customer, ...patch });
-      // Other screens read the customer from the store, so tell them it moved.
+      const emails = customerEmailFields(draft);
+      saveCustomer({...getCustomer(customer.id),...draft,...emails});
+      const result = await syncNow([{table:'customers',record:getCustomer(customer.id)}]);
+      if (result.errors.length) throw new Error('Saved on this device; cloud sync needs attention. ' + result.errors.join('; '));
       window.dispatchEvent(new CustomEvent('lusso:data-changed'));
-      onSaved?.(message);
       setOpen(false);
-    } catch (err) {
-      onError?.(err?.message || 'Could not save the contact.');
-    } finally {
-      setSaving(false);
-    }
+      onSaved?.('Email addresses saved to the customer.');
+    } catch (error) { onError?.(error.message || 'Could not save email addresses.'); }
+    finally { setSaving(false); }
   };
-
-  const save = () => {
-    const email = draft.email.trim();
-    const name  = draft.name.trim();
-    if (!email && !name) { setOpen(false); return; }
-    // An email is the entire point of a second recipient. A name with no
-    // address looks saved but quietly copies nobody.
-    if (!/^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(email)) {
-      onError?.('That email address doesn’t look right — the quote has to be able to reach them.');
-      return;
-    }
-    persist({
-      secondaryName:  name,
-      secondaryRole:  draft.role.trim(),
-      secondaryEmail: email,
-      secondaryPhone: draft.phone.trim(),
-    }, `${name || email} will be copied on this quote, and saved to ${customer.name}’s record.`);
-  };
-
-  const remove = () => persist(
-    { secondaryName: '', secondaryRole: '', secondaryEmail: '', secondaryPhone: '' },
-    `Removed from ${customer.name}’s record — only ${customer.email || 'the customer'} will be copied.`,
-  );
-
-  const field = (key, label, ph, type = 'text') => (
-    <div>
-      <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
-      <input
-        type={type}
-        value={draft[key]}
-        onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))}
-        placeholder={ph}
-        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-      />
-    </div>
-  );
-
-  return (
-    <div>
-      <label className="block text-xs font-medium text-slate-500 mb-1.5">Quote goes to</label>
-      <div className="space-y-2">
-        {/* The customer themselves, always. */}
-        <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white">
-          <Mail size={14} className="flex-shrink-0 text-slate-400" />
-          <span className="flex-1 min-w-0 text-sm text-slate-700 truncate">
-            {customer.email || <span className="text-red-500">No email on file — the quote cannot be sent</span>}
-          </span>
-          <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">To</span>
-        </div>
-
-        {has && !open && (
-          <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white">
-            <Mail size={14} className="flex-shrink-0 text-slate-400" />
-            <span className="flex-1 min-w-0 text-sm text-slate-700 truncate">
-              {customer.secondaryName
-                ? <>{customer.secondaryName}{customer.secondaryRole ? <span className="text-slate-400"> · {customer.secondaryRole}</span> : null} <span className="text-slate-400">· {customer.secondaryEmail}</span></>
-                : customer.secondaryEmail}
-            </span>
-            <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Cc</span>
-            <button type="button" onClick={startEdit} className="flex-shrink-0 text-xs text-slate-400 hover:text-amber-600 px-1">Edit</button>
-            <button type="button" onClick={remove} disabled={saving}
-              className="flex-shrink-0 p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" title="Remove this recipient">
-              <X size={13} />
-            </button>
-          </div>
-        )}
-
-        {open && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {field('name',  'Name',         'e.g. Sarah Dickson')}
-              {field('role',  'Relationship', 'e.g. Wife, Office manager')}
-              {field('email', 'Email',        'They are copied on the quote', 'email')}
-              {field('phone', 'Phone',        'Optional', 'tel')}
-            </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={save} disabled={saving}
-                className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-white disabled:opacity-50">
-                {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Save recipient
-              </button>
-              <button type="button" onClick={() => setOpen(false)}
-                className="text-xs font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-white text-slate-500">
-                Cancel
-              </button>
-              <p className="text-[11px] text-slate-400 ml-auto">Saved to {customer.name}&rsquo;s record</p>
-            </div>
-          </div>
-        )}
-
-        {!has && !open && (
-          <button type="button" onClick={startEdit}
-            className="w-full flex items-center justify-center gap-2 py-2.5 border-2 border-dashed border-slate-200 rounded-xl text-xs font-medium text-slate-400 hover:border-amber-400 hover:text-amber-600 transition-colors">
-            <Plus size={13} /> Add another recipient
-          </button>
-        )}
+  return <div className="space-y-2">
+    <p className="text-xs font-medium text-slate-500">Quote goes to</p>
+    {open ? <div className="rounded-xl border border-amber-200 p-3 space-y-3">
+      <CustomerEmailsEditor value={draft} onChange={patch=>setDraft(value=>({...value,...patch}))} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {[['secondaryName','Second contact name'],['secondaryRole','Relationship'],['secondaryPhone','Second contact phone']].map(([key,label]) =>
+          <label key={key} className="block space-y-1"><span className="text-xs text-slate-500">{label}</span>
+            <input value={draft[key]} onChange={event=>setDraft(value=>({...value,[key]:event.target.value}))}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>)}
       </div>
-    </div>
-  );
+      <div className="flex gap-3"><button type="button" disabled={saving} onClick={save} className="quote-primary">{saving?'Saving…':'Save email addresses'}</button>
+      <button type="button" disabled={saving} onClick={()=>setOpen(false)} className="quote-secondary">Cancel</button></div>
+    </div> : <>
+      <p className="text-sm break-words">To: {customer.email || 'No email on file'}</p>
+      {customer.secondaryEmail && <p className="text-sm break-words">Cc: {customer.secondaryEmail}</p>}
+      <button type="button" onClick={startEdit} className="text-xs font-medium text-amber-700 hover:underline">Edit email addresses / Add email</button>
+    </>}
+  </div>;
 }
 
 /**
@@ -2058,7 +1967,7 @@ export default function QuoteBuilder({embedded=false}) {
   );
 
   const filteredCustomers = customers.filter(c =>
-    searchMatchAnywhere([c.name, c.email, c.phone], customerSearch));
+    searchMatchAnywhere([c.name, c.email, c.secondaryEmail, c.phone], customerSearch));
 
   const selectedCustomer = customers.find(c => c.id === form.customerId);
 
@@ -2073,7 +1982,7 @@ export default function QuoteBuilder({embedded=false}) {
           ccContact={(() => {
             const c = getCustomer(sendPreview.customerId);
             return c?.secondaryEmail
-              ? { name: c.secondaryName, email: c.secondaryEmail }
+              ? { email: c.secondaryEmail }
               : null;
           })()}
           isDraft={isDraft}

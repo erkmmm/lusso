@@ -1,3 +1,4 @@
+import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
@@ -809,7 +810,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   // real customer was greeted as "Valued customer", saw "quotation for you" as
   // the heading, and had an empty name/email attached to their acceptance.
   // Only staff previewing the page ever saw their own data. This RPC returns
-  // just the name/email/phone for the customer this quote belongs to.
+  // just the name, email addresses and phone for the customer this quote belongs to.
   const [remoteCustomer, setRemoteCustomer] = useState(null);
   useEffect(() => {
     if (!supabase || !id || getCustomer(quote?.customerId)) return;
@@ -2212,7 +2213,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
             <div style={{ ...card, flex: '1 1 250px' }}>
               <Eyebrow>For</Eyebrow>
               <p style={{ margin: '14px 0 0', fontSize: 16, fontWeight: 500, color: T.ink }}>{customer?.name || 'Valued customer'}</p>
-              {customer?.email && <p style={{ margin: '2px 0 0', fontSize: 13.5, color: T.stone }}>{customer.email}</p>}
+              {customerEmailAddresses(customer || {}).map(email => <p key={email.toLowerCase()} style={{ margin: '2px 0 0', fontSize: 13.5, color: T.stone, overflowWrap: 'anywhere' }}>{email}</p>)}
               <hr style={hairline} />
               <div style={{ display: 'grid', gap: 12 }}>
                 {quote.siteAddress && <div><div style={fieldLabel}>Site address</div><p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.6 }}>{quote.siteAddress}</p></div>}

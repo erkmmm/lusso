@@ -9,6 +9,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { getCustomers, getCustomersFiltered, getJobs, getJobsByCustomer, saveCustomer, deleteCustomer, restoreCustomer, bulkDeleteCustomers, searchMatch, isJobOpen } from '../store/data';
 import { useProfile } from '../contexts/UserProfileContext';
 import EmptyState from '../components/EmptyState';
+import CustomerEmailsEditor from '../components/CustomerEmailsEditor';
+import {customerEmailFields} from '../lib/customerEmails';
 import Card from '../components/Card';
 import { LEAD_SOURCES } from '../lib/leadSources';
 import AddressAutocomplete from '../components/AddressAutocomplete';
@@ -61,7 +63,7 @@ function DeleteModal({ count, hasJobs, onConfirm, onCancel }) {
 }
 
 const EMPTY_CUSTOMER = () => ({
-  name: '', businessName: '', phone: '', email: '', address: '',
+  name: '', businessName: '', phone: '', email: '', secondaryEmail: '', address: '',
   billingAddress: '', preferredContact: 'Phone', notes: '', leadSource: '',
 });
 
@@ -127,7 +129,7 @@ export default function Customers() {
    */
   const filtered = useMemo(() => {
     const base = search.trim()
-      ? customers.filter(c => searchMatch([c.name, c.phone, c.email, c.address], search))
+      ? customers.filter(c => searchMatch([c.name, c.phone, c.email, c.secondaryEmail, c.address], search))
       : customers;
     return [...base].sort((a, b) =>
       (new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
@@ -166,10 +168,12 @@ export default function Customers() {
     // ever asked again. A phone is the one detail you always have when someone
     // enquires, and the only one that lets you chase a quote or a measure.
     if (!newCustomer.phone.trim()) e.phone = 'Phone is required';
+    let emails;
+    try { emails = customerEmailFields(newCustomer); } catch (error) { e.email = error.message; }
     setAddErrors(e);
     if (Object.keys(e).length > 0) return;
     const id = uuidv4();
-    saveCustomer({ ...newCustomer, id, assignedTo: displayName, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    saveCustomer({ ...newCustomer, ...emails, id, assignedTo: displayName, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     setShowAdd(false);
     setNewCustomer(EMPTY_CUSTOMER());
     setAddErrors({});
@@ -481,16 +485,9 @@ export default function Customers() {
                   />
                   {addErrors.phone && <p className="text-xs text-red-500 mt-1">{addErrors.phone}</p>}
                 </div>
-                {/* Email */}
-                <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1.5">Email</label>
-                  <input
-                    type="email"
-                    value={newCustomer.email}
-                    onChange={e => setNewCustomer(p => ({ ...p, email: e.target.value }))}
-                    placeholder="customer@email.com"
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
+                <div className="sm:col-span-2">
+                  <CustomerEmailsEditor value={newCustomer} onChange={patch => setNewCustomer(value => ({...value,...patch}))} />
+                  {addErrors.email && <p role="alert" className="text-xs text-red-500 mt-1">{addErrors.email}</p>}
                 </div>
                 {/* Address */}
                 <div className="sm:col-span-2">

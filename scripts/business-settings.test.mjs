@@ -23,3 +23,10 @@ test('legacy full writes retain missing-field protection', () => {
 test('unchanged stale fields in remote row cannot prevent a bank-only correction', () => {
   assert.equal(vet({ paymentDetails: { bsb: '014527' } }, { ...existing, businessPhone: '03 9000 1234' }, { partial: true }).ok, true);
 });
+
+test('the incorrect quote phone cannot overwrite the corrected shared phone', () => {
+  for (const businessPhone of ['07 5528 9999','0755289999']) {
+    assert.equal(vet({businessPhone}, {...existing,businessPhone:'07 5528 4006'}, {partial:true}).ok,false);
+  }
+  assert.equal(vet({businessPhone:'07 5528 4006'},existing,{partial:true}).ok,true);
+});

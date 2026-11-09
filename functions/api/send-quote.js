@@ -1,4 +1,5 @@
 import {saveQuoteSenderContact} from './_quoteContact.js';
+import { customerEmailFields, customerQuoteCc } from '../../src/lib/customerEmails.js';
 /**
  * Cloudflare Pages Function: /api/send-quote
  * Sends a quote email to the customer via Resend.
@@ -18,9 +19,6 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
-
-/** Valid enough to hand to the mail provider. Deliberately permissive. */
-const isEmail = (v) => typeof v === 'string' && /^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(v.trim());
 
 const formatBytes = (n) => {
   const b = Number(n) || 0;
@@ -61,6 +59,10 @@ export async function onRequestPost(context) {
   // ── Validate inputs ───────────────────────────────────────────────────────
   if (!quote)           return json(400, { error: 'Missing quote data' });
   if (!customer?.email) return json(400, { error: 'Customer email address is missing. Please add an email to the customer record and try again.' });
+  let emails, ccList;
+  try { emails = customerEmailFields(customer); ccList = customerQuoteCc(customer); }
+  catch (error) { return json(400, {error:error.message}); }
+  if (!emails.email) return json(400, {error:'Customer email address is missing.'});
 
   if (!RESEND_API_KEY) {
     return json(500, { error: 'Email provider is not configured. Please set RESEND_API_KEY in the Cloudflare Pages environment variables.' });
@@ -118,14 +120,7 @@ export async function onRequestPost(context) {
   // thread. With a per-conversation Reply-To it goes where the copy has always
   // implied it goes. Best-effort: null simply means the generic address and no
   // promise about where a reply lands.
-  // Who else gets a copy: the customer's second contact. Never the primary
-  // address twice — Resend would deliver two copies of the same email to the
-  // same person — and never a malformed one, which Resend rejects outright
-  // and would take the whole send down with it.
-  const ccList = [customer.secondaryEmail]
-    .filter(isEmail)
-    .map(e => e.trim())
-    .filter(e => e.toLowerCase() !== String(customer.email).trim().toLowerCase());
+  // Every saved additional address receives one copy, excluding the primary.
 
   const callerToken  = bearerToken(context);
   const replyAddress = await replyAddressFor(context, callerToken, {
@@ -174,10 +169,8 @@ export async function onRequestPost(context) {
       },
       body: JSON.stringify({
         from:     FROM_ADDRESS,
-        to:       [customer.email],
-        // The second decision-maker on the customer record — a partner, an
-        // office manager. CC rather than a second `to` so each of them can see
-        // the other has it, which is the whole point of copying them in.
+        to:       [emails.email],
+        // Saved additional customer addresses are visible to all recipients.
         cc:       ccList.length ? ccList : undefined,
         reply_to: replyAddress || context.env.EMAIL_REPLY_TO || undefined,
         subject,

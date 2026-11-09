@@ -1463,7 +1463,7 @@ export async function getBusinessSettings() {
 const RETIRED_SETTINGS_VALUES = {
   businessName:  ['Lusso Blinds & Curtains'],
   businessEmail: ['info@lusso.com.au'],
-  businessPhone: ['03 9000 1234'],
+  businessPhone: ['03 9000 1234', '07 5528 9999', '0755289999'],
 };
 
 /**

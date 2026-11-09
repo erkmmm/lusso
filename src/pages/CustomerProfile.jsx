@@ -7,7 +7,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   Phone, Mail, MapPin, Edit3, Save, X, Briefcase,
   MessageSquare, Plus, ChevronRight, Link2, Link2Off,
-  Search, Loader, ExternalLink, Trash2, StickyNote,
+  Search, Loader, Trash2, StickyNote,
 } from 'lucide-react';
 import OptionsMenu from '../components/OptionsMenu';
 import { format, parseISO } from 'date-fns';
@@ -22,6 +22,9 @@ import { toast } from '../components/ToastContainer';
 import { xeroSearchContacts } from '../lib/xero';
 import CommsTab from '../components/CommsTab';
 import NotesFeed from '../components/NotesFeed';
+import CustomerEmailsEditor from '../components/CustomerEmailsEditor';
+import {customerEmailFields} from '../lib/customerEmails';
+import {syncNow} from '../store/db';
 
 export default function CustomerProfile() {
   const collapse = useCollapsedSections('customer');
@@ -31,6 +34,7 @@ export default function CustomerProfile() {
   const customer = getCustomer(id);
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState({});
+  const [saving, setSaving] = useState(false);
 
   // ?edit=phone|email — the comms tab links here when the customer is missing
   // the detail it needs. The form opens on that field whether the page is being
@@ -67,11 +71,20 @@ export default function CustomerProfile() {
     if (focusField) setSearchParams({}, { replace: true });
   };
 
-  const handleSave = () => {
-    const updated = { ...customer, ...edits };
-    saveCustomer(updated);
-    closeEdit();
-    toast('Customer saved.');
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const updated = { ...customer, ...edits };
+      Object.assign(updated, customerEmailFields(updated));
+      saveCustomer(updated);
+      const result = await syncNow([{table:'customers', record:getCustomer(customer.id)}]);
+      if (result.errors.length) throw new Error('Saved on this device; cloud sync needs attention. ' + result.errors.join('; '));
+      closeEdit();
+      toast('Customer saved.');
+    } catch (error) {
+      toast(error.message || 'Could not save customer.', 'error');
+    } finally { setSaving(false); }
   };
 
   const field = (key) => edits[key] ?? customer[key] ?? '';
@@ -142,7 +155,6 @@ export default function CustomerProfile() {
                   {[
                     { key: 'name',  label: 'Full Name' },
                     { key: 'phone', label: 'Phone' },
-                    { key: 'email', label: 'Email' },
                   ].map(({ key, label }) => (
                     <div key={key}>
                       <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
@@ -190,6 +202,8 @@ export default function CustomerProfile() {
                     </select>
                   </div>
                 </div>
+                <CustomerEmailsEditor value={{...customer,...edits}} primaryRef={focusField === 'email' ? focusRef : null}
+                  onChange={patch => setEdits(value => ({...value,...patch}))} />
                 {/* A second decision-maker. Plenty of jobs are decided by two
                     people, and before this the quote went to whichever of them
                     was typed in first while the other had to be forwarded it
@@ -197,13 +211,12 @@ export default function CustomerProfile() {
                 <div className="pt-3 border-t border-slate-100">
                   <p className="text-xs font-semibold text-slate-600">Second contact</p>
                   <p className="text-[11px] text-slate-400 mt-0.5 mb-2.5">
-                    Copied on quotes and follow-ups. Leave blank if there isn&rsquo;t one.
+                    Optional contact name and phone. Add their email address above.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
                       { key: 'secondaryName',  label: 'Name',  ph: 'e.g. Sarah Dickson' },
                       { key: 'secondaryRole',  label: 'Relationship', ph: 'e.g. Wife, Office manager' },
-                      { key: 'secondaryEmail', label: 'Email', ph: 'Copied on the quote email' },
                       { key: 'secondaryPhone', label: 'Phone', ph: '' },
                     ].map(({ key, label, ph }) => (
                       <div key={key}>
@@ -221,7 +234,7 @@ export default function CustomerProfile() {
                   <textarea value={field('notes')} onChange={set('notes')} rows={3}
                     className="w-full border border-slate-200 rounded-lg text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none" />
                 </div>
-                <button onClick={handleSave}
+                <button onClick={handleSave} disabled={saving}
                   className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
                   <Save size={13} /> Save Changes
                 </button>
@@ -309,7 +322,8 @@ export default function CustomerProfile() {
         >
             <div className="p-5 space-y-3 text-sm">
               <Row label="Phone"            value={customer.phone} />
-              <Row label="Email"            value={customer.email} />
+              <Row label="Primary email" value={customer.email} />
+              <Row label="Additional emails" value={customer.secondaryEmail} />
               <Row label="Site Address"     value={customer.address} />
               <Row label="Billing Address"  value={customer.billingAddress} />
               <Row label="Preferred Contact" value={customer.preferredContact} />
