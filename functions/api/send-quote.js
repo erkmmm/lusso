@@ -1,3 +1,4 @@
+import {saveQuoteSenderContact} from './_quoteContact.js';
 /**
  * Cloudflare Pages Function: /api/send-quote
  * Sends a quote email to the customer via Resend.
@@ -64,6 +65,10 @@ export async function onRequestPost(context) {
   if (!RESEND_API_KEY) {
     return json(500, { error: 'Email provider is not configured. Please set RESEND_API_KEY in the Cloudflare Pages environment variables.' });
   }
+
+  let contactEmail;
+  try { contactEmail = await saveQuoteSenderContact(context, caller, quote.id); }
+  catch (error) { return json(500, {error:error.message}); }
 
   // ── Build email ───────────────────────────────────────────────────────────
   const origin    = appUrl || 'https://app.lusso.com.au';
@@ -208,7 +213,7 @@ export async function onRequestPost(context) {
       jobId:      quote.jobId,
     });
 
-    return json(200, { success: true, id: resendData?.id });
+    return json(200, { success: true, id: resendData?.id, contactEmail });
 
   } catch (err) {
     console.error('[send-quote] fetch error:', err);

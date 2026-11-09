@@ -12,7 +12,7 @@ function handler(name,next,context){
 function fixture({existing=false,fail=false}={}){
  const events=[],quotes=new Map(),form={id:existing?'saved':'temporary',title:'Updated quote',lineItems:[{id:'line',price:3000}],salesperson:'Staff'};
  if(existing)quotes.set(form.id,{...form,title:'Old quote'});
- const context={form,isEdit:existing,validate:()=>true,setSaving:v=>events.push(['saving',v]),
+ const context={form,user:{email:"staff@lusso.com.au"},isEdit:existing,validate:()=>true,setSaving:v=>events.push(['saving',v]),
   getQuote:id=>quotes.get(id),workspaceDraft:{checkFresh:()=>events.push(['fresh']),markSaved:()=>{}},
   describeLine:()=> 'Blind',productTypes:[],wording:{},
   saveQuote:q=>{quotes.set(q.id,q);events.push(['save',q.id]);},addQuoteActivity:()=>{},
@@ -30,7 +30,7 @@ function fixture({existing=false,fail=false}={}){
 test('Preview and Send saves and confirms the online write before showing saved prices',async()=>{
  const f=fixture({existing:true});await f.preview();
  assert.deepEqual(f.events.filter(e=>['save','sync','preview','send'].includes(e[0])).map(e=>e[0]),['save','sync','preview']);
- const preview=f.events.find(e=>e[0]==='preview')[1];assert.equal(preview.title,'Updated quote');assert.equal(preview.lineItems[0].price,3000);
+ const preview=f.events.find(e=>e[0]==='preview')[1];assert.equal(preview.contactEmail,'staff@lusso.com.au');assert.equal(preview.title,'Updated quote');assert.equal(preview.lineItems[0].price,3000);
 });
 test('closing/reopening preview and sending a newly created quote reuse one draft',async()=>{
  const f=fixture();await f.preview();await f.preview();await f.context.doSave(true);

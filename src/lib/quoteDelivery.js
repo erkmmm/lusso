@@ -21,7 +21,7 @@ import {isTestQuote} from './projectWorkspace';
  */
 
 import {
-  getQuote, getCustomer, sendQuote, getMessagePresets, addActivity,
+  getQuote, getCustomer, sendQuote, recordQuoteContact, getMessagePresets, addActivity,
   recordQuoteFollowUp, addQuoteActivity, isQuoteLive,
 } from '../store/data';
 import { sendQuoteEmail } from './email';
@@ -51,6 +51,7 @@ export async function deliverQuote(quoteOrId, { user = 'Admin', logActivity = fa
 
   // Throws on any provider failure — which is what keeps step 3 from running.
   const result = await sendQuoteEmail(quote, customer, getMessagePresets().quoteEmailIntro);
+  if (result?.contactEmail) recordQuoteContact(quote.id, result.contactEmail);
 
   sendQuote(quote.id, user);
 
@@ -111,6 +112,7 @@ export async function deliverQuoteFollowUp(quoteOrId, { user = 'Admin' } = {}) {
     quote, customer, getMessagePresets().quoteFollowUpIntro, { followUp: true },
   );
 
+  if (result?.contactEmail) recordQuoteContact(quote.id, result.contactEmail);
   recordQuoteFollowUp(quote.id, user);
 
   if (quote.jobId) {
@@ -181,6 +183,7 @@ export async function resendQuote(quoteOrId, { user = 'Admin' } = {}) {
   }
 
   const result = await sendQuoteEmail(quote, customer, getMessagePresets().quoteEmailIntro);
+  if (result?.contactEmail) recordQuoteContact(quote.id, result.contactEmail);
 
   addQuoteActivity(quote.id, 'resent', `Quote resent to ${customer.email}`, user);
 

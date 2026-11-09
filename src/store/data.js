@@ -3706,6 +3706,15 @@ export const saveQuote = (quote) => {
   if(!isTestQuote(enriched))advanceJobStatus(enriched.jobId, 'Quote Required', enriched.salesperson || 'System');
 };
 
+// The send endpoint already persisted this verified contact. Mirror it locally
+// without repricing the quote or replacing any other fields.
+export const recordQuoteContact = (id, contactEmail) => {
+  const list = getQuotes(), index = list.findIndex(q => q.id === id);
+  if (index < 0) return;
+  list[index] = {...list[index], contactEmail};
+  set('lusso_quotes', list);
+};
+
 export const createQuote = (data) => {
   const id = uuidv4();
   const settings = getQuoteSettings();

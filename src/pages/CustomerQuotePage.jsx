@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
 import {
@@ -698,11 +698,11 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   // Business/payment details come from the shared Supabase row, not just
   // localStorage: a customer opens this page on their own device, where the
   // local copy doesn't exist and the defaults would show placeholder details.
-  const [settings, setSettings] = useState(getQuoteSettings);
+  const [businessSettings, setBusinessSettings] = useState(getQuoteSettings);
   useEffect(() => {
     let cancelled = false;
     fetchPublicQuoteSettings()
-      .then(s => { if (!cancelled && s) setSettings(s); })
+      .then(s => { if (!cancelled && s) setBusinessSettings(s); })
       .catch(() => { /* keep the local fallback */ });
     return () => { cancelled = true; };
   }, []);
@@ -713,6 +713,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     if (!isStaffPreview && q && ['Sent', 'Viewed'].includes(q.status)) markQuoteViewed(id);
     return getQuote(id);
   });
+  const settings = useMemo(() => ({...businessSettings, businessEmail:quote?.contactEmail || businessSettings.businessEmail}), [businessSettings, quote?.contactEmail]);
   // The builder can hand over a fresh snapshot while the preview is open.
   const [previewRev, setPreviewRev] = useState(previewQuote);
   if (previewQuote && previewQuote !== previewRev) {

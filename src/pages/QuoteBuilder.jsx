@@ -1,3 +1,4 @@
+import {useAuth} from '../contexts/AuthContext';
 import {syncNow} from '../store/db';
 import { useQuoteSaveShortcut } from '../hooks/useQuoteSaveShortcut';
 import { createPortal } from 'react-dom';
@@ -1467,6 +1468,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, isDraft, saving, onSe
 
 export default function QuoteBuilder({embedded=false}) {
   useDataRefresh();
+  const { user } = useAuth();
   const { id }      = useProjectParams();
   const navigate    = useProjectNavigate();
   const [params]    = useProjectSearchParams();
@@ -2117,7 +2119,7 @@ export default function QuoteBuilder({embedded=false}) {
         showToast('info', `Sending without ${pending.length} suggested accessory line${pending.length === 1 ? '' : 's'} — add them below the line items if they belong on this quote.`);
       }
     }
-    setSendPreview(savedQuote);
+    setSendPreview({...savedQuote, contactEmail:user?.email || savedQuote.contactEmail});
   };
 
   const handlePreview = async () => {
