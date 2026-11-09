@@ -89,13 +89,13 @@ function getAusFY(year) {
     end:   new Date(year, 5, 30, 23, 59, 59),
   };
 }
-function getCurrentAusFY() {
-  const now = new Date();
+function getCurrentAusFY(now = new Date()) {
   const year = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
-  return getAusFY(year);
+  // An incomplete financial year must compare only the elapsed period, not
+  // last year's full July–June total. Keep the exact same cutoff for both.
+  return { ...getAusFY(year), end: now };
 }
-function getPreviousAusFY() {
-  const now = new Date();
+function getPreviousAusFY(now = new Date()) {
   const year = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
   return getAusFY(year - 1);
 }
@@ -112,8 +112,7 @@ const DATE_RANGE_OPTIONS = [
 // Calendar-year values look like 'yr2015' (rendered as their own optgroup).
 const yearValue = (value) => /^yr(\d{4})$/.exec(value)?.[1];
 
-function getDateRange(value) {
-  const now = new Date();
+function getDateRange(value, now = new Date()) {
   const yr = yearValue(value);
   if (yr) {
     const y = Number(yr);
@@ -124,18 +123,18 @@ function getDateRange(value) {
     case '90d':    return { start: subDays(now, 90),   end: now };
     case '6m':     return { start: subMonths(now, 6),  end: now };
     case 'ytd':    return { start: startOfYear(now),   end: now };
-    case 'thisfy': return getCurrentAusFY();
-    case 'prevfy': return getPreviousAusFY();
+    case 'thisfy': return getCurrentAusFY(now);
+    case 'prevfy': return getPreviousAusFY(now);
     default: return { start: subDays(now, 30), end: now };
   }
 }
 
 // Comparison period = the SAME window one year earlier (seasonal business —
 // June should compare with last June, not with May).
-function getPreviousPeriod(value) {
+function getPreviousPeriod(value, now = new Date()) {
   const yr = yearValue(value);
-  if (yr) return getDateRange(`yr${Number(yr) - 1}`); // vs the prior calendar year
-  const { start, end } = getDateRange(value);
+  if (yr) return getDateRange(`yr${Number(yr) - 1}`, now); // vs the prior calendar year
+  const { start, end } = getDateRange(value, now);
   return { start: subYears(start, 1), end: subYears(end, 1) };
 }
 
@@ -1401,8 +1400,9 @@ export default function Dashboard() {
 
   // ── Period analytics (respond to the date-range filter) ──────────────────────
   const analytics = useMemo(() => {
-    const range = getDateRange(globalRange);
-    const prev  = getPreviousPeriod(globalRange);
+    const cutoff = new Date();
+    const range = getDateRange(globalRange, cutoff);
+    const prev  = getPreviousPeriod(globalRange, cutoff);
 
     // Pipeline = open quotes sent (or created) in the SELECTED period. It used
     // to be a fixed 12 months whatever the filter said, so the card ignored the
@@ -1434,9 +1434,8 @@ export default function Dashboard() {
     // it is live work or quotes nobody has touched in months — on the full
     // history, 642 of the waiting quotes are over a year old.
     // Age is measured as at the END of the period, or today — whichever comes
-    // first. "This financial year" runs to next June, and using that end date
-    // raw added up to a year to every quote's age and dumped the whole
-    // pipeline into the 90d+ band.
+    // first. Completed historical periods use their closing date; current
+    // periods must never age quotes beyond today.
     const nowMs = Math.min(range.end.getTime(), mountedAt);
     const ageOf = (q) => {
       const d = q.sentAt || q.createdAt;
