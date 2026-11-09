@@ -1,3 +1,5 @@
+import MeasureSheetPrint from '../components/MeasureSheetPrint';
+import { printMeasureSheet } from '../lib/printMeasureSheet';
 import {useEditorSaveShortcut} from '../hooks/useEditorSaveShortcut';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
@@ -10,7 +12,7 @@ import useFullscreenPane from '../hooks/useFullscreenPane';
 
 import { v4 as uuidv4 } from 'uuid';
 import {
-  Plus, Save, CheckCircle2,
+  Plus, Save, CheckCircle2, Printer,
   ChevronDown, ChevronUp, User, MapPin, Briefcase,
   ClipboardList, AlertCircle, Edit3, Search, X,
   UserCheck, UserPlus, AlertTriangle, Phone, Mail,
@@ -577,6 +579,8 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
   const [duplicates,      setDuplicates]      = useState([]);
   const [duplicateDismissed, setDuplicateDismissed] = useState(false);
 
+
+  const printDocumentRef = useRef(null);
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [savedAt,setSavedAt]=useState(()=>{const stored=getMeasureSheet(sheet.id);const time=Date.parse(stored?.updatedAt || stored?.createdAt || '');return Number.isFinite(time)?new Date(time):null;});
@@ -1320,6 +1324,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
   return (
     <div ref={editorRef} className={embedded?'measure-editor space-y-5 pb-28':'measure-editor p-4 sm:p-6 max-w-4xl mx-auto space-y-5 pb-40 lg:pb-24'}>
 
+      <div ref={printDocumentRef} style={{display:'none'}} aria-hidden="true"><MeasureSheetPrint sheet={sheet} customer={lockedCustomer || selectedCustomer || {name:sheet.customerName,phone:sheet.phone,email:sheet.email}} job={getJob(sheet.jobId) || prelinkedJob}/></div>
       {/* Header */}
       <div className="flex items-center gap-3">
         <div className="flex-1">
@@ -1333,6 +1338,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
             <SaveState dirty={dirty} error={saveError} savedAt={savedAt} />
           </div>
         </div>
+        <button type="button" onClick={()=>{document.activeElement?.blur();requestAnimationFrame(()=>printMeasureSheet(printDocumentRef.current?.querySelector('.print-only')));}} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50"><Printer size={15}/>Print</button>
       </div>
 
       {/* Somebody else saved this sheet while it was open here. The edit on
