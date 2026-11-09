@@ -1,3 +1,4 @@
+import {projectTitle} from '../lib/projectLifecycle';
 /**
  * NewJob — 2-step job creation wizard.
  *
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useActiveSalespeople } from '../hooks/useActiveSalespeople';
 import AddressAutocomplete from '../components/AddressAutocomplete';
-import { getCustomers, getCustomer, saveCustomer, createJob, JOB_STATUSES, searchMatchAnywhere } from '../store/data';
+import { getCustomers, saveCustomer, createJob, searchMatchAnywhere } from '../store/data';
 import Card from '../components/Card';
 
 // ─── Shared input styles ──────────────────────────────────────────────────────
@@ -90,9 +91,6 @@ export default function NewJob() {
   const customer     = customerId ? allCustomers.find(c => c.id === customerId) : null;
 
   // ── Job state ──────────────────────────────────────────────────────────────
-  const [title,         setTitle]         = useState('');
-  const [status,        setStatus]         = useState('New Enquiry');
-  const [urgency,       setUrgency]        = useState('Normal');
   const [assignedStaff, setAssignedStaff]  = useState('');
   // Pre-fill address from customer when coming from customer page
   const [siteAddress,   setSiteAddress]    = useState(customer?.address || '');
@@ -160,7 +158,7 @@ export default function NewJob() {
       if (newCust.address.trim()) setSiteAddress(newCust.address.trim());
       setCustomerId(id);
       setStep(1);
-    } catch (err) {
+    } catch {
       setNewCustErr({ _: 'Failed to save customer. Please try again.' });
     } finally {
       setCustSaving(false);
@@ -180,9 +178,7 @@ export default function NewJob() {
     try {
       const newJob = createJob({
         customerId,
-        title:              title.trim() || customer?.name || 'New project',
-        status,
-        urgency,
+        title: projectTitle(customer, siteAddress),
         assignedStaff,
         siteAddress,
         accessInstructions,
@@ -385,45 +381,8 @@ export default function NewJob() {
             </h2>
 
             <div className="space-y-4">
-              {/* Title */}
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Job Name / Reference <span className="text-slate-400 font-normal">(optional — auto-generated if blank)</span>
-                </label>
-                <input
-                  autoFocus
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder={`e.g. ${customer?.name || 'Customer'} – Living Room Blinds`}
-                  className={inp()}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {/* Status */}
-                <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-                  <select
-                    value={status}
-                    onChange={e => setStatus(e.target.value)}
-                    className={inp()}
-                  >
-                    {JOB_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-
-                {/* Priority */}
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Priority</label>
-                  <select
-                    value={urgency}
-                    onChange={e => setUrgency(e.target.value)}
-                    className={inp()}
-                  >
-                    {['Low', 'Normal', 'High', 'Urgent'].map(u => <option key={u}>{u}</option>)}
-                  </select>
-                </div>
-
+              <p className="text-xs text-slate-500">Status updates automatically as you measure, prepare the quote and send it.</p>
+              <div className="grid grid-cols-1 gap-3">
                 {/* Assigned staff */}
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Assigned Staff</label>

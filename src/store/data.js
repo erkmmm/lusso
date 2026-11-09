@@ -1,3 +1,4 @@
+import {projectTitle,canAdvanceProject,hasRecordedMeasurements} from '../lib/projectLifecycle';
 import {arrangeOpenings,arrangePlan} from '../lib/planOpeningActions';
 import {isTestQuote} from '../lib/projectWorkspace';
 import {quoteGst} from '../lib/quoteGst';
@@ -887,7 +888,7 @@ export const createJob = (data) => {
     id,
     customerId: data.customerId,
     jobNumber: nextJobNumber(),
-    title: data.title || '',
+    title: data.title || projectTitle(getCustomer(data.customerId), data.siteAddress),
     status: data.status || 'New Enquiry',
     assignedStaff: data.assignedStaff || '',
     urgency: data.urgency || 'Normal',
@@ -910,7 +911,7 @@ export const createJobFromMeasureSheet = (measureSheet, customer) => {
     id: uuidv4(),
     customerId: customer.id,
     jobNumber: nextJobNumber(),
-    title: `${customer.name} – Window Treatment`,
+    title: projectTitle(customer, measureSheet.siteAddress),
     status: 'Measured',
     assignedStaff: measureSheet.measurer || '',
     measureDate: measureSheet.measureDate || null,
@@ -952,9 +953,7 @@ export const advanceJobStatus = (jobId, newStatus, user = 'System') => {
   if (!jobId) return;
   const job = getJob(jobId);
   if (!job) return;
-  const cur  = JOB_STATUSES.indexOf(job.status);
-  const next = JOB_STATUSES.indexOf(newStatus);
-  if (cur < 0 || next < 0 || next <= cur) return;
+  if (!canAdvanceProject(job.status, newStatus, JOB_STATUSES)) return;
   updateJobStatus(jobId, newStatus, user);
 };
 
@@ -1156,7 +1155,7 @@ export const saveMeasureSheet = (sheet, { allowShrink = false, baseUpdatedAt = n
   set('lusso_measure_sheets', sheets);
   recordSheetVersion(record, 'saved');
   db.saveMeasureSheet(record);
-  advanceJobStatus(sheet.jobId, 'Measured', sheet.measurer || 'System');
+  if (hasRecordedMeasurements(record)) advanceJobStatus(sheet.jobId, 'Measured', sheet.measurer || 'System');
   return record;
 };
 
@@ -1923,6 +1922,14 @@ export const saveCalendarEvent = (event, actorName = 'System') => {
   }
   set('lusso_calendar_events', all);
   db.saveCalendarEvent(record);
+  if (record.jobId && !record.isDeleted && !['Cancelled','cancelled'].includes(record.status)) {
+    if (record.eventType === 'measure') advanceJobStatus(record.jobId, ['Completed','completed'].includes(record.status) ? 'Measured' : 'Measure Booked', actorName);
+    if (record.eventType === 'install' && ['Scheduled','scheduled','Confirmed','confirmed'].includes(record.status)) advanceJobStatus(record.jobId, 'Installation Booked', actorName);
+    if (record.eventType === 'install' && ['Completed','completed'].includes(record.status)) {
+      const unfinished = all.some(other => other.jobId === record.jobId && other.eventType === 'install' && !other.isDeleted && !['Completed','completed','Cancelled','cancelled'].includes(other.status));
+      if (!unfinished) advanceJobStatus(record.jobId, 'Completed', actorName);
+    }
+  }
 
   // Write activity log when linked to a job
   if (event.jobId) {

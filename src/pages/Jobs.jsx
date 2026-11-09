@@ -1,3 +1,4 @@
+import {projectStatusLabel} from '../lib/projectLifecycle';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import {PROJECT_VIEWS,matchesProjectView} from '../lib/workflowOverview';
 import {projectNextAction,projectWorkspaceUrl,isTestQuote} from '../lib/projectWorkspace';
@@ -12,7 +13,6 @@ import {
 import { getInstallRequests, getCalendarEvents, getJobsFiltered, getCustomers, JOB_STATUSES, STATUS_COLORS, updateJobStatus, getActiveEmployees, bulkDeleteJobs, isStalledJob, getQuotes, getMeasureSheets, computeQuoteTotals, searchMatch } from '../store/data';
 import { useProfile } from '../contexts/UserProfileContext';
 import StatusBadge from '../components/StatusBadge';
-import UrgencyBadge from '../components/UrgencyBadge';
 import EmptyState from '../components/EmptyState';
 import Card from '../components/Card';
 import { format, parseISO, startOfDay, addDays } from 'date-fns';
@@ -84,7 +84,7 @@ function StatusMenu({ job, user, disabled }) {
       <button ref={btnRef} type="button" title="Change status"
         onClick={e => { e.stopPropagation(); e.preventDefault(); setOpen(o => !o); }}
         className={`inline-flex items-center gap-1 rounded-full text-xs font-medium whitespace-nowrap px-2 py-0.5 ring-1 ring-inset ring-transparent hover:ring-black/10 transition-shadow ${color}`}>
-        {job.status}
+        {projectStatusLabel(job.status)}
         <ChevronDown size={11} className="opacity-50 -mr-0.5" />
       </button>
       {open && pos && createPortal(
@@ -95,7 +95,7 @@ function StatusMenu({ job, user, disabled }) {
           {JOB_STATUSES.map(s => (
             <button key={s} type="button" onClick={e => pick(e, s)}
               className="w-full flex items-center gap-2 px-2.5 py-1.5 hover:bg-slate-50 text-left transition-colors">
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_COLORS[s] || 'bg-slate-100 text-slate-600'}`}>{s}</span>
+              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_COLORS[s] || 'bg-slate-100 text-slate-600'}`}>{projectStatusLabel(s)}</span>
               {s === job.status && <Check size={13} className="ml-auto text-amber-500 flex-shrink-0" />}
             </button>
           ))}
@@ -166,7 +166,6 @@ export default function Jobs() {
   const quickView=searchParams.get('view') || '';
   const [search, setSearch]         = useState('');
   const [status, setStatus]         = useState(searchParams.get('status') || '');
-  const [urgency, setUrgency]       = useState(searchParams.get('urgency') === 'urgent' ? 'High' : '');
   // "Stalled" = open job with no activity 14+ days (matches the dashboard's
   // Needs Attention tile, which links here with ?stalled=1).
   const [stalled, setStalled]       = useState(searchParams.get('stalled') === '1');
@@ -295,10 +294,8 @@ export default function Jobs() {
         search,
       )) return false;
       if (status && job.status !== status) return false;
-      if ((urgency || quoteExpiry) && !reminderEligible({jobId:job.id})) return false;
-      if (urgency) {
-        if (urgency === 'High' && job.urgency !== 'High' && job.urgency !== 'Urgent') return false;
-      }
+      if (quoteExpiry && !reminderEligible({jobId:job.id})) return false;
+
       if (staff && job.assignedStaff !== staff) return false;
       if (stalled && !isStalledJob(job)) return false;
       if (quoteExpiry === 'lapsed') {
@@ -321,7 +318,7 @@ export default function Jobs() {
   // Render in pages of 100 — reset when filters change.
   const PAGE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE);
-  const filterKey = `${quickView}|${search}|${status}|${urgency}|${staff}|${stalled}|${quoteExpiry}|${sortBy}`;
+  const filterKey = `${quickView}|${search}|${status}|${staff}|${stalled}|${quoteExpiry}|${sortBy}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
@@ -329,11 +326,11 @@ export default function Jobs() {
   }
   const visible = filtered.slice(0, visibleCount);
 
-  const clearFilters = () => { setStatus(''); setUrgency(''); setStaff(''); setSearch(''); setStalled(false); setQuoteExpiry(''); setSortBy('newest'); setSearchParams({}); };
-  const hasFilters = status || urgency || staff || search || quickView;
+  const clearFilters = () => { setStatus('');  setStaff(''); setSearch(''); setStalled(false); setQuoteExpiry(''); setSortBy('newest'); setSearchParams({}); };
+  const hasFilters = status || staff || search || quickView;
   // Count of active list controls shown as a badge on the Sort & Filter button
   // (search has its own field, so it's excluded from the in-panel count).
-  const activeFilterCount = [status, urgency, staff, stalled, quoteExpiry, sortBy !== 'newest'].filter(Boolean).length;
+  const activeFilterCount = [status, staff, stalled, quoteExpiry, sortBy !== 'newest'].filter(Boolean).length;
 
   const exitSelectMode = () => { setSelectMode(false); setSelected(new Set()); };
 
@@ -398,7 +395,7 @@ export default function Jobs() {
         </div>
       </div>
 
-      <nav aria-label="Project quick views" className="flex gap-2 overflow-x-auto pb-1">{PROJECT_VIEWS.map(([value,label])=><button key={value} aria-pressed={quickView===value} onClick={()=>{const next=new URLSearchParams();if(value)next.set('view',value);setSearchParams(next);setStatus('');setUrgency('');setStalled(false);setQuoteExpiry('');setStaff('');}} className={`shrink-0 rounded-full border px-3 py-2 text-xs font-medium ${quickView===value?'border-amber-400 bg-amber-50 text-amber-800':'border-slate-200 bg-white text-slate-600'}`}>{label}</button>)}</nav>
+      <nav aria-label="Project quick views" className="flex gap-2 overflow-x-auto pb-1">{PROJECT_VIEWS.map(([value,label])=><button key={value} aria-pressed={quickView===value} onClick={()=>{const next=new URLSearchParams();if(value)next.set('view',value);setSearchParams(next);setStatus('');setStalled(false);setQuoteExpiry('');setStaff('');}} className={`shrink-0 rounded-full border px-3 py-2 text-xs font-medium ${quickView===value?'border-amber-400 bg-amber-50 text-amber-800':'border-slate-200 bg-white text-slate-600'}`}>{label}</button>)}</nav>
       {/* Search + filter bar */}
       <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
@@ -449,19 +446,10 @@ export default function Jobs() {
               <select value={status} onChange={e => setStatus(e.target.value)}
                 className="border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
                 <option value="">All statuses</option>
-                {JOB_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                {JOB_STATUSES.map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
               </select>
             </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Priority</label>
-              <select value={urgency} onChange={e => setUrgency(e.target.value)}
-                className="border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
-                <option value="">All priorities</option>
-                <option value="High">High / Urgent</option>
-                <option value="Normal">Normal</option>
-                <option value="Low">Low</option>
-              </select>
-            </div>
+
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Assigned Staff</label>
               <select value={staff} onChange={e => setStaff(e.target.value)}
@@ -568,7 +556,6 @@ export default function Jobs() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-semibold text-slate-900 text-sm truncate">{customer?.name || 'Unknown customer'}</span>
-                      {(job.urgency === 'High' || job.urgency === 'Urgent') && <UrgencyBadge urgency={job.urgency} />}
                     </div>
                     <p className="text-xs text-slate-500 truncate mt-0.5">
                       {job.siteAddress || customer?.address || 'No installation address yet'}

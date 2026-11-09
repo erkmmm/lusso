@@ -1,3 +1,4 @@
+import {projectStatusLabel} from '../lib/projectLifecycle';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useMountAnimation } from '../hooks/useMountAnimation';
@@ -1824,7 +1825,7 @@ export default function Dashboard() {
   const dc = larpActive
     ? Object.fromEntries(Object.entries(stats.counts).map(([k, v]) => [k, Math.round(v * 91)]))
     : stats.counts;
-  const pipelineData  = PIPELINE_STAGES.map((label, i) => ({ label, value: dc[label] || 0, color: PIPELINE_RAMP[i] }));
+  const pipelineData  = PIPELINE_STAGES.map((label, i) => ({ label:projectStatusLabel(label), value: dc[label] || 0, color: PIPELINE_RAMP[i] }));
 
   const revValues = revView === 'monthly'
     ? monthly.map(m => m.acceptedValue * larpMul)

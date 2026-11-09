@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
-import { getQuote, getCustomers, getCustomer, saveCustomer, getMeasureSheet, getMeasureSheets, getJob, getActiveProductTypes, getSavedItems, getPricedItems, getQuoteTemplates, getQuoteSettings, getQuoteWording, DEFAULT_MARGIN_PERCENT, CONTROL_OPTIONS, RETURN_OPTIONS, MOTOR_SIDE_OPTIONS, FIXING_OPTIONS, HEADING_OPTIONS, HEM_OPTIONS, TRACK_COLOUR_OPTIONS, BASE_BAR_COLOUR_OPTIONS, BASE_BAR_TYPE_OPTIONS, CHAIN_COLOUR_OPTIONS, computeQuoteTotals, linePricing, QUOTE_ITEM_TYPES, DEPOSIT_TYPES, createQuote, saveQuote, addQuoteActivity, getMeasureSheetByJob, getMessagePresets, getTakeoffByJob, getCurtainRates, searchMatchAnywhere } from '../store/data';
+import { getQuote, getCustomers, getCustomer, saveCustomer, getMeasureSheet, getMeasureSheets, getJob, getActiveProductTypes, getSavedItems, getPricedItems, getQuoteTemplates, getQuoteSettings, getQuoteWording, DEFAULT_MARGIN_PERCENT, CONTROL_OPTIONS, RETURN_OPTIONS, MOTOR_SIDE_OPTIONS, FIXING_OPTIONS, HEADING_OPTIONS, HEM_OPTIONS, TRACK_COLOUR_OPTIONS, BASE_BAR_COLOUR_OPTIONS, BASE_BAR_TYPE_OPTIONS, CHAIN_COLOUR_OPTIONS, computeQuoteTotals, linePricing, QUOTE_ITEM_TYPES, DEPOSIT_TYPES, advanceJobStatus, createQuote, saveQuote, addQuoteActivity, getMeasureSheetByJob, getMessagePresets, getTakeoffByJob, getCurtainRates, searchMatchAnywhere } from '../store/data';
 import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import CurtainCostPanel from '../components/CurtainCostPanel';
@@ -1560,6 +1560,12 @@ export default function QuoteBuilder({embedded=false}) {
   };
 
   const [form,setForm,workspaceDraft]=useWorkspaceQuoteForm(initForm,isEdit?getQuote(id):null);
+  useEffect(() => {
+    if (form?.jobId && form.status === 'Draft' && !isTestQuote(form)) {
+      advanceJobStatus(form.jobId, 'Quote Required', form.salesperson || 'Staff');
+    }
+  }, [form]);
+
   const [saving, setSaving]     = useState(false);
   // Set by doSave when the mail service accepted the request but didn't confirm
   // the send — read by handleSaveAndSend so the toast doesn't over-promise.

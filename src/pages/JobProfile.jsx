@@ -1,3 +1,4 @@
+import {projectStatusLabel} from '../lib/projectLifecycle';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
 import { useDataRefresh } from '../hooks/useDataRefresh';
@@ -8,7 +9,7 @@ import {
   Edit3, Save, X, User, MapPin, Phone, Mail,
   Calendar, ClipboardList, FileText,
   ChevronRight, Clock, CheckCircle2, TrendingUp, Briefcase,
-  AlertTriangle, StickyNote, HardHat, Plus, Upload,
+ StickyNote, HardHat, Plus, Upload,
   CalendarPlus, Trash2, Wrench, MessageSquare, Ruler, Mic, MoreHorizontal, PackageCheck,
   Copy, Printer, FileDown, ChevronDown, Sparkles,
 } from 'lucide-react';
@@ -24,7 +25,6 @@ import {
   duplicateMeasureSheet, deleteMeasureSheet, saveMeasureSheet,
 } from '../store/data';
 import StatusBadge from '../components/StatusBadge';
-import UrgencyBadge from '../components/UrgencyBadge';
 import { toast } from '../components/ToastContainer';
 import ReviewAskModal from '../components/ReviewAskModal';
 import { useProfile } from '../contexts/UserProfileContext';
@@ -112,6 +112,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
     );
   }
 
+
   const handleStatusChange = (s) => {
     if (s === job.status) return;
     updateJobStatus(id, s, 'Admin');
@@ -166,7 +167,6 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                   )}
                 </button>
                 <span className="text-slate-400 text-sm font-mono">{job.jobNumber}</span>
-                <UrgencyBadge urgency={job.urgency || 'Normal'} />
               </div>
               {/* Key info strip */}
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 mt-1">
@@ -192,21 +192,6 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                 className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white transition-colors">
                 <ClipboardList size={14} /> <span className="hidden sm:inline">New Measure</span>
               </button>
-              {/* Status control */}
-              {/* Reads "Status", not the current one — that's already on the badge
-                  beside the customer's name and under the progress rail. Keeping
-                  it a fixed narrow width stops the longest option ("Quote
-                  Required") from sizing the control and pushing ⋯ onto its own
-                  row on a phone. */}
-              <select
-                value=""
-                onChange={e => { if (e.target.value) handleStatusChange(e.target.value); }}
-                aria-label="Change project status"
-                className="w-[6.5rem] text-sm font-medium px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400"
-              >
-                <option value="" disabled>Status</option>
-                {JOB_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
               {/* Overflow menu — occasional + destructive actions */}
               <div className="relative">
                 <button onClick={() => setMoreOpen(o => !o)} aria-label="More actions" aria-expanded={moreOpen}
@@ -217,6 +202,11 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
                     <div className="absolute right-0 top-full mt-1.5 z-50 w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1">
+                      <label className="block px-4 py-2 text-xs text-slate-500">Override status
+                        <select aria-label="Override project status" value={job.status} onChange={e => { handleStatusChange(e.target.value); setMoreOpen(false); }} className="mt-1 w-full rounded-lg border p-2 text-sm">
+                          {JOB_STATUSES.map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
+                        </select>
+                      </label>
                       <button onClick={() => { setShowCalendar(true); setMoreOpen(false); }}
                         className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
                         <CalendarPlus size={15} className="text-slate-400" /> Add to calendar
@@ -241,7 +231,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                 const done = statusIndex >= idx;
                 const curr = job.status === s;
                 return (
-                  <div key={s} className="flex items-center flex-1 min-w-0" title={s}>
+                  <div key={s} className="flex items-center flex-1 min-w-0" title={projectStatusLabel(s)}>
                     <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border-2 transition-colors ${
                       curr ? 'bg-amber-500 border-amber-500 ring-2 ring-amber-200' :
                       done ? 'bg-amber-400 border-amber-400' : 'bg-white border-slate-300'
@@ -332,7 +322,6 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                     <DetailRow icon={<Calendar size={13} />}  label="Measure Date"  value={job.measureDate  ? format(parseISO(job.measureDate),  'd MMM yyyy') : '—'} />
                     <DetailRow icon={<Calendar size={13} />}  label="Quote Due"     value={job.quoteDueDate ? format(parseISO(job.quoteDueDate), 'd MMM yyyy') : '—'} />
                     <DetailRow icon={<Calendar size={13} />}  label="Install Date"  value={job.installDate  ? format(parseISO(job.installDate),  'd MMM yyyy') : '—'} />
-                    <DetailRow icon={<AlertTriangle size={13} />} label="Urgency"   value={<UrgencyBadge urgency={job.urgency || 'Normal'} />} />
                   </div>
                 )}
               </div>
