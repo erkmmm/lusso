@@ -1,3 +1,4 @@
+import QuoteDocumentsPanel from '../components/QuoteDocumentsPanel';
 import {useAuth} from '../contexts/AuthContext';
 import {syncNow} from '../store/db';
 import { useQuoteSaveShortcut } from '../hooks/useQuoteSaveShortcut';
@@ -22,7 +23,7 @@ import {
   FileText, DollarSign,
   Package, ClipboardList, BookOpen, Sparkles, Check, Copy,
   AlertCircle, CheckCircle2, X, Loader2, Map, RefreshCw, Ruler,
-  Calculator, Paperclip, Upload, FileDown, Mail,
+  Calculator, Paperclip, Mail,
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
@@ -35,10 +36,7 @@ import { quoteSections, roomDecisionStatus} from '../lib/quoteSections';
 import { nextRoomLabel, splitRoomLabel, capitaliseRoom } from '../lib/roomNaming';
 import { describeLine } from '../lib/describeLine';
 import { curtainBlockers } from '../lib/curtainBlockers';
-import {
-  uploadQuoteDoc, quoteDocUrl, formatBytes, docKind,
-  ACCEPT_ATTR, titleFromFilename,
-} from '../lib/quoteDocs';
+
 import {
   resolveAccessoryPresets, maxMotorisationAccessories, suggestMotorisationAccessories,
   BLINDS_PER_CHARGER, existingAccessories, isMotorisedCovering,
@@ -686,110 +684,6 @@ function RecipientsField({ customer, onSaved, onError }) {
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-// ─── QuoteDocumentsPanel ──────────────────────────────────────────────────────
-
-/**
- * Attach reading material to a quote: brochures, warranty terms, a care guide.
- *
- * Uploads happen immediately rather than on save, because the bytes have to
- * reach storage before the quote can reference them. The quote's `documents`
- * array is what makes one appear on the customer's page, so a file uploaded
- * here and never saved is an orphan in the bucket — harmless, and the price of
- * not making the user wait for a save to find out their 20MB PDF was rejected.
- *
- * Removing takes the entry off the quote FIRST and deletes the bytes second:
- * if the delete fails, the customer still stops seeing the document, which is
- * what "remove" has to mean.
- */
-function QuoteDocumentsPanel({ quoteId, documents, onChange, onError }) {
-  const [busy, setBusy] = useState(false);
-  const inputRef = useRef(null);
-
-  const addFiles = async (fileList) => {
-    const files = [...(fileList || [])];
-    if (!files.length) return;
-    setBusy(true);
-    const added = [];
-    for (const file of files) {
-      try {
-        added.push(await uploadQuoteDoc(quoteId, file));
-      } catch (err) {
-        onError?.(err.message || `Could not upload ${file.name}.`);
-      }
-    }
-    if (added.length) onChange([...(documents || []), ...added]);
-    setBusy(false);
-    if (inputRef.current) inputRef.current.value = '';
-  };
-
-  const rename = (id, name) =>
-    onChange((documents || []).map(d => (d.id === id ? { ...d, name } : d)));
-
-  const remove = (doc) => {
-    onChange((documents || []).filter(d => d.id !== doc.id));
-    // Revisions may share this file. Remove this reference without deleting another quote’s attachment.
-  };
-
-  return (
-    <div className="pt-4 space-y-3">
-      <p className="text-xs text-slate-500 leading-relaxed">
-        These appear on the customer&rsquo;s quote page and are linked in the email that goes with it.
-        Anyone the link is forwarded to can read them, so keep them to things the customer is meant
-        to see.
-      </p>
-
-      {(documents || []).length > 0 && (
-        <div className="space-y-2">
-          {documents.map(doc => (
-            <div key={doc.id} className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-              <FileDown size={15} className="flex-shrink-0 text-slate-400" />
-              <input
-                value={doc.name}
-                onChange={e => rename(doc.id, e.target.value)}
-                onBlur={e => { if (!e.target.value.trim()) rename(doc.id, titleFromFilename(doc.path)); }}
-                aria-label="Name the customer sees"
-                className="flex-1 min-w-0 border border-transparent hover:border-slate-200 focus:border-amber-400 rounded-lg text-sm px-2 py-1 focus:outline-none focus:ring-2 focus:ring-amber-100"
-              />
-              <span className="flex-shrink-0 text-[11px] text-slate-400 whitespace-nowrap">
-                {docKind(doc)} · {formatBytes(doc.sizeBytes)}
-              </span>
-              <a
-                href={quoteDocUrl(doc)} target="_blank" rel="noreferrer"
-                className="flex-shrink-0 text-[11px] font-medium text-slate-500 hover:text-amber-600 px-1.5"
-                title="Open the file as the customer will see it"
-              >
-                Open
-              </a>
-              <button
-                type="button" onClick={() => remove(doc)}
-                className="flex-shrink-0 p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
-                title="Remove from this quote"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <input
-        ref={inputRef} type="file" multiple accept={ACCEPT_ATTR} className="hidden"
-        onChange={e => addFiles(e.target.files)}
-      />
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={busy || !quoteId}
-        className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-400 hover:border-amber-400 hover:text-amber-600 transition-colors disabled:opacity-50"
-      >
-        {busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-        {busy ? 'Uploading…' : 'Add a document'}
-      </button>
-      <p className="text-[11px] text-slate-400">PDF, Word, Excel, images or text. Up to 25MB each.</p>
     </div>
   );
 }
