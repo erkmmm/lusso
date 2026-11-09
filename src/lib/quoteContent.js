@@ -1,6 +1,6 @@
 import {quoteSections} from './quoteSections.js';
 export function quoteContentRows(quote){
- const prices=quoteSections(quote.lineItems || []).flatMap(({room,entries})=>entries.map(entry=>({kind:'price',key:`price:${entry.items[0].id}`,room,entry})));
+ const prices=quoteSections(quote.lineItems || []).flatMap(({room,entries})=>entries.flatMap(entry=>entry.blocks.map(block=>({kind:'price',key:`price:${block.items[0].id}`,room,entry:{...entry,items:block.items,blocks:[block]}}))));
  const texts=(quote.textItems || []).map(item=>({kind:'text',key:`text:${item.id}`,item}));
  const docs=(quote.documents || []).map(item=>({kind:'document',key:`document:${item.id}`,item}));
  const legacy=[...texts,...prices,...docs],byKey=new Map(legacy.map(row=>[row.key,row]));

@@ -28,3 +28,10 @@ test('revision remaps priced parents and order while retaining file and text ide
  assert.equal(revision.documents.find(d=>d.id==='file').attachedToKey,'price:new1');
  assert.ok(keys(revision).includes('price:new1'));assert.ok(!keys(revision).includes('price:a'));
 });
+
+test('separate priced items at one opening each have their own attachment and drag target',()=>{
+ const quote={lineItems:[{id:'blind',location:'Living A',type:'Required'},{id:'curtain',location:'Living A',type:'Required'}]};
+ assert.deepEqual(keys(quote),['price:blind','price:curtain']);
+ const next={...quote,...addQuoteAttachments(quote,[{id:'fabric',path:'fabric.pdf'}],'price:blind')};
+ assert.deepEqual(keys(next),['price:blind','document:fabric','price:curtain']);
+});
