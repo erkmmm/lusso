@@ -52,3 +52,14 @@ export function mapProjectDestination(jobId,to){
  if((match=p.match(/^\/purchase-orders\/([^/]+)$/)))return projectWorkspaceUrl(jobId,{section:'delivery',order:match[1]});
  return to;
 }
+
+export const canDeleteDraftQuote = q => !!q && !q.deletedAt && isDraftQuote(q) && !q.sentAt && !q.firstOpenedAt && !q.acceptedAt;
+export function quoteAfterDraftDeletion(quotes, deleted) {
+ const family = quoteRevision(deleted).familyId;
+ const remaining = quotes.filter(q => q.id !== deleted.id && !q.deletedAt && !isTestQuote(q));
+ return [...remaining].sort((a,b) =>
+  Number(quoteRevision(b).familyId === family) - Number(quoteRevision(a).familyId === family)
+  || Number(!isDraftQuote(b)) - Number(!isDraftQuote(a))
+  || Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0)
+ )[0]?.id || '';
+}

@@ -1,6 +1,6 @@
 import {projectTitle,canAdvanceProject,hasRecordedMeasurements} from '../lib/projectLifecycle';
 import {arrangeOpenings,arrangePlan} from '../lib/planOpeningActions';
-import {isTestQuote} from '../lib/projectWorkspace';
+import {isTestQuote,canDeleteDraftQuote} from '../lib/projectWorkspace';
 import {quoteGst} from '../lib/quoteGst';
 import { planUpdate, editOpening, isScopePlaceholder, OPENING_FIELDS } from '../lib/openingWorkflow';
 import { v4 as uuidv4 } from 'uuid';
@@ -4025,6 +4025,23 @@ export const addQuoteComment = (quoteId, type, author, message) => {
   set('lusso_quotes', list);
   db.saveQuote(list[idx]); // comments is now a real DB column — must sync
   return comment;
+};
+
+// Remove an unsent draft only. Conditional server update prevents a concurrent
+// send from being deleted. Plan snapshots may be shared with the sent version.
+export const deleteDraftQuote = async (quoteId, jobId, deletedBy = 'Staff') => {
+  const quote = getQuote(quoteId);
+  if (quote?.jobId !== jobId || !canDeleteDraftQuote(quote)) throw new Error('Only an unsent draft from this project can be deleted.');
+  if (!supabase) throw new Error('Connect to Lusso before deleting this draft.');
+  const now = new Date().toISOString();
+  const {data, error} = await supabase.from('quotes').update({deleted_at:now})
+    .eq('id',quoteId).eq('job_id',jobId).eq('status','Draft').is('sent_at',null)
+    .is('first_opened_at',null).is('accepted_at',null).is('deleted_at',null).select('id');
+  if (error) throw new Error('Could not delete the draft. Please try again.');
+  if (data?.length !== 1) throw new Error('This quote changed or was already removed. Refresh before trying again.');
+  const all = get('lusso_quotes') || [];
+  set('lusso_quotes', all.map(q => q.id === quoteId ? {...q,deletedAt:now,deletedBy,updatedAt:now} : q));
+  window.dispatchEvent(new CustomEvent('lusso:data-changed'));
 };
 
 export const deleteQuote = (quoteId, deletedBy = 'System') => {

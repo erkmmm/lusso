@@ -39,3 +39,13 @@ test('delivery and closed stages take precedence over old draft quotes',()=>{
  for(const status of ['Ordered','Received','Installed','Rework'])assert.equal(projectNextAction({...job,status},[],[draft]).section,'delivery');
  for(const status of ['Cancelled','Lost'])assert.equal(projectNextAction({...job,status},[],[draft]).section,'overview');
 });
+
+test('only unsent drafts can be removed and the sent family version becomes selected',async()=>{
+ const {canDeleteDraftQuote,quoteAfterDraftDeletion}=await import('../src/lib/projectWorkspace.js');
+ const revision={...sent,...quoteRevisionOverrides(sent,()=> 'copy'),id:'revision',status:'Draft',sentAt:null};
+ assert.equal(canDeleteDraftQuote(revision),true);
+ for(const patch of [{status:'Sent'},{status:'Viewed'},{status:'Accepted'},{sentAt:'sent'},{firstOpenedAt:'opened'},{acceptedAt:'accepted'},{deletedAt:'deleted'}])assert.equal(canDeleteDraftQuote({...revision,...patch}),false);
+ assert.equal(quoteAfterDraftDeletion([revision,sent,{...sent,id:'other',updatedAt:'2099-01-01'}],revision),sent.id);
+ assert.equal(quoteAfterDraftDeletion([revision],revision),'');
+ assert.equal(sent.status,'Sent');
+});
