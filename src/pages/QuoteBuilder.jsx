@@ -1,11 +1,14 @@
-import QuoteDocumentsPanel from '../components/QuoteDocumentsPanel';
+import {Reorder} from 'motion/react';
+import QuoteContentDragItem from '../components/QuoteContentDragItem';
+import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
+import {quoteContentRows,moveQuoteContent,reorderQuoteContent,addQuoteAttachments} from '../lib/quoteContent';
+import QuoteSupplementEditor from '../components/QuoteSupplementEditor';
 import {useAuth} from '../contexts/AuthContext';
 import {syncNow} from '../store/db';
 import { useQuoteSaveShortcut } from '../hooks/useQuoteSaveShortcut';
 import { createPortal } from 'react-dom';
-import { swapQuoteGroups } from '../lib/quoteBuilderItems';
 import QuoteLibraryDialog from '../components/QuoteLibraryDialog';
-import { QuoteTextItems, AddQuoteText } from '../components/QuoteTextItems';
+import { AddQuoteText } from '../components/QuoteTextItems';
 import '../styles/quote-builder.css';
 import useWorkspaceQuoteForm from '../hooks/useWorkspaceQuoteForm';
 import {isTestQuote} from '../lib/projectWorkspace';
@@ -23,7 +26,7 @@ import {
   FileText, DollarSign,
   Package, ClipboardList, BookOpen, Sparkles, Check, Copy,
   AlertCircle, CheckCircle2, X, Loader2, Map, RefreshCw, Ruler,
-  Calculator, Paperclip, Mail,
+  Calculator, Mail,
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
@@ -32,7 +35,7 @@ import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import CurtainCostPanel from '../components/CurtainCostPanel';
 import { isCurtainProduct, autoCostCurtainLine } from '../lib/curtainCalc';
-import { quoteSections, roomDecisionStatus} from '../lib/quoteSections';
+import { roomDecisionStatus} from '../lib/quoteSections';
 import { nextRoomLabel, splitRoomLabel, capitaliseRoom } from '../lib/roomNaming';
 import { describeLine } from '../lib/describeLine';
 import { curtainBlockers } from '../lib/curtainBlockers';
@@ -1456,6 +1459,8 @@ export default function QuoteBuilder({embedded=false}) {
   };
 
   const [form,setForm,workspaceDraft]=useWorkspaceQuoteForm(initForm,isEdit?getQuote(id):null);
+  const draggedContent=useRef(null),attachmentInput=useRef(null),attachmentTarget=useRef(null);
+  const [uploadingAttachment,setUploadingAttachment]=useState(false);
   useEffect(() => {
     if (form?.jobId && form.status === 'Draft' && !isTestQuote(form)) {
       advanceJobStatus(form.jobId, 'Quote Required', form.salesperson || 'Staff');
@@ -2023,6 +2028,20 @@ export default function QuoteBuilder({embedded=false}) {
     if (!isEdit) navigate(`/quotes/${quote.id}/edit`);
   };
 
+  const contentRows = quoteContentRows(form);
+  const attachTo=key=>{attachmentTarget.current=key;attachmentInput.current?.click();};
+  const uploadContentAttachments=async files=>{
+    const target=attachmentTarget.current;setUploadingAttachment(true);const added=[];
+    for(const file of Array.from(files || [])){try{added.push(await uploadQuoteDoc(form.id,file));}catch(error){showToast('error',error.message);}}
+    if(added.length)setForm(value=>({...value,...addQuoteAttachments(value,added,target)}));
+    setUploadingAttachment(false);if(attachmentInput.current)attachmentInput.current.value='';
+  };
+  const renderSupplement=row=>{
+    const field=row.kind==='text'?'textItems':'documents';
+    return <QuoteSupplementEditor row={row} onPatch={(key,value)=>set(field,(form[field] || []).map(item=>item.id===row.item.id?{...item,[key]:value}:item))} onRemove={()=>set(field,(form[field] || []).filter(item=>item.id!==row.item.id))}/>;
+  };
+  const wrapContent=(row,index,children)=><QuoteContentDragItem key={row.key} row={row} index={index} count={contentRows.length} onAttach={()=>attachTo(row.key)} onDragStart={key=>{draggedContent.current=key;}} onMove={direction=>setForm(value=>({...value,...moveQuoteContent(value,row.key,direction)}))}>{children}</QuoteContentDragItem>;
+
   const totals = computeQuoteTotals(
     form.lineItems, form.depositType, form.depositValue, form.gstRate, form.includesGST,
     // Against the defaults where nothing has been chosen — the staff total
@@ -2342,8 +2361,6 @@ export default function QuoteBuilder({embedded=false}) {
                 onToggleSizes={(v) => set('planSnapshot', { ...form.planSnapshot, showSizes: v })}
               />
 </div>
-        <QuoteTextItems items={form.textItems || []} onChange={items => set('textItems', items)}/>
-        <div className="flex justify-end mb-4"><AddQuoteText items={form.textItems || []} onChange={items => set('textItems', items)}/></div>
         <div className="quote-content space-y-5">
           {/* Measure Sheet Import Card */}
           <Card>
@@ -2487,7 +2504,7 @@ export default function QuoteBuilder({embedded=false}) {
             <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
               <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
                 <Package size={15} className="text-slate-400" />
-                Line Items
+                Quote items
                 <span className="text-xs font-normal text-slate-400">({form.lineItems.length} item{form.lineItems.length !== 1 ? 's' : ''})</span>
               </h2>
               <div className="flex flex-wrap gap-2">
@@ -2612,13 +2629,17 @@ export default function QuoteBuilder({embedded=false}) {
                   </div>
                 );
               })()}
-              {form.lineItems.length === 0 ? (
+              {contentRows.length === 0 ? (
                 <div className="text-center py-8">
                   <Package size={28} className="mx-auto mb-2 text-slate-300" />
                   <p className="text-sm text-slate-400">No items yet. Add a line item or import from a saved item.</p>
                 </div>
               ) : (
-                quoteSections(form.lineItems).map(({ room, entries }, roomIndex, rooms) => (
+                <Reorder.Group as="div" axis="y" values={contentRows.map(row=>row.key)} onReorder={keys=>setForm(value=>({...value,...reorderQuoteContent(value,keys,draggedContent.current)}))} className="space-y-4">
+                {contentRows.map((row,index)=>{
+                  if(row.kind!=='price')return wrapContent(row,index,renderSupplement(row));
+                  const {room,entry}=row,entries=[entry];
+                  return wrapContent(row,index,(
                   <section key={room} className="space-y-3">
                     {/* Room subheading — the same one the customer sees, and
                         it stays put while the room's items scroll under it.
@@ -2637,10 +2658,6 @@ export default function QuoteBuilder({embedded=false}) {
                       className="sticky top-1 z-10 flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-[var(--border)] shadow-sm"
                     >
                       <h4 className="text-base font-semibold text-slate-800">{room}</h4>
-                      <span className="flex gap-1 ml-auto">
-                        <button type="button" className="quote-icon" aria-label={`Move ${room} up`} disabled={roomIndex === 0} onClick={() => set('lineItems', swapQuoteGroups(form.lineItems, entries.flatMap(entry => entry.items.map(item => item.id)), rooms[roomIndex - 1]?.entries.flatMap(entry => entry.items.map(item => item.id))))}><ChevronUp size={14}/></button>
-                        <button type="button" className="quote-icon" aria-label={`Move ${room} down`} disabled={roomIndex === rooms.length - 1} onClick={() => set('lineItems', swapQuoteGroups(form.lineItems, entries.flatMap(entry => entry.items.map(item => item.id)), rooms[roomIndex + 1]?.entries.flatMap(entry => entry.items.map(item => item.id))))}><ChevronDown size={14}/></button>
-                      </span>
                       {/* Same sentence the customer's room heading shows, from
                           the same function — the editor saying "2 items" while
                           their copy said "1 to choose" was a quiet way to not
@@ -2663,8 +2680,8 @@ export default function QuoteBuilder({embedded=false}) {
                         );
                       })()}
                     </div>
-                    {entries.map((entry, entryIndex) => (
-                      <div key={entry.key} className="flex items-start gap-2.5">
+                    {entries.map((entry) => (
+                      <div key={entry.key} className="space-y-3"><div className="flex items-start gap-2.5">
                         {/* A / B / C — the window reference, read straight out
                             of the location the same way the customer page and
                             the purchase order read it. */}
@@ -2675,8 +2692,6 @@ export default function QuoteBuilder({embedded=false}) {
                         )}
                         <div className="flex-1 min-w-0 space-y-2.5">
                           {entries.length > 1 && <div className="flex justify-end gap-1">
-                            <button type="button" className="quote-icon" aria-label="Move opening up" disabled={entryIndex === 0} onClick={() => set('lineItems', swapQuoteGroups(form.lineItems, entry.items.map(item => item.id), entries[entryIndex - 1]?.items.map(item => item.id)))}><ChevronUp size={14}/></button>
-                            <button type="button" className="quote-icon" aria-label="Move opening down" disabled={entryIndex === entries.length - 1} onClick={() => set('lineItems', swapQuoteGroups(form.lineItems, entry.items.map(item => item.id), entries[entryIndex + 1]?.items.map(item => item.id)))}><ChevronDown size={14}/></button>
                           </div>}
                           {entry.blocks.map(block => (
                             <div key={block.key} className="space-y-1.5">
@@ -2718,9 +2733,12 @@ export default function QuoteBuilder({embedded=false}) {
                           ))}
                         </div>
                       </div>
+                      </div>
                     ))}
                   </section>
-                ))
+                  ));
+                })}
+                </Reorder.Group>
               )}
 
               {form.lineItems.length > 0 && (
@@ -2732,6 +2750,12 @@ export default function QuoteBuilder({embedded=false}) {
                   <Plus size={15} /> Price Item
                 </button>
               )}
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+                <AddQuoteText items={form.textItems || []} onChange={items=>setForm(value=>{const next={...value,textItems:items};return {...next,...reorderQuoteContent(next,[...quoteContentRows(value).map(row=>row.key),...items.filter(item=>!(value.textItems || []).some(old=>old.id===item.id)).map(item=>`text:${item.id}`)])};})}/>
+                <button type="button" className="quote-secondary" disabled={uploadingAttachment} onClick={()=>attachTo(null)}>{uploadingAttachment?'Uploading…':'Add attachment'}</button>
+                <input ref={attachmentInput} type="file" multiple accept={ACCEPT_ATTR} className="hidden" onChange={event=>uploadContentAttachments(event.target.files)}/>
+              </div>
 
               {/* Motorisation accessories — suggested, added only when asked */}
               <MotorisationPanel
@@ -2855,16 +2879,6 @@ export default function QuoteBuilder({embedded=false}) {
               {settings.termsAttachmentUrl && <a href={settings.termsAttachmentUrl} target="_blank" rel="noreferrer" className="text-amber-700 underline">{settings.termsAttachmentLabel || 'Full Terms & Conditions'}</a>}
               <p className="text-xs text-slate-400">Shared wording and payment details come from Quote defaults in Settings.</p>
             </div>
-          </Section>
-
-          {/* Section 3b: Documents for the customer */}
-          <Section title="Attachments" icon={Paperclip} defaultOpen>
-            <QuoteDocumentsPanel
-              quoteId={form.id}
-              documents={form.documents || []}
-              onChange={docs => set('documents', docs)}
-              onError={msg => showToast('error', msg)}
-            />
           </Section>
 
           {/* Section 4: Terms & Conditions */}

@@ -1,3 +1,4 @@
+import {quoteContentRows} from '../lib/quoteContent';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
@@ -971,6 +972,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   // Only documents with bytes behind them. A record whose upload half-failed
   // would render as a link to nowhere on a customer's quote.
   const quoteDocuments = (quote.documents || []).filter(d => d?.path);
+  const contentRows=quoteContentRows({...quote,lineItems:items,documents:quoteDocuments});
   const requiredItems = items.filter(li => li.type === 'Required' || li.type === 'Part');
   const optionalItems = items.filter(li => li.type === 'Optional');
   const choiceItems   = items.filter(li => li.type === 'Multiple Choice');
@@ -1147,6 +1149,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
         // Trimmed on the way out: a room typed as "Board room A " on one line
         // and "Board room A" on the next is invisible on screen and prints as
         // a crooked gap in the document.
+        id:       li.id,
         name:     String(li.displayName || li.productNameSnapshot || 'Window treatment').trim(),
         location: String(li.location || '').trim(),
         note:     li._taken ? decisionNote(li) : '',
@@ -1164,6 +1167,8 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     depositNote: depoLabel ? `A ${depoLabel} deposit (${figures.deposit}) confirms your order.` : '',
     terms:       quote.termsAndConditions || '',
     textItems:   quote.textItems || [],
+    documents: quoteDocuments.map(doc=>({...doc,url:quoteDocUrl(doc)})),
+    contentRows:contentRows.map(row=>row.kind==='price'?{kind:'price',key:row.key,room:row.room,itemIds:row.entry.items.map(item=>item.id)}:{kind:row.kind,item:row.kind==='document'?{...row.item,url:quoteDocUrl(row.item)}:row.item}),
     priceDisplay: quote.priceDisplay || 'all',
     footer:      [settings.businessName, settings.businessPhone, settings.businessEmail].filter(Boolean).join('  ·  '),
     formatMoney: money,
@@ -1585,12 +1590,16 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     );
   };
 
-  const textItemsBelowOptions = () => (quote.textItems || [])
-    .filter(item => item.heading?.trim() || item.body?.trim())
-    .map(item => <section key={item.id} style={{ marginTop: 24 }}>
-      {item.heading && <h3 style={{ ...h3, margin: '0 0 10px' }}>{item.heading}</h3>}
-      {item.body && <p style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.8 }}>{item.body}</p>}
-    </section>);
+  const renderSupplement = row => row.kind==='text' ? (
+    <section key={row.key} style={{marginTop:24}}>
+      {row.item.heading && <h3 style={{...h3,margin:'0 0 10px'}}>{row.item.heading}</h3>}
+      {row.item.body && <p style={{margin:0,whiteSpace:'pre-wrap',fontSize:14,lineHeight:1.8}}>{row.item.body}</p>}
+    </section>
+  ) : (
+    <a key={row.key} href={quoteDocUrl(row.item)} target="_blank" rel="noreferrer" style={{display:'flex',alignItems:'center',gap:14,padding:'14px 16px',marginTop:18,border:`0.5px solid ${T.mist}`,borderRadius:T.radius,background:T.paperPure,fontSize:14,color:T.ink,textDecoration:'none'}}>
+      <span style={{flex:1}}>{row.item.name || 'Document'}</span><span style={{fontSize:11,color:T.stone}}>{docKind(row.item)}{row.item.sizeBytes?` · ${formatBytes(row.item.sizeBytes)}`:''}</span><span aria-hidden="true">↗</span>
+    </a>
+  );
 
   // "Valid until" describes the document; "Pricing held until" describes what
   // the customer actually gets out of the date, which is that the number in
@@ -1722,15 +1731,16 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
             </p>
           </div>
 
-          {textItemsBelowOptions()}
 
-          {rooms.map(({ room, entries }, roomIdx) => {
+          {contentRows.map(contentRow => {
+            if(contentRow.kind!=='price')return renderSupplement(contentRow);
+            const {room,entry}=contentRow,entries=[entry],roomIdx=rooms.findIndex(value=>value.room===room);
             // "Optional — add if you want it" on three optionals in a row said
             // it three times. Label the start of a run, not every line in it.
             let lastEyebrow = '';
             const status = roomStatus(roomStats[roomIdx]);
             return (
-            <section key={room} style={{ marginTop: 38 }}>
+            <section key={contentRow.key} style={{ marginTop: 38 }}>
               {/* The room name stays put while its items scroll under it.
                   A long room ran well past a screen, and the only way to tell
                   which room you were reading was to scroll back up to it.
@@ -1931,37 +1941,6 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
               </div>
             )}
           </section>
-
-          {/* Documents the quote came with. Placed above the terms and below
-              the price: by here the customer knows what they are buying and
-              what it costs, and this is the reading that informs the decision
-              rather than something to wade through before reaching a number. */}
-          {quoteDocuments.length > 0 && (
-            <section style={{ marginTop: 34 }}>
-              <Eyebrow>Attachments</Eyebrow>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
-                {quoteDocuments.map(doc => (
-                  <a
-                    key={doc.id || doc.path}
-                    href={quoteDocUrl(doc)}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px',
-                      border: `0.5px solid ${T.mist}`, borderRadius: T.radius, background: T.paperPure,
-                      fontSize: 14, color: T.ink, textDecoration: 'none',
-                    }}
-                  >
-                    <span style={{ flex: '1 1 auto', minWidth: 0 }}>{doc.name || 'Document'}</span>
-                    <span style={{ flex: '0 0 auto', fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase', color: T.stone, whiteSpace: 'nowrap' }}>
-                      {docKind(doc)}{doc.sizeBytes ? ` · ${formatBytes(doc.sizeBytes)}` : ''}
-                    </span>
-                    <span aria-hidden="true" style={{ flex: '0 0 auto', color: T.bronze }}>↗</span>
-                  </a>
-                ))}
-              </div>
-            </section>
-          )}
 
           {/* Terms & Conditions */}
           {(termsText || settings.termsAttachmentUrl || settings.termsUrl || settings.privacyUrl) && (

@@ -68,8 +68,7 @@ export async function buildQuotePdf(snap) {
   /** Start a new page unless `need` points still fit above the footer. */
   const ensure = (need) => { if (y + need > BOTTOM) { doc.addPage(); y = M; } };
 
-  const renderTextItems = () => {
-    (snap.textItems || []).forEach(item => {
+  const renderTextItem = item => {
       if (!item.heading?.trim() && !item.body?.trim()) return;
       ensure(42);
       if (item.heading?.trim()) {
@@ -83,13 +82,11 @@ export async function buildQuotePdf(snap) {
         ensure(14); doc.text(line, M, y); y += 14;
       }
       y += 16;
-    });
   };
-  renderTextItems();
 
   // ── A table per room, so the paper reads in the same order as the page ────
   const money = (n) => snap.formatMoney(n);
-  snap.rooms.forEach((room) => {
+  const renderRoom = room => {
     // A room heading is worth nothing on its own. If the heading plus one line
     // won't fit, start the room on the next page rather than printing a title
     // at the foot of this one and the blinds overleaf.
@@ -143,7 +140,19 @@ export async function buildQuotePdf(snap) {
       margin: { left: M, right: M, bottom: pageH - BOTTOM },
     });
     y = (doc.lastAutoTable?.finalY || y) + 18;
-  });
+  };
+  if (snap.contentRows) {
+    const lines=(snap.rooms || []).flatMap(room=>room.lines);
+    for(const row of snap.contentRows){
+      if(row.kind==='price'){const selected=lines.filter(line=>row.itemIds.includes(line.id));if(selected.length)renderRoom({room:row.room,lines:selected});}
+      else if(row.kind==='text')renderTextItem(row.item);
+      else {
+        ensure(42);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...MUTED);
+        for(const line of doc.splitTextToSize(row.item.name || 'Attachment',pageW-M*2)){ensure(15);doc.textWithLink(line,M,y,{url:row.item.url});y+=15;}y+=14;
+      }
+    }
+  } else { (snap.textItems || []).forEach(renderTextItem);(snap.rooms || []).forEach(renderRoom); }
+
 
   // ── Totals ────────────────────────────────────────────────────────────────
   // Measured rather than guessed: the old check reserved a fixed 170pt, which

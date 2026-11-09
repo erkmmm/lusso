@@ -10,6 +10,8 @@ export function quoteRevisionOverrides(source,newId,nextRevision){
   title:`${String(source.title || '').replace(/\s*\[Revision \d+[^\]]*\]$/,'')} [Revision ${revision} of ${source.quoteNumber}]`,version:revision,
   lineItems:(source.lineItems || []).map(line=>({...line,id:ids.get(line.id),quoteWorkflow:{familyId:old.familyId,parentQuoteId:source.id,revision}})),
   selectedLineItemIds:Array.isArray(source.selectedLineItemIds)?source.selectedLineItemIds.map(id=>ids.get(id)).filter(Boolean):source.selectedLineItemIds,
+  contentOrder:Array.isArray(source.contentOrder)?source.contentOrder.map(key=>key.startsWith('price:')?`price:${ids.get(key.slice(6)) || key.slice(6)}`:key):source.contentOrder,
+  documents:(source.documents || []).map(doc=>({...doc,attachedToKey:doc.attachedToKey?.startsWith('price:')?`price:${ids.get(doc.attachedToKey.slice(6)) || doc.attachedToKey.slice(6)}`:doc.attachedToKey})),
  };
 }
 export function quoteGroups(quotes){
