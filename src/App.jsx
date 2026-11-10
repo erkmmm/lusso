@@ -514,7 +514,7 @@ function UpdateBanner() {
   const { updateAvailable, applyUpdate } = useVersionCheck();
   if (!updateAvailable || isCustomerFacing(pathname)) return null;
   return (
-    <div className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-[9999] w-[calc(100%-2rem)] max-w-sm">
+    <div data-app-update data-noprint="true" className="no-print fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-[9999] w-[calc(100%-2rem)] max-w-sm">
       <div className="bg-slate-900 text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center gap-3">
         <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse flex-shrink-0" />
         <div className="flex-1 min-w-0">

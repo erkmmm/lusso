@@ -1,17 +1,6 @@
-/**
- * The customer's quote as a document they can keep.
- *
- * A quote on screen is a thing you make decisions in — options toggle, the
- * total moves, nothing is settled. A quote on paper is the opposite: it is the
- * decision, frozen. So this does not try to photograph the page. It rebuilds
- * the quote from the SAME selections the customer is looking at, which means
- * the PDF says what their screen said at the moment they asked for it, and a
- * customer who tries two combinations and saves both gets two honest documents
- * rather than two pictures of a webpage.
- *
- * Built off a plain snapshot for the same reason the purchase order is: the
- * document is reproducible from data alone, with no DOM and no styling in the
- * way.
+import {printQuoteDocument} from './quotePrint';
+/** Customer-facing exports use the rendered quote through quotePrint.
+ * The data-only builder remains available to callers without a rendered page.
  */
 
 import { getLogoDataUrl, LOGO_ASPECT } from './brandLogo';
@@ -223,6 +212,7 @@ export async function buildQuotePdf(snap) {
   return doc;
 }
 
-export async function downloadQuotePdf(snap) {
+export async function downloadQuotePdf(snap,element) {
+  if(element)return printQuoteDocument(element,quoteFileBase(snap));
   (await buildQuotePdf(snap)).save(`${quoteFileBase(snap)}.pdf`);
 }

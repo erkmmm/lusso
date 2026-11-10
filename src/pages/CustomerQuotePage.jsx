@@ -375,7 +375,7 @@ function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
   };
 
   return (
-    <section style={{ ...card, padding: 22 }}>
+    <section data-quote-print-block style={{ ...card, padding: 22 }}>
       <Eyebrow>Your plan</Eyebrow>
       <h3 style={{ ...h3, marginTop: 14 }}>Where everything goes</h3>
       <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.7, color: T.graphite, maxWidth: '60ch' }}>
@@ -663,6 +663,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   // are running. Also covers the staff send-preview, which is the point of a
   // preview — it has to be what the customer actually gets.
   usePublicPage();
+  const quoteDocumentRef=useRef(null);
   const routeParams    = useParams();
   const id             = previewQuote?.id || routeParams.id;
   const [searchParams] = useSearchParams();
@@ -1178,12 +1179,10 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   const handleDownloadPdf = async () => {
     if (pdfBusy) return;
     setPdfBusy(true);
-    // If the PDF can't be built — an old browser, a blocked dynamic import —
-    // the print dialog is the same destination by another road: every browser
-    // offers "Save as PDF" there. Failing to a dead button would leave the
-    // customer with no way to keep their quote at all.
-    try { await downloadQuotePdf(quoteSnapshot()); }
-    catch { window.print(); }
+    // Both controls export only this customer document. The browser retains
+    // its real layout and offers Save as PDF, without capturing staff overlays.
+    try { await downloadQuotePdf(quoteSnapshot(),quoteDocumentRef.current); }
+    catch { window.alert('Could not prepare the quote PDF. Please try again.'); }
     finally { setPdfBusy(false); }
   };
 
@@ -1483,7 +1482,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     const shownTotal = ex(lineTotal);
     const shownUnit  = ex(finalSell);
     return (
-      <div
+      <div data-quote-print-block
         onClick={clickable ? toggle : undefined}
         // Keyboard support: these are the page's real controls, and they were
         // unreachable without a mouse — plain divs with an onClick, no role and
@@ -1610,9 +1609,9 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     : quote.expiryDate ? `Pricing held until ${fmtDate(new Date(quote.expiryDate))}` : 'No expiry';
 
   return (
-    <div style={{ minHeight: '100vh', background: T.page, position: 'relative' }}>
+    <div ref={quoteDocumentRef} data-quote-document style={{ minHeight: '100vh', background: T.page, position: 'relative' }}>
       {isStaffPreview && !previewQuote && (
-        <div style={{ position: 'sticky', top: 0, zIndex: 50, background: T.raised, color: T.onRaised, height: STAFF_STRIP_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 10, padding: '0 10px 0 16px', fontSize: 11, fontWeight: 500, letterSpacing: '0.06em' }}>
+        <div data-noprint="true" style={{ position: 'sticky', top: 0, zIndex: 50, background: T.raised, color: T.onRaised, height: STAFF_STRIP_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 10, padding: '0 10px 0 16px', fontSize: 11, fontWeight: 500, letterSpacing: '0.06em' }}>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             Staff preview — this is the customer&rsquo;s view. No tracking or status changes are recorded.
           </span>
@@ -1653,7 +1652,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                   the paper they produce. */}
               <div data-noprint="true" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <button
-                  type="button" onClick={handleDownloadPdf} disabled={pdfBusy}
+                  type="button" title="Choose Save as PDF in the print dialog" onClick={handleDownloadPdf} disabled={pdfBusy}
                   style={{
                     fontFamily: 'inherit', fontSize: 11.5, letterSpacing: '0.02em', whiteSpace: 'nowrap',
                     padding: '7px 13px', borderRadius: 999, cursor: pdfBusy ? 'default' : 'pointer',
@@ -1663,7 +1662,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                   {pdfBusy ? 'Preparing…' : 'Download PDF'}
                 </button>
                 <button
-                  type="button" onClick={() => window.print()}
+                  type="button" onClick={handleDownloadPdf}
                   style={{
                     fontFamily: 'inherit', fontSize: 11.5, letterSpacing: '0.02em', whiteSpace: 'nowrap',
                     padding: '7px 13px', borderRadius: 999, cursor: 'pointer',
@@ -1755,7 +1754,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                   it is darker than the page. Glass needs a shape and a rim to
                   be glass. With them it is the one element allowed to float
                   over the quote, so it needs no rule under it either. */}
-              <div style={{
+              <div data-quote-room-heading style={{
                 position: 'sticky', top: roomStickyTop + 8, zIndex: 3,
                 background: T.surface,
                 border: `0.5px solid ${T.mist}`,
@@ -2069,7 +2068,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                       ? `Please choose an option under ${listAnd(unansweredRequired.map(choiceLabel))} before accepting.`
                       : 'Select at least one option above to accept this quotation.'}
                 </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 20 }}>
+                <div data-noprint="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 20 }}>
                   <Button size="lg" variant="primary" disabled={!acceptable} onClick={askAccept}>Accept quotation</Button>
                   {/* Offered before Decline, and reachable on the channel the
                       business actually answers on. Someone who is merely unsure
@@ -2335,7 +2334,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                     placeholder="Too expensive, going with someone else, timing isn't right…"
                     style={{ width: '100%', boxSizing: 'border-box', marginTop: 8, padding: '10px 12px', fontFamily: 'inherit', fontSize: 13.5, lineHeight: 1.6, color: T.ink, background: T.well, border: `0.5px solid ${T.mist}`, borderRadius: 8, resize: 'vertical' }}
                   />
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 20 }}>
+                  <div data-noprint="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 20 }}>
                     <Button size="lg" variant="secondary" disabled={busy} onClick={handleDecline}>
                       {busy ? 'Sending…' : 'Decline quotation'}
                     </Button>
@@ -2348,7 +2347,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
         )}
 
         {/* ── Sticky summary bar ─────────────────────────────────────────── */}
-        <div style={{ position: 'sticky', bottom: 0, marginTop: 'auto', background: T.bar, backdropFilter: T.frost, WebkitBackdropFilter: T.frost, borderTop: `0.5px solid ${T.mist}`, zIndex: 5 }}>
+        <div data-noprint="true" style={{ position: 'sticky', bottom: 0, marginTop: 'auto', background: T.bar, backdropFilter: T.frost, WebkitBackdropFilter: T.frost, borderTop: `0.5px solid ${T.mist}`, zIndex: 5 }}>
           <div style={{ ...container, padding: '0 22px' }}>
             {expanded && (
               <div style={{ padding: '18px 0 4px', borderBottom: `0.5px solid ${T.mist}` }}>
@@ -2441,7 +2440,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
           summary bar, so it can only be reached by scrolling past the end of
           what the customer sees. That is the point: the send control in the
           builder is deliberately behind the whole quote. */}
-      {footer}
+      {footer && <div data-noprint="true">{footer}</div>}
     </div>
   );
 }
