@@ -880,7 +880,8 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   }, [enquiryKey, thread]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canSend   = channel === 'text' ? !!e.phone : channel === 'email' ? !!e.email : !!e.phone;
+  const leadRecipient = (channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email;
+  const canSend = channel === 'call' ? !!e.phone : !!leadRecipient;
   const firstName = (e.name || '').trim().split(/\s+/)[0] || 'lead';
 
   // Draft a first reply to a website enquiry. The function reads the lead and
@@ -1152,13 +1153,14 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
   // send none at all, so every email arrived titled "(No subject)". Default it
   // to the thread it belongs to, and let staff rewrite it.
   const suggestedSubject = useMemo(() => {
+    if (target.messageId && target.channel === 'email') return target.subject;
     const lastTitled = [...conv.messages].reverse()
       .find(m => m.channel === 'email' && m.subject && m.subject !== '(No subject)');
     if (lastTitled) {
       return /^re:\s/i.test(lastTitled.subject) ? lastTitled.subject : `Re: ${lastTitled.subject}`;
     }
     return 'Your enquiry with Lusso';
-  }, [conv.messages]);
+  }, [conv.messages, target.messageId, target.channel, target.subject]);
   const [subject, setSubject] = useState(suggestedSubject);
   const [subjectEdited, setSubjectEdited] = useState(false);
   const [previousFocus, setPreviousFocus] = useState(focusId);
