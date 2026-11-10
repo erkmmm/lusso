@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { Send, MessageSquare, Mail, Phone, PhoneOutgoing, PhoneIncoming, Loader, ChevronDown, Plus } from 'lucide-react';
+import { Send, MessageSquare, Mail, Phone, Loader, ChevronDown, Plus } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import Card from './Card';
+import { replyTarget, mergeMessages } from '../lib/conversation';
 import DeliveryStatus from './DeliveryStatus';
 import { getSmsPresets, fillMessageTemplate, unfilledPlaceholders } from '../store/data';
 
@@ -32,7 +33,14 @@ async function sendComm(channel, payload, session) {
 
 export default function CommsTab({ jobId, customerId, customerName, customerPhone, customerEmail }) {
   const navigate = useNavigate();
-  const [messages, setMessages]   = useState(null);
+  const location = useLocation();
+  const focusId = new URLSearchParams(location.search).get('message');
+  const [replyTo, setReplyTo] = useState(null);
+  const [channelChosen, setChannelChosen] = useState(false);
+  const [previousFocus, setPreviousFocus] = useState(focusId);
+  if (previousFocus !== focusId) { setPreviousFocus(focusId); setChannelChosen(false); setReplyTo(null); }
+  const threadRef = useRef(null);
+  const [messages, setMessages]   = useState(supabase ? null : []);
   const [channel, setChannel]     = useState('sms');
   const [body, setBody]           = useState('');
   const [subject, setSubject]     = useState('');
@@ -57,7 +65,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
   }, []);
 
   useEffect(() => {
-    if (!supabase) { setMessages([]); return; }
+    if (!supabase) return;
     let query = supabase
       .from('communications')
       .select('*, jobs(job_number)')
@@ -67,11 +75,39 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
     } else if (customerId) {
       query = query.eq('customer_id', customerId);
     } else {
-      setMessages([]);
       return;
     }
-    query.then(({ data }) => setMessages(data ?? []));
+    let cancelled = false;
+    const load = async () => {
+      const { data, error } = await query;
+      if (cancelled) return;
+      if (error) { setError(error.message); return; }
+      let rows = data ?? [];
+      const ids = [...new Set(rows.map(m => m.enquiry_id).filter(Boolean))];
+      if (ids.length) {
+        const { data: enquiries } = await supabase.from('web_enquiries').select('*').in('id', ids).is('deleted_at', null);
+        rows = [...rows, ...(enquiries || []).map(e => ({ id: `web:${e.id}`, channel: 'web', direction: 'inbound', from_address: e.name, body: e.message, subject: 'Website enquiry', created_at: e.created_at, read_at: e.created_at }))];
+      }
+      if (!cancelled) setMessages(prev => mergeMessages(prev, rows));
+    };
+    load();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 20000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [jobId, customerId]);
+
+  useEffect(() => {
+    if (!focusId || !supabase) return;
+    let cancelled = false;
+    let q = supabase.from('communications').select('*').eq('id', focusId);
+    if (jobId) q = q.eq('job_id', jobId);
+    else if (customerId) q = q.eq('customer_id', customerId);
+    q.maybeSingle().then(({ data, error }) => {
+      if (cancelled) return;
+      if (error || !data) setError('This message could not be opened. It may have been removed.');
+      else setMessages(prev => mergeMessages(prev, [data]));
+    });
+    return () => { cancelled = true; };
+  }, [focusId, jobId, customerId]);
 
   // Realtime updates (dedupe by id so an optimistic/echoed row isn't doubled)
   useEffect(() => {
@@ -94,11 +130,35 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
     return () => supabase.removeChannel(channel_);
   }, [jobId, customerId]);
 
+  const target = replyTarget(messages ?? [], replyTo || focusId, { email: customerEmail, phone: customerPhone });
+  const to = channel === target.channel ? target.to : channel === 'email' ? customerEmail : customerPhone;
+  const chooseReply = m => {
+    const next = replyTarget([m], m.id, { email: customerEmail, phone: customerPhone });
+    setReplyTo(m.id); setChannel(next.channel); setChannelChosen(true);
+    setSubject(next.subject); inputRef.current?.focus();
+  };
+  const defaultKey = `${target.channel}:${target.subject}`;
+  const [previousDefault, setPreviousDefault] = useState('');
+  if (!channelChosen && messages?.length && previousDefault !== defaultKey) {
+    setPreviousDefault(defaultKey); setChannel(target.channel); setSubject(target.subject);
+  }
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!messages) return;
+    const element = focusId && threadRef.current?.querySelector(`[data-message-id="${CSS.escape(focusId)}"]`);
+    if (element) element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else if (!focusId) bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [messages, focusId]);
+  useEffect(() => {
+    const unread = (messages ?? []).filter(m => m.direction === 'inbound' && !m.read_at).map(m => m.id);
+    if (!unread.length || !supabase) return;
+    const now = new Date().toISOString();
+    supabase.from('communications').update({ read_at: now }).in('id', unread).then(({ error }) => {
+      if (!error) {
+        setMessages(prev => prev.map(m => unread.includes(m.id) ? { ...m, read_at: now } : m));
+        window.dispatchEvent(new Event('lusso:data-changed'));
+      }
+    });
   }, [messages]);
-
-  const to = channel === 'email' ? customerEmail : customerPhone;
 
   const handleSend = async () => {
     if (!body.trim() || sending || !session || !to) return;
@@ -107,17 +167,18 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
     const optimistic = {
       id: 'opt-' + Date.now(), channel, direction: 'outbound',
       body: body.trim(), subject, to_address: to,
-      status: 'sent', created_at: new Date().toISOString(),
+      status: 'queued', created_at: new Date().toISOString(),
     };
     setMessages(prev => [...(prev ?? []), optimistic]);
     const msgBody = body.trim();
     setBody('');
     try {
-      await sendComm(channel, {
-        channel, jobId, customerId,
+      const saved = await sendComm(channel, {
+        channel, jobId, customerId, replyToId: target.messageId, enquiryId: messages?.find(m => m.id === target.messageId)?.enquiry_id || undefined,
         to, subject: subject || undefined,
         body: msgBody,
       }, session);
+      setMessages(prev => mergeMessages(prev.filter(m => m.id !== optimistic.id), [saved]));
     } catch (err) {
       setError(err.message);
       setMessages(prev => (prev ?? []).filter(m => m.id !== optimistic.id));
@@ -186,7 +247,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
   };
 
   const hasTo = !!to;
-  const threadMessages = (messages ?? []).filter(m => m.channel === channel);
+  const threadMessages = messages ?? [];
 
   const tabClass = (ch) =>
     `flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${
@@ -195,19 +256,10 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
 
   return (
     <div className="space-y-4">
-      {/* Channel selector */}
-      <div className="flex gap-2 flex-wrap">
-        <button onClick={() => setChannel('sms')} className={tabClass('sms')}>
-          <MessageSquare size={14} /> SMS
-          {customerPhone && <span className="text-xs opacity-70">{customerPhone}</span>}
-        </button>
-        <button onClick={() => setChannel('email')} className={tabClass('email')}>
-          <Mail size={14} /> Email
-          {customerEmail && <span className="text-xs opacity-70">{customerEmail}</span>}
-        </button>
-        <button onClick={() => setChannel('call')} className={tabClass('call')}>
-          <Phone size={14} /> Calls
-        </button>
+      <div className="flex items-center gap-2 flex-wrap text-sm">
+        <span className="font-medium text-slate-700">Reply via</span>
+        {['sms', 'email', 'call'].map(ch => <button key={ch} onClick={() => { setChannel(ch); setChannelChosen(true); }} className={tabClass(ch)}>{ch === 'sms' ? 'SMS' : ch === 'email' ? 'Email' : 'Log call'}</button>)}
+        {channel !== 'call' && <span className="w-full text-xs text-slate-500 break-all">To: {to || 'Contact details needed'}</span>}
       </div>
 
       {!hasTo && channel !== 'call' && (
@@ -222,7 +274,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
 
       {/* Message thread */}
       <Card className="overflow-hidden">
-        <div className="h-96 overflow-y-auto px-4 py-4 space-y-3 bg-slate-50/40">
+        <div ref={threadRef} className="h-96 overflow-y-auto px-4 py-4 space-y-3 bg-slate-50/40">
           {messages === null && (
             <div className="flex items-center justify-center h-full">
               <Loader size={16} className="animate-spin text-slate-400" />
@@ -243,62 +295,17 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
             </div>
           )}
 
-          {/* Call log entries render as centered timeline cards */}
-          {messages !== null && channel === 'call' && threadMessages.map((m, i) => (
-            <div key={m.id ?? i} className="flex justify-center">
-              <div className="w-full max-w-[90%] bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm">
-                <div className="flex items-center gap-2">
-                  {m.direction === 'inbound'
-                    ? <PhoneIncoming size={14} className="text-emerald-500" />
-                    : <PhoneOutgoing size={14} className="text-amber-600" />}
-                  <span className="text-sm font-medium text-slate-700">
-                    {m.direction === 'inbound' ? 'Incoming call' : 'Outgoing call'}
-                  </span>
-                  {m.subject && <span className="text-xs text-slate-400">· {m.subject}</span>}
-                </div>
-                {m.body && m.body !== (m.subject?.split(' · ')[0]) && (
-                  <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{m.body}</p>
-                )}
-                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                  <span className="text-[10px] text-slate-400">
-                    {m.created_at ? format(parseISO(m.created_at), 'd MMM h:mm a') : ''}
-                  </span>
-                  {!jobId && m.jobs?.job_number && (
-                    <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-mono">{m.jobs.job_number}</span>
-                  )}
-                </div>
+          {threadMessages.map(m => <div key={m.id} data-message-id={m.id} className={`rounded-xl p-2 transition-colors ${m.id === focusId ? 'bg-amber-100 ring-2 ring-amber-400' : ''}`}>
+            <div className={`flex ${m.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
+              <div className="max-w-[90%] min-w-0">
+                <p className="text-[11px] text-slate-500 mb-1 break-all">{m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : m.channel === 'call' ? 'Call' : m.channel} · {m.direction === 'outbound' ? 'Lusso' : m.from_address || customerName} · {m.created_at ? format(parseISO(m.created_at), 'd MMM h:mm a') : ''}</p>
+                {m.subject && <p className="text-xs font-medium mb-1">{m.subject}</p>}
+                <div className={`rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${m.direction === 'outbound' ? 'bg-amber-500 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}>{m.body}</div>
+                {m.direction === 'outbound' && <DeliveryStatus status={m.status} detail={m.status_detail}/>}
+                {m.direction === 'inbound' && ['email', 'sms'].includes(m.channel) && <button type="button" onClick={() => chooseReply(m)} className="text-xs text-amber-700 py-1">Reply{replyTo === m.id ? ' · selected' : ''}</button>}
               </div>
             </div>
-          ))}
-
-          {/* SMS / email bubbles */}
-          {messages !== null && channel !== 'call' && threadMessages.map((m, i) => (
-            <div key={m.id ?? i} className={`flex ${m.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[80%] flex flex-col gap-0.5 ${m.direction === 'outbound' ? 'items-end' : 'items-start'}`}>
-                {channel === 'email' && m.subject && (
-                  <span className="text-xs text-slate-400 px-1">Re: {m.subject}</span>
-                )}
-                <div className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
-                  m.direction === 'outbound'
-                    ? 'bg-amber-500 text-white rounded-br-sm'
-                    : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm shadow-sm'
-                }`}>
-                  {m.body}
-                </div>
-                <div className="flex items-center gap-1.5 px-1 flex-wrap">
-                  <span className="text-[10px] text-slate-400">
-                    {m.direction === 'outbound' ? 'You' : customerName} · {m.created_at ? format(parseISO(m.created_at), 'd MMM h:mm a') : ''}
-                  </span>
-                  {m.direction === 'outbound' && (
-                    <DeliveryStatus status={m.status} detail={m.status_detail} />
-                  )}
-                  {!jobId && m.jobs?.job_number && (
-                    <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-mono">{m.jobs.job_number}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
+          </div>)}
           <div ref={bottomRef} />
         </div>
 

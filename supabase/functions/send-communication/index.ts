@@ -1,3 +1,4 @@
+import { threadHeaders } from "./threadHeaders.js"
 import { hasStaffAccess } from "../_shared/staffAccess.ts"
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "jsr:@supabase/supabase-js@2"
@@ -62,8 +63,17 @@ Deno.serve(async (req: Request) => {
     if (!await hasStaffAccess(supabase))
       return json({ error: "Active staff access required" }, 403)
 
-    const { channel, jobId, customerId, enquiryId, to, subject, body } = await req.json()
+    const { channel, jobId, customerId, enquiryId, to, subject, body, replyToId } = await req.json()
     if (!channel || !body || !to) return json({ error: "channel, to, and body required" }, 400)
+
+    let headers = {}
+    if (channel === "email" && replyToId) {
+      const { data: parent, error } = await supabase.from("communications")
+        .select("job_id,customer_id,enquiry_id,channel,direction,from_address,external_id").eq("id", replyToId).maybeSingle()
+      if (error || !parent) return json({ error: "Original message could not be found" }, 400)
+      try { headers = threadHeaders(parent, { jobId, customerId, enquiryId, to }) }
+      catch { return json({ error: "Reply does not belong to this conversation" }, 400) }
+    }
 
     let externalId: string | null = null
     let status = "sent"
@@ -185,6 +195,7 @@ Deno.serve(async (req: Request) => {
           from: EMAIL_FROM,
           to,
           reply_to: replyTo,
+          headers,
           subject: subjectLine,
           html: renderEmail(content),
           text: renderText(content),

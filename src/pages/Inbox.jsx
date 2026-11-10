@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { replyTarget } from '../lib/conversation';
 import { supabase } from '../lib/supabase';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   MessageSquare, Mail, Inbox as InboxIcon, Loader, Search, X,
   Send, ArrowLeft, User, Trash2, Briefcase,
@@ -679,7 +680,7 @@ const TONE = {
  * These were two separate renderings of the same thing, which is why the date
  * format, the channel label and the delivery ticks all had to be fixed twice.
  */
-function MessageList({ messages, tone = 'violet' }) {
+function MessageList({ messages, tone = 'violet', focusId }) {
   const t = TONE[tone] ?? TONE.violet;
   const rows = [];
   let lastDay = '';
@@ -704,15 +705,16 @@ function MessageList({ messages, tone = 'violet' }) {
         const m = row.m;
         const out = m.direction === 'outbound';
         return (
-          <div key={row.key} className={`flex ${out ? 'justify-end' : 'justify-start'} mb-2`}>
+          <div key={row.key} data-message-id={m.id} className={`${m.id === focusId ? 'ring-2 ring-amber-400 rounded-xl bg-amber-50 ' : ''}flex ${out ? 'justify-end' : 'justify-start'} mb-2`}>
             <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
               out ? `${t.bubble} rounded-br-sm`
                   : 'bg-white text-slate-800 shadow-sm border border-slate-100 rounded-bl-sm'
             }`}>
+              <p className="text-[11px] mb-1 opacity-70 break-all">{out ? 'Lusso' : m.from_address || 'Customer'}{m.subject ? ` · ${m.subject}` : ''}</p>
               <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{m.body}</p>
               <p className={`text-[10px] mt-1 text-right ${out ? t.stamp : 'text-slate-400'}`}>
                 {formatMessageStamp(m.created_at)}
-                {m.channel !== 'sms' && <span className="ml-1">· {CHANNEL_LABEL[m.channel] ?? 'Email'}</span>}
+                <span className="ml-1">· {CHANNEL_LABEL[m.channel] ?? m.channel}</span>
               </p>
               {out && (
                 <div className="flex justify-end mt-0.5">
@@ -762,7 +764,7 @@ function Disclosure({ label, summary, defaultOpen = false, children }) {
   );
 }
 
-function WebLeadView({ conv, onBack, onStatus, onConvert }) {
+function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
   const navigate = useNavigate();
   // `e` is the newest submission — freshest contact details, and the status
   // and actions that matter. `first` is where they came in, which is what the
@@ -812,7 +814,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
     if (!supabase || !enquiryKey) return;
     const { data } = await supabase
       .from('communications')
-      .select('id, channel, direction, body, created_at, status, status_detail')
+      .select('*')
       .in('enquiry_id', enquiryKey.split(','))
       .order('created_at', { ascending: true });
     setThread(data ?? []);
@@ -830,7 +832,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
     const read = async () => {
       const { data } = await supabase
         .from('communications')
-        .select('id, channel, direction, body, created_at, status, status_detail')
+        .select('*')
         .in('enquiry_id', enquiryKey.split(','))
         .order('created_at', { ascending: true });
       if (!cancelled) setThread(data ?? []);
@@ -848,6 +850,20 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
       document.removeEventListener('visibilitychange', tick);
     };
   }, [enquiryKey]);
+
+  const leadTarget = replyTarget(thread, focusId, { email: e.email, phone: e.phone });
+  const [leadChannelEdited, setLeadChannelEdited] = useState(false);
+  const [previousLeadTarget, setPreviousLeadTarget] = useState('');
+  const leadTargetKey = `${leadTarget.messageId}:${leadTarget.channel}`;
+  if (!leadChannelEdited && thread.length && previousLeadTarget !== leadTargetKey) {
+    setPreviousLeadTarget(leadTargetKey);
+    setChannel(leadTarget.channel === 'sms' ? 'text' : 'email');
+    setSubject(leadTarget.subject);
+  }
+  useEffect(() => {
+    if (!focusId || !thread.length) return;
+    bodyRef.current?.querySelector(`[data-message-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [focusId, thread]);
 
   // Every form they sent after the first reads as a message in the thread —
   // which is what it is. Kelli Girard's "second enquiry" was her answering an
@@ -905,7 +921,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
     // and a lead gets the same email twice.
     if (sending) return;
     if (!body.trim() || channel === 'call') return;
-    const to = channel === 'text' ? e.phone : e.email;
+    const to = (channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email;
     if (!to) { setError(`No ${channel === 'text' ? 'phone number' : 'email'} on file.`); return; }
     setSending(true); setError('');
     try {
@@ -915,7 +931,8 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
         body: JSON.stringify({
           channel: channel === 'text' ? 'sms' : 'email',
-          enquiryId: e.id,   // gives the reply token something to point at
+          replyToId: leadTarget.messageId,
+          enquiryId: thread.find(m => m.id === leadTarget.messageId)?.enquiry_id || e.id,   // gives the reply token something to point at
           to,
           subject: channel === 'email' ? (subject.trim() || 'Your enquiry with Lusso') : undefined,
           body: body.trim(),
@@ -1060,14 +1077,14 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
           </div>
         )}
 
-        {items.length > 0 && <MessageList messages={items} tone="teal" />}
+        {items.length > 0 && <MessageList messages={items} tone="teal" focusId={focusId}/>}
       </div>
 
       {/* Reply composer */}
       <div className="flex-shrink-0 border-t border-slate-200 bg-white p-3 space-y-2">
         <div className="flex gap-1.5">
           {[{ k: 'text', l: 'Text' }, { k: 'email', l: 'Email' }].map(c => (
-            <button key={c.k} onClick={() => { setChannel(c.k); setError(''); }}
+            <button key={c.k} onClick={() => { setChannel(c.k); setLeadChannelEdited(true); setError(''); }}
               className={`text-xs font-medium px-3 py-1 rounded-full border transition-colors ${
                 channel === c.k ? 'bg-teal-600 text-white border-teal-600' : 'text-slate-500 border-slate-200 hover:border-slate-300'
               }`}>
@@ -1078,6 +1095,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
 
         {error && <p className="text-xs text-red-500 px-1">{error}</p>}
 
+        <p className="text-xs text-slate-500 break-all">To: {(channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email}</p>
         {channel === 'email' && (
           <input value={subject} onChange={ev => setSubject(ev.target.value)} placeholder="Subject"
             className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400" />
@@ -1118,9 +1136,10 @@ function WebLeadView({ conv, onBack, onStatus, onConvert }) {
 }
 
 // ── Thread View ───────────────────────────────────────────────────────────────
-function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversation }) {
+function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversation, focusId }) {
+  const target = replyTarget(conv.messages, focusId, { email: conv.customerEmail, phone: conv.customerPhone });
   const [reply,   setReply]   = useState('');
-  const [channel, setChannel] = useState(conv.last?.channel ?? 'sms');
+  const [channel, setChannel] = useState(target.channel);
   const [sending, setSending] = useState(false);
   const [error,   setError]   = useState('');
   const [suggesting, setSuggesting] = useState(false);
@@ -1142,6 +1161,8 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
   }, [conv.messages]);
   const [subject, setSubject] = useState(suggestedSubject);
   const [subjectEdited, setSubjectEdited] = useState(false);
+  const [previousFocus, setPreviousFocus] = useState(focusId);
+  if (previousFocus !== focusId) { setPreviousFocus(focusId); setChannel(target.channel); setSubject(target.subject); setSubjectEdited(false); }
 
   // Follow the thread when it changes, unless staff have typed their own.
   // Adjusted during render rather than in an effect, per the React docs and
@@ -1153,10 +1174,13 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
   }
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [conv.messages.length]);
+    const found = focusId && document.querySelector(`[data-message-id="${CSS.escape(focusId)}"]`);
+    if (found) found.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [conv.messages.length, focusId]);
 
-  const canSend = channel === 'sms' ? !!conv.customerPhone : !!conv.customerEmail;
+  const recipient = channel === target.channel ? target.to : channel === 'sms' ? conv.customerPhone : conv.customerEmail;
+  const canSend = !!recipient;
   const canSuggest = !!(conv.customerId || conv.jobId);
 
   const handleSend = async () => {
@@ -1164,7 +1188,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
     if (!reply.trim() || !canSend) return;
     setSending(true); setError('');
     try {
-      const to = channel === 'sms' ? conv.customerPhone : conv.customerEmail;
+      const to = channel === target.channel ? target.to : channel === 'sms' ? conv.customerPhone : conv.customerEmail;
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) throw new Error('Your session has expired — please refresh and sign in again.');
       const res = await fetch(
@@ -1177,8 +1201,10 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
           },
           body: JSON.stringify({
             channel,
+            replyToId: target.messageId,
             customerId: conv.customerId,
-            jobId:      conv.jobId,
+            jobId:      conv.messages.find(m => m.id === target.messageId)?.job_id || conv.jobId,
+            enquiryId: conv.messages.find(m => m.id === target.messageId)?.enquiry_id || undefined,
             to,
             subject:    channel === 'email' ? (subject.trim() || suggestedSubject) : undefined,
             body:       reply.trim(),
@@ -1271,7 +1297,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-4 bg-slate-50/50">
-        <MessageList messages={conv.messages} tone="violet" />
+        <MessageList messages={conv.messages} tone="violet" focusId={focusId}/>
         <div ref={bottomRef} />
       </div>
 
@@ -1293,6 +1319,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
             ))}
           </div>
         )}
+        <p className="text-xs text-slate-500 break-all">Reply via {channel === 'sms' ? 'SMS' : 'email'} · To: {recipient || 'Contact details needed'}</p>
         {channel === 'email' && canSend && (
           <input
             value={subject}
@@ -1431,6 +1458,9 @@ function ConfirmDeleteConvModal({ conv, busy, onCancel, onConfirm }) {
 }
 
 export default function Inbox() {
+  const [messageParams] = useSearchParams();
+  const focusId = messageParams.get('message');
+  const [linkError, setLinkError] = useState('');
   const navigate = useNavigate();
   const { displayName = '' } = useProfile() || {};
   const [comms,    setComms]    = useState(null);
@@ -1533,6 +1563,34 @@ export default function Inbox() {
 
   useEffect(() => { loadComms(); }, [loadComms]);
 
+  useEffect(() => {
+    if (!focusId || !supabase) return;
+    let cancelled = false;
+    (async () => {
+      const { data: message, error } = await supabase.from('communications').select('*').eq('id', focusId).maybeSingle();
+      if (cancelled) return;
+      if (error || !message) { setLinkError('This message could not be opened. It may have been removed.'); return; }
+      if (message.job_id) { navigate(`/jobs/${message.job_id}?panel=comms&message=${encodeURIComponent(focusId)}`); return; }
+      let q = supabase.from('communications').select('*, jobs!left(job_number, status, deleted_at), customers!left(name, phone, email, deleted_at)');
+      if (message.customer_id) q = q.eq('customer_id', message.customer_id);
+      else if (message.enquiry_id) q = q.eq('enquiry_id', message.enquiry_id);
+      else q = q.eq('from_address', message.from_address);
+      const { data, error: scopeError } = await q.order('created_at', { ascending: true });
+      if (cancelled) return;
+      if (scopeError) { setLinkError('The conversation could not be loaded. Please try again.'); return; }
+      setComms(prev => [...new Map([...(prev || []), ...(data || []), message].map(m => [m.id, m])).values()]);
+      let key = message.customer_id || message.from_address;
+      if (!message.customer_id && message.enquiry_id) {
+        const { data: enquiry } = await supabase.from('web_enquiries').select('*').eq('id', message.enquiry_id).maybeSingle();
+        if (cancelled) return;
+        if (enquiry) { setLeads(prev => [...prev.filter(l => l.id !== enquiry.id), enquiry]); key = leadIdentityKey(enquiry); }
+      }
+      setSelected(key);
+      setMobile('thread'); setFilter('all'); setSearch('');
+    })();
+    return () => { cancelled = true; };
+  }, [focusId, navigate]);
+
   // Load website enquiries
   const loadLeads = useCallback(() => {
     if (!supabase) return;
@@ -1621,12 +1679,14 @@ export default function Inbox() {
     supabase.from('communications')
       .update({ read_at: new Date().toISOString() })
       .in('id', unread)
-      .then(() => {
+      .then(({ error }) => {
+        if (error) return;
+        window.dispatchEvent(new Event('lusso:data-changed'));
         setComms(prev => prev?.map(c =>
           unread.includes(c.id) ? { ...c, read_at: new Date().toISOString() } : c
         ));
       });
-  }, [selectedKey]);
+  }, [selectedKey, comms, customerByEnquiry, leads]);
 
   // Every row id belonging to a conversation — not just the ones on screen. The
   // inbox only holds the latest 200 messages, so deleting what's loaded would
@@ -2028,9 +2088,11 @@ export default function Inbox() {
           flex-1 min-w-0 bg-white
           ${mobileView === 'list' ? 'hidden sm:flex sm:flex-col' : 'flex flex-col'}
         `}>
+          {linkError && <p role="alert" className="p-3 text-sm text-red-600">{linkError}</p>}
           {selectedConv ? (
             selectedConv.isWebLead ? (
               <WebLeadView
+                focusId={focusId}
                 key={selectedConv.key}
                 conv={selectedConv}
                 onBack={handleBack}
@@ -2039,6 +2101,7 @@ export default function Inbox() {
               />
             ) : (
               <ThreadView
+                focusId={focusId}
                 key={selectedConv.key}
                 conv={selectedConv}
                 onBack={handleBack}
