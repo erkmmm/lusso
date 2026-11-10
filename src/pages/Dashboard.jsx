@@ -95,6 +95,7 @@ function getPreviousAusFY(now = new Date()) {
 }
 
 const DATE_RANGE_OPTIONS = [
+  { value: 'today',  label: 'Today' },
   { value: '30d',    label: 'Last 30 days' },
   { value: '90d',    label: 'Last 90 days' },
   { value: '6m',     label: 'Last 6 months' },
@@ -113,6 +114,7 @@ function getDateRange(value, now = new Date()) {
     return { start: new Date(y, 0, 1), end: new Date(y, 11, 31, 23, 59, 59) };
   }
   switch (value) {
+    case 'today':  return { start: startOfDay(now), end: now };
     case '30d':    return { start: subDays(now, 30),   end: now };
     case '90d':    return { start: subDays(now, 90),   end: now };
     case '6m':     return { start: subMonths(now, 6),  end: now };

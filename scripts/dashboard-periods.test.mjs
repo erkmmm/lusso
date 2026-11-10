@@ -2,17 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { subDays, subMonths, subYears, startOfYear, parseISO, isWithinInterval } from 'date-fns';
+import { subDays, subMonths, subYears, startOfYear, startOfDay, parseISO, isWithinInterval } from 'date-fns';
 
 // Exercise the actual dashboard helpers with the real date library.
 const source = readFileSync(new URL('../src/pages/Dashboard.jsx', import.meta.url), 'utf8');
 const helpers = source.slice(source.indexOf('function getAusFY('), source.indexOf('// When a quote'));
 const { getDateRange, getPreviousPeriod, inRange } = vm.runInNewContext(
   `${helpers}\n({ getDateRange, getPreviousPeriod, inRange })`,
-  { Date, subDays, subMonths, subYears, startOfYear, parseISO, isWithinInterval },
+  { Date, subDays, subMonths, subYears, startOfYear, startOfDay, parseISO, isWithinInterval },
 );
 const date = (year, month, day, hour = 0, minute = 0) => new Date(year, month - 1, day, hour, minute);
 const same = (actual, expected) => assert.equal(actual.getTime(), expected.getTime());
+
+test('Today includes local midnight through now and compares the same cutoff last year', () => {
+  const now = date(2026, 11, 10, 11, 15);
+  const current = getDateRange('today', now);
+  const previous = getPreviousPeriod('today', now);
+  same(current.start, date(2026, 11, 10));
+  same(current.end, now);
+  same(previous.start, date(2025, 11, 10));
+  same(previous.end, date(2025, 11, 10, 11, 15));
+  for (const range of [current, previous]) {
+    assert.equal(inRange(range.start.toISOString(), range), true);
+    assert.equal(inRange(range.end.toISOString(), range), true);
+    assert.equal(inRange(new Date(range.start.getTime() - 1).toISOString(), range), false);
+    assert.equal(inRange(new Date(range.end.getTime() + 1).toISOString(), range), false);
+  }
+  const rollover = getDateRange('today', date(2027, 1, 1));
+  same(rollover.start, date(2027, 1, 1));
+  same(getPreviousPeriod('today', date(2027, 1, 1)).start, date(2026, 1, 1));
+});
 
 test('financial year to date excludes the rest of last year from revenue and win counts', () => {
   const now = date(2026, 11, 10, 9, 30);
