@@ -1,3 +1,4 @@
+import {quoteEditSnapshot,quoteConflictLabel,quoteConflictValue} from '../lib/quoteEditMerge';
 import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
 import {Reorder} from 'motion/react';
@@ -16,7 +17,7 @@ import {scrollToEditorItem} from '../lib/editorNavigation';
 import {EditorActionMenu,EditorDrawer,EditorItemJump} from '../components/EditorTools';
 import '../styles/quote-builder.css';
 import useWorkspaceQuoteForm from '../hooks/useWorkspaceQuoteForm';
-import {isTestQuote} from '../lib/projectWorkspace';
+import {isTestQuote,quoteRevisionOverrides} from '../lib/projectWorkspace';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
-import { getQuote, getCustomers, getCustomer, saveCustomer, getMeasureSheet, getMeasureSheets, getJob, getActiveProductTypes, getSavedItems, getPricedItems, getQuoteTemplates, getQuoteSettings, getQuoteWording, DEFAULT_MARGIN_PERCENT, CONTROL_OPTIONS, RETURN_OPTIONS, MOTOR_SIDE_OPTIONS, FIXING_OPTIONS, HEADING_OPTIONS, HEM_OPTIONS, TRACK_COLOUR_OPTIONS, BASE_BAR_COLOUR_OPTIONS, BASE_BAR_TYPE_OPTIONS, CHAIN_COLOUR_OPTIONS, computeQuoteTotals, linePricing, QUOTE_ITEM_TYPES, DEPOSIT_TYPES, advanceJobStatus, createQuote, saveQuote, addQuoteActivity, getMeasureSheetByJob, getMessagePresets, getTakeoffByJob, getCurtainRates, searchMatchAnywhere } from '../store/data';
+import { getQuote, getCustomers, getCustomer, saveCustomer, getMeasureSheet, getMeasureSheets, getJob, getActiveProductTypes, getSavedItems, getPricedItems, getQuoteTemplates, getQuoteSettings, getQuoteWording, DEFAULT_MARGIN_PERCENT, CONTROL_OPTIONS, RETURN_OPTIONS, MOTOR_SIDE_OPTIONS, FIXING_OPTIONS, HEADING_OPTIONS, HEM_OPTIONS, TRACK_COLOUR_OPTIONS, BASE_BAR_COLOUR_OPTIONS, BASE_BAR_TYPE_OPTIONS, CHAIN_COLOUR_OPTIONS, computeQuoteTotals, linePricing, QUOTE_ITEM_TYPES, DEPOSIT_TYPES, advanceJobStatus, createQuote, prepareQuoteRevision, saveQuote, addQuoteActivity, getMeasureSheetByJob, getMessagePresets, getTakeoffByJob, getCurtainRates, searchMatchAnywhere } from '../store/data';
 import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import CurtainCostPanel from '../components/CurtainCostPanel';
@@ -1623,7 +1624,8 @@ export default function QuoteBuilder({embedded=false}) {
     setQuotePanel(null);
   };
 
-  const validate = () => {
+  const validate = (input=form) => {
+    const form=input;
     const e = {};
     if (!form.customerId) e.customerId = 'Customer is required';
     if (!form.title.trim()) e.title = 'Quote title is required';
@@ -1712,21 +1714,31 @@ export default function QuoteBuilder({embedded=false}) {
   // doSave: saves the quote (create or update), optionally sends it.
   // Returns the saved quote object on success, null on failure.
   // Does NOT navigate — callers decide what to do after.
-  const doSave = async (andSend = false) => {
+  const doSave = async (andSend = false,input=form) => {
     if (saveInFlight.current) return saveInFlight.current;
-    if (!validate()) return null;
+    if (!validate(input)) return null;
     const operation = async () => {
+    const form=input;
     setSaving(true);
     try {
       let q;
-      const existingQuote = getQuote(savedIdentity.current || form.id);
+      let existingQuote = getQuote(savedIdentity.current || form.id);
       if ((isEdit || savedIdentity.current) && !existingQuote) throw new Error('This quote could not be found. Reload before saving; your edits are kept on this device.');
-      if(existingQuote)workspaceDraft.checkFresh(existingQuote);
+      if(existingQuote?.deletedAt)throw new Error('This quote was removed. Your edits are kept on this device.');
+      let reconciled = existingQuote ? workspaceDraft.prepareSave(existingQuote,form) : form;
+      if(existingQuote && existingQuote.status!=='Draft') {
+        const overrides=quoteRevisionOverrides(reconciled,uuidv4);
+        const working=await prepareQuoteRevision(existingQuote.id,overrides);
+        const expected=overrides.lineItems.map(line=>line.id);
+        if(working.lineItems.length!==expected.length || working.lineItems.some((line,index)=>line.id!==expected[index]))throw new Error('A working draft already exists for this quote. Your edits are preserved on this device; open the working draft before replacing it.');
+        reconciled={...working,...quoteEditSnapshot(reconciled),...overrides,id:working.id,quoteNumber:working.quoteNumber,revisionInfo:working.revisionInfo,status:'Draft',planSnapshot:working.planSnapshot};
+        existingQuote=working;
+      }
       // Stamp the customer-facing name onto every line before it is stored.
       // The public quote page has no product-type list to compose one from —
       // a customer's browser has no localStorage copy — so the name is
       // snapshotted here alongside productNameSnapshot, for the same reason.
-      const saveForm = { ...form, ...(existingQuote?{id:existingQuote.id,quoteNumber:existingQuote.quoteNumber,revisionInfo:existingQuote.revisionInfo}:{}), lineItems: form.lineItems.map(li => ({
+      const saveForm = { ...reconciled, ...(existingQuote?{id:existingQuote.id,quoteNumber:existingQuote.quoteNumber,revisionInfo:existingQuote.revisionInfo}:{}), lineItems: reconciled.lineItems.map(li => ({
         ...li, displayName: describeLine(li, productTypes, wording),
       })) };
       if (existingQuote) {
@@ -1787,7 +1799,7 @@ export default function QuoteBuilder({embedded=false}) {
     const q = await doSave(false);
     if (q) {
       showToast('success', isDraft ? 'Draft saved successfully.' : 'Quote updated successfully.');
-      if (!isEdit) navigate(`/quotes/${q.id}/edit`);
+      if (!isEdit || q.id!==id) navigate(`/quotes/${q.id}/edit`,{replace:true});
     } else {
       showToast('error', 'Could not save. See the message above for the reason.');
     }
@@ -1860,7 +1872,7 @@ export default function QuoteBuilder({embedded=false}) {
     const quote = await doSave(false);
     if (!quote) return;
     window.open(`/quotes/${quote.id}/preview?preview=1`, '_blank');
-    if (!isEdit) navigate(`/quotes/${quote.id}/edit`);
+    if (!isEdit || quote.id!==id) navigate(`/quotes/${quote.id}/edit`,{replace:true});
   };
 
   const contentRows = quoteContentRows(form);
@@ -1922,7 +1934,7 @@ export default function QuoteBuilder({embedded=false}) {
           onSend={handleSaveAndSend}
           onClose={() => {
             setSendPreview(null);
-            if (!isEdit && getQuote(form.id)) navigate(`/quotes/${form.id}/edit`, { replace: true });
+            if ((!isEdit || form.id!==id) && getQuote(form.id)) navigate(`/quotes/${form.id}/edit`, { replace: true });
           }}
         />
       )}
@@ -1940,7 +1952,14 @@ export default function QuoteBuilder({embedded=false}) {
         </div>
       )}
 
-      {workspaceDraft.conflict && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 mb-4 text-sm"><p>A newer saved draft is loaded. An older unsaved copy is kept on this browser.</p><div className="mt-2 flex gap-3"><button onClick={workspaceDraft.download} className="underline">Download unsaved copy</button><button onClick={workspaceDraft.discard} className="underline">Discard older copy</button></div></div>}
+      {workspaceDraft.conflict && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 mb-4 text-sm space-y-3">
+        <p><strong>Your unsaved edits are preserved.</strong> {workspaceDraft.details?'These fields also differ in the saved quote. Choose which values to keep.':'Press Save to check your edits against the current saved quote.'}</p>
+        {workspaceDraft.details && <div className="max-h-72 overflow-y-auto space-y-2">{workspaceDraft.details.conflicts.map((change,index)=><div key={index} className="rounded-lg border border-amber-200 bg-white p-2 text-xs"><p className="font-semibold">{quoteConflictLabel(change,workspaceDraft.details.mine,workspaceDraft.details.current)}</p><p className="mt-1 whitespace-pre-wrap break-words">Your edit: {quoteConflictValue(change.mine)}</p><p className="mt-1 whitespace-pre-wrap break-words">Saved: {quoteConflictValue(change.saved)}</p></div>)}</div>}
+        <div className="flex flex-wrap gap-3 items-center">
+          {workspaceDraft.details && <><button type="button" disabled={saving} onClick={async()=>{const recovered=workspaceDraft.resolveConflict('mine');if(recovered){const q=await doSave(false,recovered);if(q){showToast('success','Your edits are saved.');if(q.id!==id)navigate(`/quotes/${q.id}/edit`,{replace:true});}}}} className="rounded-lg bg-amber-700 px-3 py-2 font-medium text-white disabled:opacity-50">Keep my changes and save</button><button type="button" disabled={saving} onClick={()=>workspaceDraft.resolveConflict('saved')} className="underline">Use saved values for these fields</button></>}
+          <button type="button" onClick={workspaceDraft.download} className="underline">Download my edits</button>
+        </div>
+      </div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
       <div className="quote-toolbar editor-toolbar" aria-label="Quote tools">
         <button type="button" className="quote-primary" aria-label={isDraft?'Preview & Send':'Preview & Re-send'} disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} <span className="hidden sm:inline">{isDraft ? 'Preview & Send' : 'Preview & Re-send'}</span><span className="sm:hidden">Preview</span></button>

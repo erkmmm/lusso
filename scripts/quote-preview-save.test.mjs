@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {quoteRevisionOverrides} from '../src/lib/projectWorkspace.js';
+import {quoteEditSnapshot} from '../src/lib/quoteEditMerge.js';
 const source=readFileSync(new URL('../src/pages/QuoteBuilder.jsx',import.meta.url),'utf8');
 function handler(name,next,context){
  const start=source.indexOf(`  const ${name} = `);
@@ -10,10 +12,10 @@ function handler(name,next,context){
  return vm.runInNewContext(`${declaration}\n${name}`,context);
 }
 function fixture({existing=false,fail=false}={}){
- const events=[],quotes=new Map(),form={id:existing?'saved':'temporary',title:'Updated quote',lineItems:[{id:'line',price:3000}],salesperson:'Staff'};
+ const events=[],quotes=new Map(),form={id:existing?'saved':'temporary',title:'Updated quote',status:'Draft',lineItems:[{id:'line',price:3000}],salesperson:'Staff'};
  if(existing)quotes.set(form.id,{...form,title:'Old quote'});
  const context={saveInFlight:{current:null},savedIdentity:{current:null},setErrors:()=>{},form,user:{email:"staff@lusso.com.au"},isEdit:existing,validate:()=>true,setSaving:v=>events.push(['saving',v]),
-  getQuote:id=>quotes.get(id),workspaceDraft:{checkFresh:()=>events.push(['fresh']),markSaved:()=>{}},
+  getQuote:id=>quotes.get(id),workspaceDraft:{prepareSave:(current,edited)=>({...current,...edited}),markSaved:()=>{}},
   describeLine:()=> 'Blind',productTypes:[],wording:{},
   saveQuote:q=>{quotes.set(q.id,q);events.push(['save',q.id]);},addQuoteActivity:()=>{},
   createQuote:q=>{const saved={...q,id:'created',quoteNumber:'QT-TEST',motorisationPresets:{remote:42}};quotes.set(saved.id,saved);events.push(['create']);return saved;},
@@ -62,4 +64,14 @@ test('saved identity is reused even before the form rerenders',async()=>{
  const f=fixture();f.context.setForm=()=>{};await f.preview();await f.preview();
  assert.equal(f.context.form.id,'temporary');assert.equal(f.events.filter(e=>e[0]==='create').length,1);
  assert.deepEqual([...f.quotes.keys()],['created']);
+});
+
+test('edits from an accepted editor are saved only to a new working revision',async()=>{
+ const f=fixture({existing:true});const accepted={...f.quotes.get('saved'),quoteNumber:'QT-1000',status:'Accepted',acceptedAt:'2026-11-11',publicToken:'original-token'};
+ f.quotes.set('saved',accepted);f.context.form.status='Accepted';
+ const before=JSON.stringify(accepted);let next=0;
+ Object.assign(f.context,{quoteRevisionOverrides,quoteEditSnapshot,uuidv4:()=>`new-line-${++next}`,prepareQuoteRevision:async(id,overrides)=>{
+  assert.equal(id,'saved');const working={...accepted,...overrides,id:'working',status:'Draft',sentAt:null,acceptedAt:null,publicToken:'new-token',planSnapshot:null};f.quotes.set(working.id,working);return working;
+ }});
+ const result=await f.context.doSave(false);assert.equal(result.id,'working');assert.equal(result.title,'Updated quote');assert.equal(result.status,'Draft');assert.equal(result.publicToken,'new-token');assert.equal(JSON.stringify(f.quotes.get('saved')),before);assert.ok(!f.events.some(e=>e[0]==='send'));
 });
