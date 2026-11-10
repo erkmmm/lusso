@@ -6,7 +6,7 @@ import { planUpdate, editOpening, isScopePlaceholder, OPENING_FIELDS } from '../
 import { v4 as uuidv4 } from 'uuid';
 import { customerQuoteAddressUpdates,projectQuoteAddressUpdates } from '../lib/customerQuoteAddress';
 import { withMotorisationAccessories, resolveAccessoryPresets } from '../lib/motorisationAccessories';
-import { effectiveSelectedIds } from '../lib/quoteSelection';
+import { quoteSelectedIds } from '../lib/quoteSelection';
 import { lsGet, lsSet, lsVersion } from './storage';
 import { recordSheetVersion } from '../lib/sheetJournal';
 import { db, batchUpsertCustomers, batchUpsertPricedItems, hydrateFromSupabase } from './db';
@@ -3279,6 +3279,16 @@ export const computeQuoteTotals = (lineItems = [], depositType = 'None', deposit
   return { subtotal, grossSubtotal, discount: quoteDiscount, gst, total, deposit, cost, margin, marginPercent, costKnown };
 };
 
+/** Accepted values are recomputed from saved choices, never a stale forecast. */
+export const quoteValue = (quote) => {
+  if (quote.status !== 'Accepted' && !quote.acceptedAt && quote.grandTotal != null) return quote.grandTotal;
+  return computeQuoteTotals(
+    quote.lineItems || [], quote.depositType, quote.depositValue,
+    quote.gstRate, quote.includesGST, quoteSelectedIds(quote),
+    quote.discountType, quote.discountValue, quote.motorisationPresets, quote.motorisationApproval
+  ).total;
+};
+
 const SEED_QUOTES = [
   {
     id: 'qt-1',
@@ -3657,7 +3667,7 @@ export const saveQuote = (quote) => {
   const { subtotal, gst, total } = computeQuoteTotals(
     quote.lineItems || [], quote.depositType, quote.depositValue,
     quote.gstRate, quote.includesGST,
-    effectiveSelectedIds(quote.lineItems, quote.selectedLineItemIds),
+    quoteSelectedIds(quote),
     quote.discountType, quote.discountValue, motorisationPresets,
     quote.motorisationApproval
   );

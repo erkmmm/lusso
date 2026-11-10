@@ -10,13 +10,12 @@ import {
   Search, Plus, Briefcase, SlidersHorizontal, X,
   Trash2, CheckSquare, Square, AlertTriangle, ChevronDown, Check,
 } from 'lucide-react';
-import { getInstallRequests, getCalendarEvents, getJobsFiltered, getCustomers, JOB_STATUSES, STATUS_COLORS, updateJobStatus, getActiveEmployees, bulkDeleteJobs, isStalledJob, getQuotes, getMeasureSheets, computeQuoteTotals, searchMatch } from '../store/data';
+import { getInstallRequests, getCalendarEvents, getJobsFiltered, getCustomers, JOB_STATUSES, STATUS_COLORS, updateJobStatus, getActiveEmployees, bulkDeleteJobs, isStalledJob, getQuotes, getMeasureSheets, quoteValue, searchMatch } from '../store/data';
 import { useProfile } from '../contexts/UserProfileContext';
 import StatusBadge from '../components/StatusBadge';
 import EmptyState from '../components/EmptyState';
 import Card from '../components/Card';
 import { format, parseISO, startOfDay, addDays } from 'date-fns';
-import { effectiveSelectedIds } from '../lib/quoteSelection';
 
 const fmt$ = (n) => `$${Math.round(Number(n) || 0).toLocaleString('en-AU')}`;
 // Safe short date — tolerates missing / odd timestamps from sync.
@@ -254,7 +253,7 @@ export default function Jobs() {
       const accepted = list.find(q => q.status === 'Accepted');
       const chosen = accepted || list.slice().sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))[0];
       const total = chosen
-        ? (chosen.grandTotal ?? computeQuoteTotals(chosen.lineItems, chosen.depositType, chosen.depositValue, chosen.gstRate, chosen.includesGST, effectiveSelectedIds(chosen.lineItems, chosen.selectedLineItemIds), chosen.discountType, chosen.discountValue, chosen.motorisationPresets, chosen.motorisationApproval).total)
+        ? quoteValue(chosen)
         : 0;
       val.set(jobId, total);
     });

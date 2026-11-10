@@ -4,13 +4,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, FileText, Search, X, Eye, Edit3, Copy, Send,
   CheckCircle2, XCircle, MoreHorizontal, TrendingUp, Clock,
-  DollarSign, ChevronRight, AlertCircle,
+  DollarSign, AlertCircle,
   Trash2, CheckSquare, Square, AlertTriangle,
 } from 'lucide-react';
 import { format, parseISO, differenceInSeconds } from 'date-fns';
 import {
-  getQuotes, getQuotesFiltered, getCustomers, QUOTE_STATUSES, QUOTE_STATUS_COLORS,
-  computeQuoteTotals, getCustomer, duplicateQuote, deleteQuote, bulkDeleteQuotes, searchMatch,
+  getQuotesFiltered, getCustomers, QUOTE_STATUSES, QUOTE_STATUS_COLORS,
+  quoteValue, getCustomer, duplicateQuote, deleteQuote, bulkDeleteQuotes, searchMatch,
   isQuoteOverdue,
   publicQuoteUrl,
 } from '../store/data';
@@ -18,7 +18,6 @@ import { deliverQuote } from '../lib/quoteDelivery';
 import { useProfile } from '../contexts/UserProfileContext';
 import EmptyState from '../components/EmptyState';
 import Card from '../components/Card';
-import { effectiveSelectedIds } from '../lib/quoteSelection';
 
 const fmt = (n) => `$${Math.round(n).toLocaleString('en-AU')}`;
 
@@ -112,7 +111,7 @@ export default function Quotes() {
     const custName = new Map(customers.map(c => [c.id, c.name || '']));
     const totalOf = new Map(quotes.map(q => [
       q.id,
-      q.grandTotal ?? computeQuoteTotals(q.lineItems, q.depositType, q.depositValue, q.gstRate, q.includesGST, effectiveSelectedIds(q.lineItems, q.selectedLineItemIds), q.discountType, q.discountValue, q.motorisationPresets, q.motorisationApproval).total,
+      quoteValue(q),
     ]));
     const nameOf = (q) => custName.get(q.customerId) || '';
     const madeAt = (q) => new Date(q.createdAt || q.updatedAt || 0).getTime();
@@ -151,9 +150,9 @@ export default function Quotes() {
   const visible = filtered.slice(0, visibleCount);
 
   const stats = useMemo(() => {
-    const allTotal      = quotes.reduce((s, q) => s + (q.grandTotal ?? computeQuoteTotals(q.lineItems, q.depositType, q.depositValue, q.gstRate, q.includesGST, effectiveSelectedIds(q.lineItems, q.selectedLineItemIds), q.discountType, q.discountValue, q.motorisationPresets, q.motorisationApproval).total), 0);
+    const allTotal      = quotes.reduce((s, q) => s + quoteValue(q), 0);
     const accepted      = quotes.filter(q => q.status === 'Accepted');
-    const acceptedTotal = accepted.reduce((s, q) => s + (q.grandTotal ?? computeQuoteTotals(q.lineItems, q.depositType, q.depositValue, q.gstRate, q.includesGST, effectiveSelectedIds(q.lineItems, q.selectedLineItemIds), q.discountType, q.discountValue, q.motorisationPresets, q.motorisationApproval).total), 0);
+    const acceptedTotal = accepted.reduce((s, q) => s + quoteValue(q), 0);
     const inProgress    = quotes.filter(q => ['Sent', 'Viewed', 'Waiting'].includes(q.status)).length;
     return { total: quotes.length, allTotal, accepted: accepted.length, acceptedTotal, inProgress };
   }, [quotes]);
@@ -392,7 +391,7 @@ export default function Quotes() {
 
           {visible.map(quote => {
             const cust      = customers.find(c => c.id === quote.customerId);
-            const total     = quote.grandTotal ?? computeQuoteTotals(quote.lineItems, quote.depositType, quote.depositValue, quote.gstRate, quote.includesGST, effectiveSelectedIds(quote.lineItems, quote.selectedLineItemIds), quote.discountType, quote.discountValue, quote.motorisationPresets, quote.motorisationApproval).total;
+            const total     = quoteValue(quote);
             const colorClass = QUOTE_STATUS_COLORS[quote.status] || QUOTE_STATUS_COLORS.Draft;
             const isOverdue  = isQuoteOverdue(quote);
             const reqCount   = quote.lineItems.filter(li => li.type === 'Required').length;

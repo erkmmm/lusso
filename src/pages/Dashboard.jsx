@@ -39,7 +39,7 @@ import { withMotorisationAccessories } from '../lib/motorisationAccessories';
 import { downloadDashboardReport } from '../lib/dashboardReport';
 import { summariseLeadSources, sourceStyle } from '../lib/leadSource';
 import { useWebLeads } from '../hooks/useWebLeads';
-import { effectiveSelectedIds } from '../lib/quoteSelection';
+import { quoteSelectedIds } from '../lib/quoteSelection';
 
 // Chart accent follows the active colour theme (Apex emerald by default).
 const ACCENT = 'var(--brand-500)';
@@ -153,7 +153,7 @@ const lostExpiredAt  = (q) => q.expiryDate || q.sentAt || q.createdAt;
 function quoteTotal(q) {
   const { total } = computeQuoteTotals(
     q.lineItems || [], q.depositType, q.depositValue,
-    q.gstRate, q.includesGST, effectiveSelectedIds(q.lineItems, q.selectedLineItemIds),
+    q.gstRate, q.includesGST, quoteSelectedIds(q),
     q.discountType, q.discountValue, q.motorisationPresets, q.motorisationApproval
   );
   return total;
@@ -163,7 +163,7 @@ function quoteTotal(q) {
 // Derived motorisation accessories included, or the product mix would show a
 // job's motors with none of the handsets that were sold alongside them.
 function activeLineItems(q) {
-  const selected = effectiveSelectedIds(q.lineItems, q.selectedLineItemIds);
+  const selected = quoteSelectedIds(q);
   return withMotorisationAccessories(q.lineItems || [], selected, q.motorisationPresets, q.motorisationApproval).filter(li =>
     li.type === 'Required' || li.type === 'Part' ||
     ((li.type === 'Optional' || li.type === 'Multiple Choice') && selected.includes(li.id))

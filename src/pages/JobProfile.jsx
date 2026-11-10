@@ -20,7 +20,7 @@ import {
   getJob, getCustomer, getMeasureSheetsByJob, getActivityByJob,
   getNotes, isTaskOpen,
   updateJobStatus, saveJob, JOB_STATUSES, getQuotesByJob,
-  deleteQuote, deleteJob,
+  deleteQuote, deleteJob, quoteValue,
   installProgress, getPurchaseOrdersByJob, JOB_EXIT_STATUSES,
   duplicateMeasureSheet, deleteMeasureSheet, saveMeasureSheet,
 } from '../store/data';
@@ -130,7 +130,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
   // paint the bar fully complete — a lost job would look delivered. An exit
   // means the job never got anywhere, so it scores no progress at all.
   const statusIndex  = JOB_EXIT_STATUSES.includes(job.status) ? -1 : JOB_STATUSES.indexOf(job.status);
-  const totalQuoted  = quotes.reduce((sum, q) => sum + Number(q.grandTotal || 0), 0);
+  const totalQuoted  = quotes.reduce((sum, q) => sum + Number(quoteValue(q)), 0);
   const acceptedQuote = quotes.find(q => q.status === 'Accepted');
 
   return (

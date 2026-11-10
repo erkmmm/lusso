@@ -19,8 +19,8 @@
  * defaults on top of that would quietly re-add an option they had just taken
  * off and leave the total disagreeing with the page's own radio buttons.
  *
- * Everywhere else — the list, the dashboard, the builder, the stored totals —
- * wants this.
+ * Staff forecasts use these defaults until acceptance. Accepted quotes use
+ * quoteSelectedIds instead: omitted groups are deliberate exclusions.
  */
 
 const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -72,3 +72,11 @@ export function effectiveSelectedIds(lineItems = [], selectedIds = []) {
 /** True when the quote carries defaults, i.e. this module has anything to do. */
 export const hasPreselected = (lineItems = []) =>
   (Array.isArray(lineItems) ? lineItems : []).some(li => li?.preselected);
+
+/** Acceptance makes the saved selection authoritative, including an empty list. */
+export function quoteSelectedIds(quote = {}) {
+  if (quote.status === 'Accepted' || quote.acceptedAt) {
+    return Array.isArray(quote.selectedLineItemIds) ? [...quote.selectedLineItemIds] : [];
+  }
+  return effectiveSelectedIds(quote.lineItems, quote.selectedLineItemIds);
+}

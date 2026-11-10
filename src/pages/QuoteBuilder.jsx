@@ -56,7 +56,7 @@ import CustomerQuotePage from './CustomerQuotePage';
 import { deliverQuote } from '../lib/quoteDelivery';
 import { captureQuotePlan, removeQuotePlan, snapshotIsStale } from '../lib/quotePlanSnapshot';
 import PricedItemPicker from '../components/PricedItemPicker';
-import { effectiveSelectedIds } from '../lib/quoteSelection';
+import { quoteSelectedIds } from '../lib/quoteSelection';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1871,9 +1871,8 @@ export default function QuoteBuilder({embedded=false}) {
 
   const totals = computeQuoteTotals(
     form.lineItems, form.depositType, form.depositValue, form.gstRate, form.includesGST,
-    // Against the defaults where nothing has been chosen — the staff total
-    // should read what the customer's quote will open at, not $0.
-    effectiveSelectedIds(form.lineItems, form.selectedLineItemIds),
+    // Forecast defaults before acceptance; exact saved choices afterwards.
+    quoteSelectedIds(form),
     form.discountType, form.discountValue,
     // Live library prices, matching MotorisationPanel — saving snapshots
     // these onto the quote, so what is shown here is what gets stored.
@@ -2506,7 +2505,7 @@ export default function QuoteBuilder({embedded=false}) {
                         // arrives at an unanswered question.
                         const st = roomDecisionStatus(
                           entries,
-                          effectiveSelectedIds(form.lineItems, form.selectedLineItemIds),
+                          quoteSelectedIds(form),
                         );
                         return (
                           <span className={`text-[11px] ${st.open ? 'text-amber-600' : 'text-slate-400'}`}>
