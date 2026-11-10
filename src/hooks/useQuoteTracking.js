@@ -36,7 +36,8 @@ export function useQuoteTracking(quoteId, isFirstOpen, token = '') {
       p_event_type: eventType,
       p_metadata:   metadata,
       p_token:      token,
-    }).then(({ error }) => {
+    }).then(({ data, error }) => {
+      if (['quote_accepted','quote_declined'].includes(eventType) && (error || data?.ok === false)) throw new Error(error?.message || data.error || 'The quote could not be updated. Please try again.');
       if (error) console.warn('[quote-tracking]', eventType, error.message);
     });
   }, [quoteId, token]);

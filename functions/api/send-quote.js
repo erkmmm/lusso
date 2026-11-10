@@ -1,3 +1,4 @@
+import {quoteReference} from '../../src/lib/quoteVersions.js';
 import {saveQuoteSenderContact} from './_quoteContact.js';
 import { customerEmailFields, customerQuoteCc } from '../../src/lib/customerEmails.js';
 /**
@@ -81,7 +82,7 @@ export async function onRequestPost(context) {
   const quoteUrl  = `${origin}/quotes/${quote.id}/preview`
     + (quote.publicToken ? `?t=${encodeURIComponent(quote.publicToken)}` : '');
   const firstName = customer.name?.split(' ')[0] || customer.name || 'there';
-  const quoteRef  = quote.quoteNumber || quote.id;
+  const quoteRef  = quoteReference(quote) || quote.id;
   const expiryFmt = quote.expiryDate
     ? new Date(quote.expiryDate).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;

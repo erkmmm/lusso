@@ -35,7 +35,7 @@ export async function buildQuotePdf(snap) {
   }
 
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.text(`QUOTATION ${snap.quoteNumber || ''}`.trim(), pageW - M, M + 2, { align: 'right' });
+  doc.text(`QUOTATION ${snap.quoteNumber || ''}${snap.revision>1 ? ` · v${snap.revision}` : ''}`.trim(), pageW - M, M + 2, { align: 'right' });
   if (snap.issued)  doc.text(`Issued ${snap.issued}`, pageW - M, M + 16, { align: 'right' });
   if (snap.expiry)  doc.text(`Pricing held until ${snap.expiry}`, pageW - M, M + 30, { align: 'right' });
 

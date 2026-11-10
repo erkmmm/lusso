@@ -1,3 +1,4 @@
+import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -733,6 +734,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   const [sheet, setSheet] = useState(null);          // 'accept' | 'decline'
   const [declineReason, setDeclineReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [decisionError,setDecisionError]=useState('');
   const tailRef = useRef(null);
 
   // ── Jumping from the plan to a line ──────────────────────────────────────
@@ -926,7 +928,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   const isExpired = quote.expiryDate && isPast(new Date(quote.expiryDate));
   const accepted  = localStatus === 'accepted' || quote.status === 'Accepted';
   const declined  = localStatus === 'declined' || quote.status === 'Declined';
-  const locked    = isExpired || accepted || declined;
+  const locked    = isExpired || accepted || declined || Boolean(quote.superseded);
 
   const gstRate = quote.gstRate || 10;
   const totals = computeQuoteTotals(
@@ -1139,7 +1141,8 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   // tries the battery option and saves a copy, then tries the chain one and
   // saves another, gets two documents that each say what they were looking at.
   const quoteSnapshot = () => ({
-    quoteNumber:  quote.quoteNumber,
+    quoteNumber:  quoteReference(quote),
+    revision: quoteVersion(quote).revision,
     customerName: customer?.name || '',
     title:        `${settings.businessName} quotation for ${customer?.name || 'you'}`,
     siteAddress:  quote.siteAddress || '',
@@ -1325,7 +1328,8 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
       // totals and advances the job server-side. acceptQuote() only updates a
       // localStorage copy, so it does nothing on a customer's device and is
       // kept purely to keep a staff member's own browser in step.
-      await trackAccept(customer?.name || '', customer?.email || '', selectedOptionals);
+      try { await trackAccept(customer?.name || '', customer?.email || '', selectedOptionals); }
+      catch(error) { setDecisionError(error.message); setBusy(false); return; }
       acceptQuote(quote.id, { name: customer?.name || 'Customer', email: customer?.email || '' }, selectedOptionals);
     }
     setBusy(false); setSheet(null); setLocalStatus('accepted'); setExpanded(false); scrollToTail();
@@ -1338,7 +1342,8 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
       // The reason travels with the event and lands on the quote + the staff
       // email. The page never used to ask for one, so decline_reason was always
       // blank and nobody knew whether it was the price, the fabric or the wait.
-      await trackDecline(reason);
+      try { await trackDecline(reason); }
+      catch(error) { setDecisionError(error.message); setBusy(false); return; }
       declineQuote(quote.id, reason);
     }
     setBusy(false); setSheet(null); setLocalStatus('declined'); setExpanded(false); scrollToTail();
@@ -1351,8 +1356,8 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     const rest = (current ? prev.slice(current.length).replace(/^:\s*/, '') : prev).trim();
     return rest ? `${chip}: ${rest}` : chip;
   });
-  const askAccept  = () => { if (!acceptable) return; setSheet('accept'); };
-  const askDecline = () => { if (locked) return; setDeclineReason(''); setSheet('decline'); };
+  const askAccept  = () => { if (!acceptable) return; setDecisionError(''); setSheet('accept'); };
+  const askDecline = () => { if (locked) return; setDecisionError(''); setDeclineReason(''); setSheet('decline'); };
   const reopen = () => setLocalStatus(null);
 
   const toggleOptional = (itemId) => { if (locked) return; setSelectedOptionals(p => p.includes(itemId) ? p.filter(x => x !== itemId) : [...p, itemId]); };
@@ -1430,9 +1435,9 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   // on whichever channel the business actually answers.
   const digits = (v) => String(v || '').replace(/[^\d+]/g, '');
   const askHref = settings.businessPhoneSms
-    ? `sms:${digits(settings.businessPhoneSms)}?&body=${encodeURIComponent(`Hi, a question about quote ${quote.quoteNumber}: `)}`
+    ? `sms:${digits(settings.businessPhoneSms)}?&body=${encodeURIComponent(`Hi, a question about quote ${quoteReference(quote)}: `)}`
     : settings.businessPhone ? `tel:${digits(settings.businessPhone)}`
-    : settings.businessEmail ? `mailto:${settings.businessEmail}?subject=${encodeURIComponent(`Question about quote ${quote.quoteNumber}`)}`
+    : settings.businessEmail ? `mailto:${settings.businessEmail}?subject=${encodeURIComponent(`Question about quote ${quoteReference(quote)}`)}`
     : '';
 
   // One measure for the header, the body and the sticky bar, so all three share
@@ -1677,7 +1682,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                 <SkinToggle dark={darkSkin} onToggle={toggleSkin} />
               </div>
             </div>
-            <div style={{ marginTop: 26 }}><Eyebrow color={T.bronzeRaised} dash={T.bronzeRaised}>Quotation {quote.quoteNumber}</Eyebrow></div>
+            <div style={{ marginTop: 26 }}><Eyebrow color={T.bronzeRaised} dash={T.bronzeRaised}>Quotation {quoteReference(quote)}{quoteVersion(quote).revision>1 ? ` · Version ${quoteVersion(quote).revision}` : ''}</Eyebrow>{quote.superseded && <p role="status" style={{fontSize:13,marginTop:12}}>This is an earlier version. Please use the latest quote email to confirm your selections.</p>}</div>
             <h1 style={{ margin: '10px 0 0', fontWeight: 300, fontSize: 29, lineHeight: 1.2, letterSpacing: '-0.5px', color: T.paper, textWrap: 'pretty', maxWidth: '26ch' }}>
               {settings.businessName} quotation for {customer?.name || 'you'}
             </h1>
@@ -2133,7 +2138,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                   {pay.accountNumber && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 13.5 }}><span style={{ color: T.stone }}>Account number</span><span style={{ letterSpacing: '0.06em', color: T.ink }}>{pay.accountNumber}</span></div>}
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 13.5, paddingTop: 10, borderTop: `0.5px solid ${T.mist}` }}>
                     <span style={{ color: T.stone }}>Reference</span>
-                    <span style={{ letterSpacing: '0.06em', fontWeight: 500, color: T.ink }}>{quote.quoteNumber}</span>
+                    <span style={{ letterSpacing: '0.06em', fontWeight: 500, color: T.ink }}>{quoteReference(quote)}</span>
                   </div>
                   {depoLabel && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 13.5 }}>
@@ -2217,7 +2222,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
               <div style={{ display: 'grid', gap: 12 }}>
                 {quote.siteAddress && <div><div style={fieldLabel}>Site address</div><p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.6 }}>{quote.siteAddress}</p></div>}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 24px' }}>
-                  <div><div style={fieldLabel}>Quote number</div><p style={{ margin: '4px 0 0', fontSize: 13.5 }}>{quote.quoteNumber}</p></div>
+                  <div><div style={fieldLabel}>Quote number</div><p style={{ margin: '4px 0 0', fontSize: 13.5 }}>{quoteReference(quote)}</p></div>
                   <div><div style={fieldLabel}>Date</div><p style={{ margin: '4px 0 0', fontSize: 13.5 }}>{fmtDate(quote.createdAt)}</p></div>
                 </div>
                 {quote.expiryDate && <div><div style={fieldLabel}>Expiry date</div><p style={{ margin: '4px 0 0', fontSize: 13.5 }}>{fmtDate(new Date(quote.expiryDate))}</p></div>}
@@ -2238,6 +2243,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
               style={{ width: '100%', maxWidth: 460, background: T.deep, borderRadius: 20, padding: 24, boxShadow: T.shadowCard, maxHeight: '88vh', overflowY: 'auto',
                        backdropFilter: T.deepFrost, WebkitBackdropFilter: T.deepFrost }}
             >
+              {decisionError && <p role="alert" style={{color:'#fca5a5',marginBottom:16}}>{decisionError}</p>}
               {sheet === 'contents' ? (
                 <>
                   {renderNavList(() => setSheet(null))}

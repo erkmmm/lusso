@@ -16,14 +16,14 @@ test('old editors return to the same project, while customer preview links stay 
 });
 test('revision keeps prices and remaps the customer selection without changing the original',()=>{
  let i=0;const overrides=quoteRevisionOverrides(sent,()=>`new-${++i}`);
- assert.equal(overrides.version,2);assert.match(overrides.title,/Revision 2 of QT-1/);assert.deepEqual(overrides.selectedLineItemIds,['new-2']);assert.equal(overrides.lineItems[0].unitCostPrice,100);
+ assert.equal(overrides.version,2);assert.equal(overrides.title,'Curtains');assert.equal(overrides.revisionInfo.reference,'QT-1');assert.equal(overrides.quoteNumber,'QT-1-R2');assert.deepEqual(overrides.selectedLineItemIds,['new-2']);assert.equal(overrides.lineItems[0].unitCostPrice,100);
  assert.deepEqual(overrides.lineItems[0].quoteWorkflow,{familyId:'sent',parentQuoteId:'sent',revision:2});assert.equal(sent.lineItems[0].id,'a');assert.deepEqual(sent.selectedLineItemIds,['b']);
- const next=quoteRevisionOverrides({...sent,...overrides,id:'second',quoteNumber:'QT-2'},()=>`next-${++i}`);assert.equal(next.version,3);assert.equal(next.lineItems[0].quoteWorkflow.familyId,'sent');assert.equal(next.title.match(/Revision/g).length,1);
+ const next=quoteRevisionOverrides({...sent,...overrides,id:'second',quoteNumber:'QT-2'},()=>`next-${++i}`);assert.equal(next.version,3);assert.equal(next.lineItems[0].quoteWorkflow.familyId,'sent');assert.equal(next.title,'Curtains');assert.equal(next.revisionInfo.reference,'QT-1');
 });
 test('test quotes and earlier revisions are visibly separated',()=>{
  const revised={...sent,...quoteRevisionOverrides(sent,()=> 'new'),id:'draft',status:'Draft'};
  const trial={...sent,id:'test',title:'TEST – Curtains',status:'Draft'};
- const groups=quoteGroups([sent,revised,trial]);assert.deepEqual(groups.drafts,[revised]);assert.deepEqual(groups.previous,[sent]);assert.deepEqual(groups.tests,[trial]);assert.equal(isTestQuote(trial),true);assert.equal(isTestQuote({...sent,title:'Testimonial curtains'}),false);
+ const groups=quoteGroups([sent,revised,trial]);assert.deepEqual(groups.drafts,[revised]);assert.deepEqual(groups.sent,[sent]);assert.deepEqual(groups.previous,[]);assert.deepEqual(groups.tests,[trial]);assert.equal(isTestQuote(trial),true);assert.equal(isTestQuote({...sent,title:'Testimonial curtains'}),false);
 });
 test('next actions target the real quote and ignore supplier test drafts',()=>{
  const trial={...sent,id:'test',title:'TEST Quote',status:'Draft',grandTotal:500};

@@ -1,3 +1,4 @@
+import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import {isTestQuote} from '../lib/projectWorkspace';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
@@ -50,7 +51,7 @@ const ACTIVITY_META = {
 
 const TABS = ['Details', 'Activity', 'Comments'];
 
-export default function QuoteView({embedded=false}) {
+export default function QuoteView({embedded=false,historical=false}) {
   const { id }   = useProjectParams();
   const navigate = useProjectNavigate();
 
@@ -126,7 +127,7 @@ export default function QuoteView({embedded=false}) {
       setSendError('This customer has no email address on file. Please add an email to the customer record first.');
       return;
     }
-    if (!window.confirm(`Send quote ${quote.quoteNumber || ''} to ${customer.email}?`)) return;
+    if (!window.confirm(`Send quote ${quoteReference(quote) || ''} to ${customer.email}?`)) return;
     setSending(true);
     setSendError(null);
     try {
@@ -135,8 +136,8 @@ export default function QuoteView({embedded=false}) {
       const { unconfirmed } = await deliverQuote(quote, { user: 'Admin', logActivity: true });
       refresh();
       toast(unconfirmed
-        ? `Quote ${quote.quoteNumber || ''} was submitted, but delivery wasn't confirmed. Check with ${customer.email}.`
-        : `Quote ${quote.quoteNumber || ''} sent to ${customer.email}.`);
+        ? `Quote ${quoteReference(quote) || ''} was submitted, but delivery wasn't confirmed. Check with ${customer.email}.`
+        : `Quote ${quoteReference(quote) || ''} sent to ${customer.email}.`);
     } catch (err) {
       console.error('[QuoteView] Send quote error:', err);
       setSendError(err.message || 'Failed to send quote email. Please try again.');
@@ -151,7 +152,7 @@ export default function QuoteView({embedded=false}) {
   const handleResend = useCallback(async () => {
     const customer = getCustomer(quote?.customerId);
     if (!window.confirm(
-      `Resend quote ${quote?.quoteNumber || ''} to ${customer?.email || 'the customer'}?\n\n` +
+      `Resend quote ${quoteReference(quote) || ''} to ${customer?.email || 'the customer'}?\n\n` +
       'Same quote, same link, same expiry — they just get the email again.'
     )) return;
     setSending(true);
@@ -161,7 +162,7 @@ export default function QuoteView({embedded=false}) {
       refresh();
       toast(unconfirmed
         ? `Resend submitted, but delivery wasn't confirmed. Check with ${to.email}.`
-        : `Quote ${quote.quoteNumber || ''} re-sent to ${to.email}.`);
+        : `Quote ${quoteReference(quote) || ''} re-sent to ${to.email}.`);
     } catch (err) {
       console.error('[QuoteView] Resend quote error:', err);
       setSendError(err.message || 'Failed to resend the quote email. Please try again.');
@@ -355,7 +356,7 @@ export default function QuoteView({embedded=false}) {
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-xl font-bold text-slate-900">{customer?.name || 'Unknown Customer'}</h1>
-              <span className="text-sm text-slate-400 font-mono">{quote.quoteNumber}</span>
+              <span className="text-sm text-slate-400 font-mono">{quoteReference(quote)} · v{quoteVersion(quote).revision}</span>
               <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${colorClass}`}>{quote.status}</span>
               {isLiveNow && (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-green-100 text-green-700 animate-pulse">
@@ -391,27 +392,27 @@ export default function QuoteView({embedded=false}) {
               )}
             </div>
             <div className="flex flex-wrap gap-2 justify-start sm:justify-end">
-              {quote.status === 'Draft' && (
+              {!historical && quote.status === 'Draft' && (
                 <button onClick={handleSend} disabled={sending || isTestQuote(quote)}
                   className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-white text-sm font-medium px-3 py-2 rounded-lg transition-colors">
                   <Send size={13} /> {sending ? 'Sending…' : 'Send Quote'}
                 </button>
               )}
-              {canMakeLive && (
+              {!historical && canMakeLive && (
                 <button onClick={handleMakeLive} disabled={sending}
                   title="Put the customer link back up and restart the expiry timer, without emailing the customer"
                   className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 transition-colors">
                   <Wifi size={13} /> Make live (no email)
                 </button>
               )}
-              {quote.sentAt && isLive && (
+              {!historical && quote.sentAt && isLive && (
                 <button onClick={handleResend} disabled={sending}
                   title={`Email the same quote and link again${customer?.email ? ` to ${customer.email}` : ''} — nothing changes, the expiry doesn't move`}
                   className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-60">
                   <Send size={13} /> {sending ? 'Sending…' : 'Resend'}
                 </button>
               )}
-              {(!embedded || quote.status==='Draft') && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+              {!historical && (!embedded || quote.status==='Draft') && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
                 className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
                 <Edit3 size={13} /> Edit
               </button>}
@@ -425,7 +426,7 @@ export default function QuoteView({embedded=false}) {
                   <WifiOff size={13} /> Take offline
                 </button>
               )}
-              {quote.status === 'Accepted' && (
+              {!historical && quote.status === 'Accepted' && (
                 <button onClick={handleUnaccept}
                   title="Reverse the acceptance and make the quote live for the customer again"
                   className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
@@ -434,10 +435,10 @@ export default function QuoteView({embedded=false}) {
               )}
               <button onClick={handleDuplicate}
                 className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-                <Copy size={13} /> Duplicate
+                <Copy size={13} /> Copy as new quote
               </button>
             </div>
-            {!isTestQuote(quote) && !['Accepted','Declined','Completed'].includes(quote.status) && (
+            {!historical && !isTestQuote(quote) && !['Accepted','Declined','Completed'].includes(quote.status) && (
               <div className="flex flex-wrap gap-2">
                 <button onClick={handleAccept}
                   className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-green-200 text-green-700 hover:bg-green-50">
@@ -470,7 +471,7 @@ export default function QuoteView({embedded=false}) {
         )}
 
         {/* ── Xero invoice panel (shown for Accepted quotes) ─────────────── */}
-        {quote.status === 'Accepted' && (
+        {!historical && quote.status === 'Accepted' && (
           <div className={`mt-4 rounded-xl border px-4 py-3 ${quote.xeroInvoiceId ? 'bg-[#13B5EA]/5 border-[#13B5EA]/20' : 'bg-slate-50 border-slate-200'}`}>
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2">
@@ -830,7 +831,7 @@ export default function QuoteView({embedded=false}) {
               </Card>
             )}
 
-            {quote.status === 'Accepted' && (
+            {!historical && quote.status === 'Accepted' && (
               <Card>
                 <div className="px-5 py-4 border-b border-slate-100">
                   <h2 className="font-semibold text-slate-800 text-sm">Next Steps</h2>

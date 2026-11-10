@@ -1,3 +1,4 @@
+import {quoteReference} from '../lib/quoteVersions';
 import {projectTitle,canAdvanceProject,hasRecordedMeasurements} from '../lib/projectLifecycle';
 import {arrangeOpenings,arrangePlan} from '../lib/planOpeningActions';
 import {isTestQuote,canDeleteDraftQuote} from '../lib/projectWorkspace';
@@ -9,7 +10,7 @@ import { withMotorisationAccessories, resolveAccessoryPresets } from '../lib/mot
 import { quoteSelectedIds } from '../lib/quoteSelection';
 import { lsGet, lsSet, lsVersion } from './storage';
 import { recordSheetVersion } from '../lib/sheetJournal';
-import { db, batchUpsertCustomers, batchUpsertPricedItems, hydrateFromSupabase } from './db';
+import { db, fromDb, batchUpsertCustomers, batchUpsertPricedItems, hydrateFromSupabase } from './db';
 import { supabase } from '../lib/supabase';
 import { removeTakeoffPlans, removeTakeoffPhotos } from '../lib/takeoffStorage';
 import { removeQuotePlan } from '../lib/quotePlanStorage';
@@ -3734,6 +3735,7 @@ export const createQuote = (data) => {
   const newNum = getNextQuoteNumber();
   const quote = {
     quoteNumber: newNum,
+    revisionInfo: {familyId:id,reference:newNum,revision:1},
     version: 1,
     // The capability token that authorises the customer link. Minted here, not
     // left to the column default, so the link can be built the moment the quote
@@ -3982,6 +3984,16 @@ export const takeQuoteOffline = (quoteId, user = 'System') => {
   return list[idx];
 };
 
+export async function prepareQuoteRevision(quoteId, changes) {
+  if (!supabase) throw new Error('Connect to the internet before editing a sent quote.');
+  const {data,error} = await supabase.rpc('prepare_quote_revision', {p_source_id:quoteId,p_changes:changes});
+  if (error) throw error;
+  if (!data?.id) throw new Error('The working draft could not be opened. Please try again.');
+  const saved = fromDb(data), list = getQuotes().filter(q => q.id !== saved.id);
+  set('lusso_quotes', [...list,saved]);
+  return saved;
+}
+
 export const duplicateQuote = (quoteId, overrides = {}) => {
   const original = getQuote(quoteId);
   if (!original) return null;
@@ -3989,13 +4001,15 @@ export const duplicateQuote = (quoteId, overrides = {}) => {
   const settings = getQuoteSettings();
   const expiry = new Date();
   expiry.setDate(expiry.getDate() + settings.defaultExpiryDays);
+  const copyId = uuidv4(), copyNumber = overrides.quoteNumber || getNextQuoteNumber();
   const dupe = {
     ...original,
-    id: uuidv4(),
+    id: copyId,
     // A copy is a different quote and must never share the original's customer
     // link — otherwise the same token would open two different quotes.
     publicToken: uuidv4(),
-    quoteNumber: getNextQuoteNumber(),
+    quoteNumber: copyNumber,
+    revisionInfo: overrides.revisionInfo || {familyId:copyId,reference:copyNumber,revision:1},
     version: 1,
     status: 'Draft',
     sentAt: null, viewedAt: null, acceptedAt: null, declinedAt: null,
@@ -4003,7 +4017,7 @@ export const duplicateQuote = (quoteId, overrides = {}) => {
     expiryDate: expiry.toISOString().split('T')[0],
     followUpDate: null,
     lineItems: original.lineItems.map(li => ({ ...li, id: uuidv4() })),
-    activity: [{ id: uuidv4(), type: 'created', note: `Duplicated from ${original.quoteNumber}`, user: 'System', createdAt: now }],
+    activity: [{ id: uuidv4(), type: 'created', note: overrides.revisionInfo ? `Working draft for ${quoteReference(original)}` : `Duplicated from ${quoteReference(original)}`, user: 'System', createdAt: now }],
     comments: [],
     createdAt: now,
     updatedAt: now,

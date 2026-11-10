@@ -1,3 +1,4 @@
+import {reportingQuotes,quoteReference,quoteTitle} from '../lib/quoteVersions';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -100,10 +101,10 @@ export default function Quotes() {
   const [toast, setToast]               = useState(null);
   const [sendingId, setSendingId]       = useState(null);
   const { isAM = true, displayName = '' } = useProfile() || {};
-  const [quotes, setQuotes]             = useState(() => getQuotesFiltered(isAM, displayName));
+  const [quotes, setQuotes]             = useState(() => reportingQuotes(getQuotesFiltered(isAM, displayName)));
   const customers                       = getCustomers();
 
-  const refresh = () => setQuotes(getQuotesFiltered(isAM, displayName));
+  const refresh = () => setQuotes(reportingQuotes(getQuotesFiltered(isAM, displayName)));
 
   const filtered = useMemo(() => {
     // Precompute lookups once — with thousands of imported quotes, per-row
@@ -127,7 +128,7 @@ export default function Quotes() {
       customer:    (a, b) => nameOf(a).localeCompare(nameOf(b)) || newest(a, b),
     };
     return quotes.filter(q => {
-      const matchSearch = searchMatch([q.quoteNumber, q.title, nameOf(q), q.siteAddress, q.salesperson], search);
+      const matchSearch = searchMatch([quoteReference(q), q.title, nameOf(q), q.siteAddress, q.salesperson], search);
       const matchStatus =
         statusFilter === 'All' ? true :
         statusFilter === 'Out' ? (q.status === 'Sent' || q.status === 'Viewed') :
@@ -200,7 +201,7 @@ export default function Quotes() {
       setToast({ tone: 'error', message: `${customer?.name || 'This customer'} has no email address on file. Add one to the customer record, then send the quote.` });
       return;
     }
-    if (!confirm(`Send quote ${q.quoteNumber || ''} to ${customer.email}?`)) return;
+    if (!confirm(`Send quote ${quoteReference(q) || ''} to ${customer.email}?`)) return;
     setSendingId(q.id);
     try {
       const { unconfirmed } = await deliverQuote(q, { user: displayName || 'Admin', logActivity: true });
@@ -208,19 +209,19 @@ export default function Quotes() {
       setToast({
         tone: 'success',
         message: unconfirmed
-          ? `Quote ${q.quoteNumber} was submitted to the mail service, but delivery wasn't confirmed. Check with ${customer.email}.`
-          : `Quote ${q.quoteNumber} sent to ${customer.email}.`,
+          ? `Quote ${quoteReference(q)} was submitted to the mail service, but delivery wasn't confirmed. Check with ${customer.email}.`
+          : `Quote ${quoteReference(q)} sent to ${customer.email}.`,
       });
     } catch (err) {
       console.error('[Quotes] Send quote failed:', err);
-      setToast({ tone: 'error', message: `Quote ${q.quoteNumber} was not sent: ${err.message}` });
+      setToast({ tone: 'error', message: `Quote ${quoteReference(q)} was not sent: ${err.message}` });
     } finally {
       setSendingId(null);
     }
   };
   const handleDuplicate = (q) => { duplicateQuote(q.id); refresh(); };
   const handleDelete = (q) => {
-    if (confirm(`Delete ${q.quoteNumber}? This cannot be undone.`)) {
+    if (confirm(`Delete ${quoteReference(q)}? This cannot be undone.`)) {
       deleteQuote(q.id);
       refresh();
     }
@@ -432,7 +433,7 @@ export default function Quotes() {
                       <span className="font-semibold text-sm text-slate-800 group-hover:text-amber-600 transition-colors">
                         {cust?.name || 'Unknown Customer'}
                       </span>
-                      <span className="text-xs text-slate-400 font-mono">{quote.quoteNumber}</span>
+                      <span className="text-xs text-slate-400 font-mono">{quoteReference(quote)}</span>
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${colorClass}`}>{quote.status}</span>
                       {/* Tracking badges */}
                       {(() => {
@@ -466,7 +467,7 @@ export default function Quotes() {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600 font-medium truncate mb-1">{quote.title}</p>
+                    <p className="text-xs text-slate-600 font-medium truncate mb-1">{quoteTitle(quote)}</p>
                     <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-400">
                       {quote.siteAddress && <span className="truncate max-w-[200px]">{quote.siteAddress}</span>}
                       <span>{reqCount} item{reqCount !== 1 ? 's' : ''}{optCount > 0 ? ` + ${optCount} optional` : ''}</span>

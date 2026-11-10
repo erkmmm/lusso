@@ -1,13 +1,16 @@
+import {quoteVersion,quoteReference,quoteTitle,quoteFamilies,sentVersion,workingVersion} from './quoteVersions.js';
 import {openingGaps} from './openingWorkflow.js';
 export const PROJECT_SECTIONS=['overview','measurements','quote','delivery'];
 export const isTestQuote=q=>/^test\b/i.test(String(q.title || '').trim());
 export const isDraftQuote=q=>String(q.status).toLowerCase()==='draft';
-export function quoteRevision(q){return q.lineItems?.find(l=>l.quoteWorkflow)?.quoteWorkflow || {familyId:q.id,revision:1};}
+export const quoteRevision = quoteVersion;
 export function quoteRevisionOverrides(source,newId,nextRevision){
  const old=quoteRevision(source),revision=nextRevision || Number(old.revision || 1)+1;
  const ids=new Map((source.lineItems || []).map(line=>[line.id,newId()]));
  return {
-  title:`${String(source.title || '').replace(/\s*\[Revision \d+[^\]]*\]$/,'')} [Revision ${revision} of ${source.quoteNumber}]`,version:revision,
+  title:quoteTitle(source), version:revision,
+  quoteNumber:`${quoteReference(source)}-R${revision}`,
+  revisionInfo:{familyId:old.familyId,parentQuoteId:source.id,revision,reference:quoteReference(source)},
   lineItems:(source.lineItems || []).map(line=>({...line,id:ids.get(line.id),quoteWorkflow:{familyId:old.familyId,parentQuoteId:source.id,revision}})),
   selectedLineItemIds:Array.isArray(source.selectedLineItemIds)?source.selectedLineItemIds.map(id=>ids.get(id)).filter(Boolean):source.selectedLineItemIds,
   contentOrder:Array.isArray(source.contentOrder)?source.contentOrder.map(key=>key.startsWith('price:')?`price:${ids.get(key.slice(6)) || key.slice(6)}`:key):source.contentOrder,
@@ -15,10 +18,13 @@ export function quoteRevisionOverrides(source,newId,nextRevision){
  };
 }
 export function quoteGroups(quotes){
- const groups={drafts:[],sent:[],accepted:[],previous:[],tests:[]};
- const valid=quotes.filter(q=>!q.deletedAt).sort((a,b)=>Date.parse(b.updatedAt || b.createdAt || 0)-Date.parse(a.updatedAt || a.createdAt || 0));
- const latest=new Map();for(const q of valid.filter(q=>!isTestQuote(q))){const rev=quoteRevision(q);const old=latest.get(rev.familyId);if(!old || quoteRevision(old).revision<rev.revision)latest.set(rev.familyId,q);}
- for(const q of valid){const rev=quoteRevision(q);if(isTestQuote(q))groups.tests.push(q);else if(latest.get(rev.familyId)?.id!==q.id)groups.previous.push(q);else if(isDraftQuote(q))groups.drafts.push(q);else if(String(q.status).toLowerCase()==='accepted')groups.accepted.push(q);else if(['sent','viewed'].includes(String(q.status).toLowerCase()))groups.sent.push(q);else groups.previous.push(q);}
+ const groups={drafts:[],sent:[],accepted:[],previous:[],tests:quotes.filter(q=>!q.deletedAt && isTestQuote(q))};
+ for(const family of quoteFamilies(quotes)){
+  const working=workingVersion(family),sent=sentVersion(family);
+  if(working)groups.drafts.push(working);
+  if(sent)groups[sent.status==='Accepted'?'accepted':'sent'].push(sent);
+  for(const q of family)if(q!==working && q!==sent)groups.previous.push(q);
+ }
  return groups;
 }
 export function projectNextAction(job,sheets,quotes){

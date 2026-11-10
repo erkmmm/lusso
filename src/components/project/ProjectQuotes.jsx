@@ -1,10 +1,10 @@
+import {quoteReference,quoteTitle,familyFor,sentVersion,workingVersion} from '../../lib/quoteVersions';
 import {EditorActionMenu} from '../EditorTools';
 import {useState,useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import {useProfile} from '../../contexts/UserProfileContext';
 import {v4 as uuidv4} from 'uuid';
-import {duplicateQuote,getQuote,deleteDraftQuote} from '../../store/data';
-import {syncNow} from '../../store/db';
+import {prepareQuoteRevision,getQuote,deleteDraftQuote} from '../../store/data';
 import {quoteGroups,isDraftQuote,isTestQuote,quoteRevision,quoteRevisionOverrides,canDeleteDraftQuote,quoteAfterDraftDeletion} from '../../lib/projectWorkspace';
 import QuoteBuilder from '../../pages/QuoteBuilder';
 import QuoteView from '../../pages/QuoteView';
@@ -17,7 +17,7 @@ function DeleteDraftDialog({quote,busy,error,onConfirm,onClose}) {
  useEffect(()=>{ref.current?.showModal();},[]);
  return createPortal(<dialog ref={ref} onCancel={e=>{e.preventDefault();if(!busy)onClose();}} className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-slate-900/40" aria-labelledby="delete-draft-title">
   <h2 id="delete-draft-title" className="text-lg font-semibold">Delete draft revision?</h2>
-  <p className="mt-3 text-sm text-slate-700">Delete <strong>{quote.quoteNumber}</strong> — {quote.title}?</p>
+  <p className="mt-3 text-sm text-slate-700">Delete <strong>{quoteReference(quote)}</strong> — {quote.title}?</p>
   <p className="mt-2 text-sm text-slate-500">This removes this unsent draft only. Sent versions and their customer activity stay in the project.</p>
   {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
   <div className="mt-5 flex justify-end gap-2"><button autoFocus className={button} disabled={busy} onClick={onClose}>Cancel</button><button className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy} onClick={onConfirm}>{busy?'Deleting…':'Delete draft revision'}</button></div>
@@ -31,18 +31,37 @@ export default function ProjectQuotes({job,quotes,state,go}){
  const [deleteTarget,setDeleteTarget]=useState(null),[deleteError,setDeleteError]=useState('');
  const [supplierActive,setSupplierActive]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- async function revise(){if(!selected || busy)return;setBusy(true);setError('');try{const source=getQuote(selected.id);const family=quoteRevision(source).familyId;const revision=Math.max(...quotes.filter(q=>quoteRevision(q).familyId===family).map(q=>Number(quoteRevision(q).revision) || 1))+1;const draft=duplicateQuote(source.id,quoteRevisionOverrides(source,uuidv4,revision));await syncNow([{table:'quotes',record:draft}]);go({quote:draft.id,mode:'edit'});}catch(e){setError(e.message);}finally{setBusy(false);}}
+ const revisionLock=useRef(false);
+ const selectedFamily=familyFor(quotes,selected),customerVersion=sentVersion(selectedFamily),working=workingVersion(selectedFamily);
+ async function revise(){
+  if(!selected || revisionLock.current)return;
+  if(working){go({quote:working.id,mode:'edit'});return;}
+  revisionLock.current=true;setBusy(true);setError('');
+  try{
+   const source=getQuote((customerVersion || selected).id);
+   const revision=Math.max(...selectedFamily.map(q=>quoteRevision(q).revision))+1;
+   const draft=await prepareQuoteRevision(source.id,quoteRevisionOverrides(source,uuidv4,revision));
+   go({quote:draft.id,mode:'edit'});
+  }catch(e){setError(e.message);}finally{revisionLock.current=false;setBusy(false);}
+ }
  async function removeDraft(){if(!deleteTarget || busy || supplierActive)return;setBusy(true);setDeleteError('');try{const fallback=quoteAfterDraftDeletion(quotes,deleteTarget);await deleteDraftQuote(deleteTarget.id,job.id,displayName || 'Staff');setDeleteTarget(null);go({quote:fallback,mode:'review'});}catch(e){setDeleteError(e.message);}finally{setBusy(false);}}
- return <div className="space-y-4"><div className="flex flex-wrap items-end gap-2"><div className="min-w-0 flex-1"><label className="block text-xs font-medium text-slate-500 mb-1">Quote / version</label><select aria-label="Quote version" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm w-full max-w-xl" value={creating?state.quote:selected?.id || ''} onChange={e=>go({quote:e.target.value,mode:'review'})}>{!selected && !creating && <option value="">{state.quote?'Choose a quote':'No quote yet'}</option>}{creating && <option value={state.quote}>New draft</option>}{Object.entries(groups).filter(([,items])=>items.length).map(([key,items])=><optgroup key={key} label={{drafts:'Drafts',sent:'Sent to customer',accepted:'Accepted',previous:'Previous versions / other quotes',tests:'TEST drafts — not for sending'}[key]}>{items.map(q=><option key={q.id} value={q.id}>{q.quoteNumber} · {q.status} · {q.title}</option>)}</optgroup>)}</select></div>
- {selected && !creating && (isDraftQuote(selected)?<button className={button} onClick={()=>go({mode:state.mode==='edit'?'review':'edit'})}>{state.mode==='edit'?'Review draft':'Edit draft'}</button>:<button disabled={busy} className={button} onClick={revise}>{busy?'Creating revision…':'Create revision'}</button>)}
+ return <div className="space-y-4"><div className="flex flex-wrap items-end gap-2"><div className="min-w-0 flex-1"><label className="block text-xs font-medium text-slate-500 mb-1">Quote / version</label><select aria-label="Quote version" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm w-full max-w-xl" value={creating?state.quote:selected?.id || ''} onChange={e=>go({quote:e.target.value,mode:'review'})}>{!selected && !creating && <option value="">{state.quote?'Choose a quote':'No quote yet'}</option>}{creating && <option value={state.quote}>New draft</option>}{Object.entries(groups).filter(([,items])=>items.length).map(([key,items])=><optgroup key={key} label={{drafts:'Working drafts',sent:'Current customer versions',accepted:'Accepted customer versions',previous:'History — earlier versions',tests:'TEST drafts — not for sending'}[key]}>{items.map(q=><option key={q.id} value={q.id}>{quoteReference(q)} · v{quoteRevision(q).revision} · {q.status} · {quoteTitle(q)}</option>)}</optgroup>)}</select></div>
+ {selected && !creating && (isDraftQuote(selected)?<button className={button} onClick={()=>go({mode:state.mode==='edit'?'review':'edit'})}>{state.mode==='edit'?'Review draft':'Edit draft'}</button>:<button disabled={busy} className={button} onClick={revise}>{busy?'Opening draft…':working?'Continue editing':'Edit quote'}</button>)}
  <button className="editor-tool-button" onClick={()=>go({ai:state.ai==='1'?'0':'1'})}>{state.ai==='1'?'Hide supplier pricing':'Supplier pricing'}</button>
  <EditorActionMenu label="Quote tools"><button type="button" onClick={()=>go({quote:'new',mode:'edit'})}>New draft</button>{selected && isAM && canDeleteDraftQuote(selected) && <button type="button" disabled={busy || supplierActive} onClick={()=>{setDeleteError('');setDeleteTarget(selected);}}>Delete draft revision</button>}</EditorActionMenu>
  </div>
- {selected && !creating && <p className="text-xs text-slate-500">{isTestQuote(selected)?'TEST · ':''}{selected.status}{!isDraftQuote(selected)?' · Saved customer version. Create a revision to edit.':''}</p>}
+ {selected && !creating && <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 space-y-1">
+  {isTestQuote(selected)?<p>TEST · Not for sending</p>:<>
+   <p>{customerVersion ? <>Customer currently sees <strong>{quoteReference(customerVersion)} · v{quoteRevision(customerVersion).revision}</strong> · {customerVersion.status}</> : 'Not sent to the customer yet.'}</p>
+   {working && <p>Working draft · v{quoteRevision(working).revision} · {working.id===selected.id?'You are editing this version.':'Unsent changes available.'} Changes stay private until sent.</p>}
+   {selected.id!==working?.id && selected.id!==customerVersion?.id && <p><strong>History · v{quoteRevision(selected).revision}</strong> · Saved earlier version.</p>}
+  </>}
+ </div>}
+
  {deleteTarget && <DeleteDraftDialog quote={deleteTarget} busy={busy} error={deleteError} onConfirm={removeDraft} onClose={()=>setDeleteTarget(null)}/>}
  {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
  <div className={state.ai==='1'?'grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px] items-start':''}><fieldset disabled={supplierActive} className="min-w-0 project-embedded order-2 xl:order-1">{supplierActive && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Supplier pricing is running. Draft editing is paused until it stops or asks for your input.</p>}
- {creating?<ProjectScope params={{id:state.quote==='blank'?'new':undefined,jobId:job.id}} search={`?jobId=${job.id}&customerId=${job.customerId}`} >{state.quote==='blank'?<QuoteBuilder embedded/>:<QuoteFromJob/>}</ProjectScope>:selected?<ProjectScope params={{id:selected.id,jobId:job.id}}>{state.mode==='edit' && isDraftQuote(selected)?<QuoteBuilder key={selected.id} embedded/>:<QuoteView key={selected.id} embedded/>}</ProjectScope>:<div className="rounded-xl border border-dashed border-slate-300 p-8 text-center"><h2 className="font-semibold">Prepare this project’s quote</h2><p className="mt-2 text-sm text-slate-500">Use the measure sheet, then obtain supplier pricing and review the draft here.</p><button className="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white" onClick={()=>go({quote:'new',mode:'edit'})}>Create draft from measurements</button></div>}
+ {creating?<ProjectScope params={{id:state.quote==='blank'?'new':undefined,jobId:job.id}} search={`?jobId=${job.id}&customerId=${job.customerId}`} >{state.quote==='blank'?<QuoteBuilder embedded/>:<QuoteFromJob/>}</ProjectScope>:selected?<ProjectScope params={{id:selected.id,jobId:job.id}}>{state.mode==='edit' && isDraftQuote(selected)?<QuoteBuilder key={selected.id} embedded/>:<QuoteView key={selected.id} embedded historical={selected.id!==customerVersion?.id && selected.status!=='Draft'}/>}</ProjectScope>:<div className="rounded-xl border border-dashed border-slate-300 p-8 text-center"><h2 className="font-semibold">Prepare this project’s quote</h2><p className="mt-2 text-sm text-slate-500">Use the measure sheet, then obtain supplier pricing and review the draft here.</p><button className="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white" onClick={()=>go({quote:'new',mode:'edit'})}>Create draft from measurements</button></div>}
  </fieldset>{state.ai==='1' && <aside aria-label="Supplier pricing assistant" className="order-1 xl:order-2 rounded-xl border border-amber-200 bg-white p-4 xl:sticky xl:top-44 max-h-[80dvh] overflow-y-auto"><div className="flex justify-between gap-2 mb-4"><h2 className="font-semibold">Supplier pricing</h2><button aria-label="Close supplier pricing" onClick={()=>go({ai:'0'})}>×</button></div><ProjectScope params={{jobId:job.id}}><QuoteAssistant embedded onActivityChange={setSupplierActive}/></ProjectScope></aside>}</div>
  </div>;
 }

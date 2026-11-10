@@ -1,3 +1,4 @@
+import {reportingQuotes} from '../lib/quoteVersions';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import {prioritiseToday,readStartPage} from '../lib/workflowOverview';
 import {useAuth} from '../contexts/AuthContext';
@@ -48,7 +49,7 @@ export default function Today() {
     const jobs      = getJobs();
     const customers = getCustomers();
     const eligible=projectReminderFilter(jobs);
-    const quotes    = getQuotes().filter(eligible);
+    const quotes    = reportingQuotes(getQuotes()).filter(eligible);
     const reqs      = getInstallRequests().filter(eligible);
     const installers= getInstallers();
     const reviews   = getReviewRequests();

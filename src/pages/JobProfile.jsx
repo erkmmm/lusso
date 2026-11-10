@@ -1,3 +1,4 @@
+import {reportingQuotes,quoteReference} from '../lib/quoteVersions';
 import {projectStatusLabel} from '../lib/projectLifecycle';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
@@ -85,7 +86,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
   const { done: installDone, total: installTotal } =
     installProgress(measureSheets.flatMap(ms => ms.lineItems || []));
   const activity     = getActivityByJob(id);
-  const quotes       = getQuotesByJob(id).filter(q => !q.deletedAt);
+  const quotes       = reportingQuotes(getQuotesByJob(id));
   const openNotes    = getNotes({ jobId: id }).filter(isTaskOpen).length;
 
   const [localTab,setLocalTab]=useState('overview');
@@ -463,7 +464,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                       }`} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-sm text-slate-800">{q.quoteNumber}</span>
+                          <span className="font-medium text-sm text-slate-800">{quoteReference(q)}</span>
                           <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
                             q.status === 'Accepted' ? 'bg-green-100 text-green-700' :
                             q.status === 'Sent'     ? 'bg-blue-100 text-blue-700' :

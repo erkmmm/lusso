@@ -1,3 +1,4 @@
+import {reportingQuotes,quoteReference} from '../lib/quoteVersions';
 import '../styles/dashboard.css';
 import { activeWorkStages, upcomingWork } from '../lib/dashboardOverview';
 import {projectReminderFilter} from '../lib/workflowOverview';
@@ -796,7 +797,7 @@ function RecentQuotes({ quotes, customers, navigate, lM }) {
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-3">
                   <span className="text-xs text-slate-400 truncate">
-                    {q.quoteNumber || '—'}{(q.updatedAt || q.createdAt) ? ` · ${format(parseISO(q.updatedAt || q.createdAt), 'd MMM')}` : ''}
+                    {quoteReference(q) || '—'}{(q.updatedAt || q.createdAt) ? ` · ${format(parseISO(q.updatedAt || q.createdAt), 'd MMM')}` : ''}
                   </span>
                   <span className={`text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap flex-shrink-0 ${QUOTE_STATUS_STYLE[q.status] || 'bg-slate-100 text-slate-600'}`}>
                     {q.status}
@@ -827,7 +828,7 @@ function RecentQuotes({ quotes, customers, navigate, lM }) {
                     onClick={() => navigate(`/quotes/${q.id}`)}
                     className="hover:bg-slate-50 transition-colors cursor-pointer"
                   >
-                    <td className="px-5 py-3 text-slate-500 whitespace-nowrap">{q.quoteNumber || '—'}</td>
+                    <td className="px-5 py-3 text-slate-500 whitespace-nowrap">{quoteReference(q) || '—'}</td>
                     <td className="px-5 py-3 font-medium text-slate-800 truncate max-w-40">{cust?.name || 'Customer'}</td>
                     <td className="px-5 py-3 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap"><Fig>{fmtCompact(lM(quoteTotal(q)))}</Fig></td>
                     <td className="px-5 py-3">
@@ -905,7 +906,7 @@ function computeFollowUps(quotes, dismissedIds = new Set(), now = Date.now()) {
       // export never said whether the customer opened them — so "never opened"
       // can't be inferred for them. Only quotes actually sent through Lusso
       // have firstOpenedAt/viewedAt.
-      const imported = q.source === 'Quotient Import' || (q.quoteNumber || '').startsWith('QNT-');
+      const imported = q.source === 'Quotient Import' || (quoteReference(q) || '').startsWith('QNT-');
       const opened   = !!(q.firstOpenedAt || q.viewedAt);
       const sentDays = Math.floor((now - new Date(q.sentAt).getTime()) / DAY);
       const expDays  = q.expiryDate ? Math.ceil((new Date(q.expiryDate).getTime() - now) / DAY) : null;
@@ -963,7 +964,7 @@ function FollowUps({
                     <span className="text-sm font-semibold text-slate-900 tabular-nums flex-shrink-0"><Fig>{fmtCompact(lM(quoteTotal(q)))}</Fig></span>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-3">
-                    <span className="text-xs text-slate-400 truncate">{q.quoteNumber || '—'} · sent {sentDays}d ago</span>
+                    <span className="text-xs text-slate-400 truncate">{quoteReference(q) || '—'} · sent {sentDays}d ago</span>
                     <span className="flex gap-1.5 flex-shrink-0">
                       {unopened && (
                         <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-600 flex items-center gap-1">
@@ -1321,7 +1322,8 @@ export default function Dashboard() {
     ...getQuotesFiltered(isAM, displayName).map(q => (q.salesperson || '').trim()),
   ].filter(Boolean))].sort();
   const jobs   = salesFilter === 'all' ? getJobsFiltered(isAM, displayName)   : getJobsFiltered(false, salesFilter);
-  const quotes = salesFilter === 'all' ? getQuotesFiltered(isAM, displayName) : getQuotesFiltered(false, salesFilter);
+  const reportableQuotes = reportingQuotes(getQuotesFiltered(isAM, displayName));
+  const quotes = salesFilter === 'all' ? reportableQuotes : reportableQuotes.filter(q => q.salesperson === salesFilter);
 
   const updateLarp = (v) => { setLarpMode(v); saveLarp(v); };
 
@@ -1698,7 +1700,7 @@ export default function Dashboard() {
       setFollowUpSent(prev => new Set(prev).add(q.id));
       window.dispatchEvent(new CustomEvent('lusso:toast', { detail: {
         message: unconfirmed
-          ? `Follow-up for ${q.quoteNumber} was accepted by the mail service but not confirmed.`
+          ? `Follow-up for ${quoteReference(q)} was accepted by the mail service but not confirmed.`
           : `Follow-up sent to ${customer.email}.`,
         type: unconfirmed ? 'info' : 'success',
       } }));
@@ -1717,7 +1719,7 @@ export default function Dashboard() {
     dismissQuoteFollowUp(q.id);
     setFollowUpTick(t => t + 1);
     window.dispatchEvent(new CustomEvent('lusso:toast', { detail: {
-      message: `${q.quoteNumber || 'Quote'} won't be suggested for follow-up again.`, type: 'success',
+      message: `${quoteReference(q) || 'Quote'} won't be suggested for follow-up again.`, type: 'success',
     } }));
   };
 
@@ -1787,7 +1789,7 @@ export default function Dashboard() {
         seasonality: { avg: seasonality.avg.map(v => lM(v)), years: seasonality.years },
         followUps: followUps.map(f => ({
           customer: customers.find(c => c.id === f.q.customerId)?.name || 'Customer',
-          quoteNumber: f.q.quoteNumber || '—',
+          quoteNumber: quoteReference(f.q) || '—',
           value: lM(quoteTotal(f.q)),
           sentDays: f.sentDays, expDays: f.expDays,
           unopened: f.unopened, expiring: f.expiring,

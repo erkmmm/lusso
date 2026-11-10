@@ -1,3 +1,4 @@
+import {reportingQuotes} from '../lib/quoteVersions';
 import {projectStatusLabel} from '../lib/projectLifecycle';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import {PROJECT_VIEWS,matchesProjectView} from '../lib/workflowOverview';
@@ -195,10 +196,11 @@ export default function Jobs() {
   // Recompute when quotes actually change, not just their count: a price edit
   // bumps the quote's updatedAt, so a signature of (count + newest updatedAt)
   // catches edits while staying cheap enough to skip on every keystroke.
-  const quotes = getQuotes().filter(q=>!q.deletedAt && !isTestQuote(q));
+  const allProjectQuotes = getQuotes().filter(q=>!q.deletedAt && !isTestQuote(q));
+  const quotes = reportingQuotes(allProjectQuotes);
   const workspaceSheets=new Map(),workspaceQuotes=new Map();
   for(const sheet of getMeasureSheets()){if(sheet.deletedAt)continue;if(!workspaceSheets.has(sheet.jobId))workspaceSheets.set(sheet.jobId,[]);workspaceSheets.get(sheet.jobId).push(sheet);}
-  for(const quote of quotes){if(!workspaceQuotes.has(quote.jobId))workspaceQuotes.set(quote.jobId,[]);workspaceQuotes.get(quote.jobId).push(quote);}
+  for(const quote of allProjectQuotes){if(!workspaceQuotes.has(quote.jobId))workspaceQuotes.set(quote.jobId,[]);workspaceQuotes.get(quote.jobId).push(quote);}
   const reminderEligible=projectReminderFilter(jobs);
   const quotesSig = quotes.length + '|' + quotes.reduce((m, q) => ((q.updatedAt || '') > m ? q.updatedAt : m), '');
   // Jobs whose quote has already lapsed — the Lapsed card links here.

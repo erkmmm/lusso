@@ -1,3 +1,4 @@
+import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
 import {Reorder} from 'motion/react';
 import QuoteContentDragItem from '../components/QuoteContentDragItem';
@@ -1278,6 +1279,7 @@ export default function QuoteBuilder({embedded=false}) {
   };
 
   const [form,setForm,workspaceDraft]=useWorkspaceQuoteForm(initForm,isEdit?getQuote(id):null);
+  const saveInFlight=useRef(null),savedIdentity=useRef(null);
   const draggedContent=useRef(null),attachmentInput=useRef(null),attachmentTarget=useRef(null);
   const [uploadingAttachment,setUploadingAttachment]=useState(false);
   useEffect(() => {
@@ -1711,29 +1713,32 @@ export default function QuoteBuilder({embedded=false}) {
   // Returns the saved quote object on success, null on failure.
   // Does NOT navigate — callers decide what to do after.
   const doSave = async (andSend = false) => {
+    if (saveInFlight.current) return saveInFlight.current;
     if (!validate()) return null;
+    const operation = async () => {
     setSaving(true);
     try {
       let q;
-      const existingQuote = getQuote(form.id);
+      const existingQuote = getQuote(savedIdentity.current || form.id);
+      if ((isEdit || savedIdentity.current) && !existingQuote) throw new Error('This quote could not be found. Reload before saving; your edits are kept on this device.');
       if(existingQuote)workspaceDraft.checkFresh(existingQuote);
       // Stamp the customer-facing name onto every line before it is stored.
       // The public quote page has no product-type list to compose one from —
       // a customer's browser has no localStorage copy — so the name is
       // snapshotted here alongside productNameSnapshot, for the same reason.
-      const saveForm = { ...form, lineItems: form.lineItems.map(li => ({
+      const saveForm = { ...form, ...(existingQuote?{id:existingQuote.id,quoteNumber:existingQuote.quoteNumber,revisionInfo:existingQuote.revisionInfo}:{}), lineItems: form.lineItems.map(li => ({
         ...li, displayName: describeLine(li, productTypes, wording),
       })) };
       if (existingQuote) {
         const now = new Date().toISOString();
         saveQuote({ ...saveForm, updatedAt: now });
-        addQuoteActivity(form.id, 'edited', 'Quote updated', form.salesperson || 'Admin');
-        q = getQuote(form.id);
+        addQuoteActivity(existingQuote.id, 'edited', 'Quote updated', form.salesperson || 'Admin');
+        q = getQuote(existingQuote.id);
       } else {
         const created = createQuote({ ...saveForm, status: 'Draft' });
         q = getQuote(created.id);
       }
-      if(q) { workspaceDraft.markSaved(q); setForm(q); setSavedForm(JSON.stringify(q)); }
+      if(q) { savedIdentity.current=q.id; workspaceDraft.markSaved(q); setForm(q); setSavedForm(JSON.stringify(q)); }
       if (q) {
         const entries = [];
         if (!existingQuote && !form.jobId && q.jobId) entries.push({ table: 'jobs', record: getJob(q.jobId) });
@@ -1770,6 +1775,9 @@ export default function QuoteBuilder({embedded=false}) {
       setSaving(false);
       return null;
     }
+    };
+    saveInFlight.current=operation();
+    try { return await saveInFlight.current; } finally { saveInFlight.current=null; }
   };
 
   // isDraft: true when creating a new quote or editing a Draft-status quote
@@ -1802,10 +1810,10 @@ export default function QuoteBuilder({embedded=false}) {
     if (q) {
       const email = getCustomer(q.customerId)?.email || 'customer';
       const msg = sendUnconfirmedRef.current
-        ? `Quote ${q.quoteNumber} was submitted, but delivery to ${email} wasn't confirmed.`
+        ? `Quote ${quoteReference(q)} was submitted, but delivery to ${email} wasn't confirmed.`
         : isDraft
-          ? `Quote ${q.quoteNumber} sent to ${email}!`
-          : `Quote ${q.quoteNumber} updated and re-sent to ${email}!`;
+          ? `Quote ${quoteReference(q)} sent to ${email}!`
+          : `Quote ${quoteReference(q)} updated and re-sent to ${email}!`;
       showToast(sendUnconfirmedRef.current ? 'error' : 'success', msg);
       setSendPreview(null);
       setTimeout(() => navigate(`/quotes/${q.id}`), 900);
@@ -1963,7 +1971,7 @@ export default function QuoteBuilder({embedded=false}) {
       </div>
       <EditorDrawer open={quotePanel==='details'} title="Quote details" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving} className="quote-builder">
         <div className="quote-tabs" aria-label="Quote detail sections">{['Customer','Pricing','Terms','Activity'].map(tab=><button key={tab} type="button" aria-pressed={overviewTab===tab} onClick={()=>setOverviewTab(tab)}>{tab}</button>)}</div>
-        <p className="mb-4 text-xs text-slate-500">{form.quoteNumber || 'New quote'} · {form.status || 'Draft'}</p>
+        <p className="mb-4 text-xs text-slate-500">{quoteReference(form) || 'New quote'} · v{quoteVersion(form).revision} · {form.status || 'Draft'}</p>
         {overviewTab==='Customer' && <div>        <div><p className="text-xs font-semibold mb-3">For</p><div className="quote-overview-card"><div className="space-y-4">
               {/* Customer search */}
               <div>

@@ -12,7 +12,7 @@ function handler(name,next,context){
 function fixture({existing=false,fail=false}={}){
  const events=[],quotes=new Map(),form={id:existing?'saved':'temporary',title:'Updated quote',lineItems:[{id:'line',price:3000}],salesperson:'Staff'};
  if(existing)quotes.set(form.id,{...form,title:'Old quote'});
- const context={setErrors:()=>{},form,user:{email:"staff@lusso.com.au"},isEdit:existing,validate:()=>true,setSaving:v=>events.push(['saving',v]),
+ const context={saveInFlight:{current:null},savedIdentity:{current:null},setErrors:()=>{},form,user:{email:"staff@lusso.com.au"},isEdit:existing,validate:()=>true,setSaving:v=>events.push(['saving',v]),
   getQuote:id=>quotes.get(id),workspaceDraft:{checkFresh:()=>events.push(['fresh']),markSaved:()=>{}},
   describeLine:()=> 'Blind',productTypes:[],wording:{},
   saveQuote:q=>{quotes.set(q.id,q);events.push(['save',q.id]);},addQuoteActivity:()=>{},
@@ -46,4 +46,20 @@ test('failed online save keeps a local draft and blocks both preview and deliver
 test('invalid quote cannot be saved, previewed or sent',async()=>{
  const f=fixture();f.context.validate=()=>false;await f.preview();
  assert.ok(!f.events.some(e=>['create','sync','preview','send'].includes(e[0])));
+});
+
+test('rapid repeated preview clicks share one create and one cloud save',async()=>{
+ const f=fixture();await Promise.all([f.preview(),f.preview(),f.preview()]);
+ assert.equal(f.events.filter(e=>e[0]==='create').length,1);
+ assert.equal(f.events.filter(e=>e[0]==='sync').length,1);assert.equal(f.quotes.size,1);
+});
+test('a missing edited record cannot silently become a new quote',async()=>{
+ const f=fixture({existing:true});f.quotes.clear();await f.preview();
+ assert.equal(f.quotes.size,0);assert.ok(!f.events.some(e=>e[0]==='create'));
+});
+
+test('saved identity is reused even before the form rerenders',async()=>{
+ const f=fixture();f.context.setForm=()=>{};await f.preview();await f.preview();
+ assert.equal(f.context.form.id,'temporary');assert.equal(f.events.filter(e=>e[0]==='create').length,1);
+ assert.deepEqual([...f.quotes.keys()],['created']);
 });
