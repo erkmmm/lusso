@@ -14,6 +14,6 @@ Render ordinary keyed card elements so their DOM remains mounted as parent state
 - All 36 alternatives in 12 groups passed in both 390px and desktop layouts after clearing each group.
 - Pulse hub on/off, keyboard Space, an 820px tablet layout and mobile contents navigation passed; selections in other groups remained intact.
 - Accepted, declined and expired fixtures kept their option controls disabled.
-- 24 existing quote/selection/tax/save/version/dashboard checks and full targeted CustomerQuotePage lint passed. The production build is required before deployment.
+- 24 existing quote/selection/tax/save/version/dashboard checks and full targeted CustomerQuotePage lint passed. The production build passed. Published 172935e and verified the matching live asset on the protected quote in non-tracking staff preview. The formerly failing phone-layout clear/select sequence and Pulse control both worked live. A final read-only check confirmed unchanged saved selections and line items, status Viewed, and no accepted timestamp.
 
 The local selection-review.html harness renders the actual customer page in staff-preview mode with Supabase and delivery disabled by the separate review configuration. Its committed fixture is fictional; the original protected quote response remains outside source control. No real quote was accepted, declined, sent, edited or ordered during verification. Phone/tablet checks are browser-width interaction tests, not physical-device testing.
