@@ -1,3 +1,4 @@
+import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
 import {Reorder} from 'motion/react';
 import QuoteContentDragItem from '../components/QuoteContentDragItem';
 import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
@@ -10,7 +11,8 @@ import {syncNow} from '../store/db';
 import { useQuoteSaveShortcut } from '../hooks/useQuoteSaveShortcut';
 import { createPortal } from 'react-dom';
 import QuoteLibraryDialog from '../components/QuoteLibraryDialog';
-import { AddQuoteText } from '../components/QuoteTextItems';
+import {scrollToEditorItem} from '../lib/editorNavigation';
+import {EditorActionMenu,EditorDrawer,EditorItemJump} from '../components/EditorTools';
 import '../styles/quote-builder.css';
 import useWorkspaceQuoteForm from '../hooks/useWorkspaceQuoteForm';
 import {isTestQuote} from '../lib/projectWorkspace';
@@ -26,9 +28,8 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   Plus, Trash2, ChevronDown, ChevronUp, Eye, Send, Save,
   FileText, DollarSign,
-  Package, ClipboardList, BookOpen, Sparkles, Check, Copy,
+  Package, ClipboardList, Sparkles, Check, Copy,
   AlertCircle, CheckCircle2, X, Loader2, Map, RefreshCw, Ruler,
-  Calculator,
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
@@ -483,67 +484,36 @@ function Section({ title, icon: Icon, children, defaultOpen = true }) {
  * a blind is, so quoting it at a flat sell price left it out of every margin
  * figure the business actually runs on.
  */
-function ItemCostInputs({ item, set }) {
-  return (
-    <div className="quote-item-costs" role="group" aria-label="Internal item costing">
-      {[
-        ['unitCostPrice', 'Material cost', '$', '0.00'],
-        ['labourCost', 'Labour cost', '$', '0.00'],
-        ['marginPercent', 'Margin', '%', String(DEFAULT_MARGIN_PERCENT)],
-      ].map(([field, label, unit, placeholder]) => (
-        <label key={field}>
-          <span className="quote-item-label">{label}{unit === '%' ? ' %' : ' / each'}</span>
-          <span className="quote-cost-input">
-            {unit === '$' && <span aria-hidden="true">$</span>}
-            <input aria-label={unit === '%' ? 'Margin %' : label} type="number" step="0.01" placeholder={placeholder}
-              value={item[field] ?? ''} onChange={e => set(field, e.target.value)} />
-            {unit === '%' && <span aria-hidden="true">%</span>}
-          </span>
-        </label>
-      ))}
-    </div>
-  );
+function ItemCostInput({ item, set, field, label, unit, placeholder }) {
+  return <label>
+    <span className="quote-item-label">{label}{unit === '%' ? ' %' : ' / each'}</span>
+    <span className="quote-cost-input">
+      {unit === '$' && <span aria-hidden="true">$</span>}
+      <input aria-label={unit === '%' ? 'Margin %' : label} type="number" step="0.01" placeholder={placeholder}
+        value={item[field] ?? ''} onChange={e => set(field, e.target.value)} />
+      {unit === '%' && <span aria-hidden="true">%</span>}
+    </span>
+  </label>;
 }
 
-function PricingFields({ item, set, pricing }) {
-  const { finalSell, lineTotal, grossProfit, gpPercent, totalCost, calcSell, preDiscountSell, discountTotal } = pricing;
-  return (
-    <div className="bg-slate-50 rounded-xl p-3 space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <FieldInput label="Supplier 🔒" value={item.supplier} onChange={v => set('supplier', v)} placeholder="e.g. Acmeda" />
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Calc. Sell Price</label>
-          <p className="text-sm text-slate-500 py-1.5">{fmt(calcSell)}</p>
-        </div>
-        <FieldInput label="Manual Sell Price (override)" value={item.manualSellPrice} onChange={v => set('manualSellPrice', v)} type="number" placeholder={`${fmt(calcSell)} (auto)`} prefix="$" />
-        <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Final Sell (ea)</label>
-          <p className="text-sm font-bold text-slate-800 py-1.5">{fmt(finalSell)}</p>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Line Total</label>
-          <p className="text-sm font-bold text-amber-700 py-1.5">{fmt(lineTotal)}</p>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <FieldInput label="Discount %" value={item.discountPercent} onChange={v => { set('discountPercent', v); if (v) set('discountAmount', ''); }} type="number" placeholder="0" />
-        <FieldInput label="or Discount $ (each)" value={item.discountAmount} onChange={v => { set('discountAmount', v); if (v) set('discountPercent', ''); }} type="number" placeholder="0.00" prefix="$" />
-        {discountTotal > 0 && (
-          <div className="col-span-2 flex items-center gap-2 text-xs text-amber-700 pt-6">
-            <span className="line-through text-slate-400">{fmt(preDiscountSell)}</span>
-            <span className="font-semibold">− {fmt(discountTotal)} off this line</span>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 pt-1.5 border-t border-slate-200">
-        <span className="text-xs text-slate-400">Cost: <span className="font-medium text-slate-600">{fmt(totalCost * (Number(item.quantity) || 1))}</span></span>
-        <span className="text-xs text-slate-400">GP: <span className={`font-semibold ${grossProfit * (Number(item.quantity) || 1) >= 0 ? 'text-green-600' : 'text-red-600'}`}>{fmt(grossProfit * (Number(item.quantity) || 1))}</span></span>
-        <span className="text-xs text-slate-400">GP%: <span className={`font-semibold ${gpPercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>{gpPercent.toFixed(1)}%</span></span>
-      </div>
-    </div>
-  );
+function ItemDiscount({ item, set }) {
+  const [unit,setUnit]=useState(item.discountAmount ? '$' : '%');
+  const field=unit==='%'?'discountPercent':'discountAmount';
+  const other=unit==='%'?'discountAmount':'discountPercent';
+  return <label className="block max-w-xs"><span className="quote-item-label">Discount / each</span><span className="flex gap-2">
+    <input aria-label="Item discount" className="quote-field" type="number" step="0.01" placeholder="0" value={item[field] ?? ''} onChange={e=>{set(field,e.target.value);set(other,'');}}/>
+    <select aria-label="Discount unit" className="quote-field" style={{width:72}} value={unit} onChange={e=>{const next=e.target.value;setUnit(next);set(next==='%'?'discountPercent':'discountAmount',item[field] ?? '');set(next==='%'?'discountAmount':'discountPercent','');}}><option value="%">%</option><option value="$">$</option></select>
+  </span></label>;
+}
+
+function ItemCostBreakdown({ item, pricing }) {
+  const quantity=Number(item.quantity)||1;
+  return <div className="grid grid-cols-2 gap-3 text-sm" aria-label="Cost breakdown">
+    <div>Total cost<strong className="block">{fmt(pricing.totalCost*quantity)}</strong></div>
+    <div>Gross profit<strong className="block">{fmt(pricing.grossProfit*quantity)} · {pricing.gpPercent.toFixed(1)}%</strong></div>
+    <div>Calculated price / each<strong className="block">{fmt(pricing.calcSell)}</strong></div>
+    <div>Final price / each<strong className="block">{fmt(pricing.finalSell)}</strong></div>
+  </div>;
 }
 
 // ─── RecipientsField ──────────────────────────────────────────────────────────
@@ -855,8 +825,9 @@ function MotorisationPanel({ lineItems, selectedIds, pricedItems, approval, onAd
 // ─── LineItemCard ─────────────────────────────────────────────────────────────
 
 function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDuplicate, canRemove, isExpanded, onToggle, inBlock, measureSheetId, navigate, onSaveToLibrary }) {
-  const [showSpecs, setShowSpecs] = useState(false);
-  const [showPricing, setShowPricing] = useState(true);
+  const [costToolsOpen, setCostToolsOpen] = useState(false);
+  const reducedMotion=useReducedMotion();
+  const [detailsAnimating,setDetailsAnimating]=useState(false);
 
   const set = (field, value) => onChange(item.id, field, value);
 
@@ -872,21 +843,31 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
   const blockers = costed?.blocked ? curtainBlockers(costed.warnings, { measureSheetId }) : [];
 
   const pricing = linePricing(item);
-  // Only what the collapsed row shows — the rest is PricingFields' business.
+  // Compact pricing remains editable; the drawer explains the calculation.
   const { lineTotal, discountTotal } = pricing;
 
-  const TYPE_COLORS = {
-    Required:         'bg-slate-100 text-slate-700 border-slate-200',
-    Optional:         'bg-amber-100 text-amber-700 border-amber-200',
-    'Multiple Choice':'bg-purple-100 text-purple-700 border-purple-200',
-    Part:             'bg-cyan-100 text-cyan-700 border-cyan-200',
-  };
+  const isPart=item.type==='Part';
+  const knownProduct=/curtain|blind|shutter|awning/i.test(item.productNameSnapshot || productType?.name || '');
+  const motorised=/motor|automat|battery|240\s*v/i.test([item.control,item.trackType,item.operationRequest,item.motorPower,item.productNameSnapshot].join(' '));
+  const specFields=[
+    ['Control','control',CONTROL_OPTIONS],['Return','returnSide',RETURN_OPTIONS],
+    ['Motor Side','motorSide',MOTOR_SIDE_OPTIONS],['Fixing','fixing',FIXING_OPTIONS],
+    ['Heading','heading',HEADING_OPTIONS,'curtain'],['Hem','hem',HEM_OPTIONS,'curtain'],
+    ['Track Colour','trackColour',TRACK_COLOUR_OPTIONS],
+    ['Bottom Rail Colour','baseBarColour',BASE_BAR_COLOUR_OPTIONS,'blind'],
+    ['Bottom Rail Type','baseBarType',BASE_BAR_TYPE_OPTIONS,'blind'],
+    ['Chain Colour','chainColour',CHAIN_COLOUR_OPTIONS,'blind'],
+  ].filter(([,field,,kind])=>{
+    if(item[field] || !knownProduct)return true;
+    if(field==='motorSide')return motorised;
+    if(field==='chainColour' && motorised)return false;
+    return !kind || (kind==='curtain'?isCurtain:!isCurtain);
+  });
 
   return (
-    <div className={`quote-item${isExpanded ? ' quote-item-expanded' : ''}`} role="group" aria-label={`Price item: ${describeLine(item, productTypes, wording) || 'New item'}`}>
+    <div data-quote-item={item.id} className={`quote-item${isExpanded ? ' quote-item-expanded' : ''}`} role="group" aria-label={`Price item: ${describeLine(item, productTypes, wording) || 'New item'}`}>
       <div className="quote-item-header">
         <div className="quote-item-identity">
-          <span className="quote-item-room">{item.location || 'General'}</span>
           <span className="quote-item-heading">{describeLine(item, productTypes, wording) || 'New price item'}</span>
         </div>
         <div className="quote-item-header-total">
@@ -900,77 +881,38 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
         </div>
       </div>
       <div className="quote-item-main">
-        <div className="quote-item-copy">
+        <div className="quote-item-copy">{isExpanded?<>
           <input aria-label="Item name" className="quote-item-title" placeholder="Name this item, or choose from the library…" value={item.customName ?? describeLine(item, productTypes, wording)} onChange={e => set('customName', e.target.value)}/>
           <textarea aria-label="Item description" className="quote-item-description" rows={2} placeholder="Description the customer sees…" value={item.description || ''} onChange={e => set('description', e.target.value)}/>
+        </>:<p className="quote-item-description-summary">{item.description || 'No customer description yet.'}</p>}</div>
+        <div className="quote-item-pricing">
+          <div className="quote-item-costs" role="group" aria-label="Internal item costing">
+            <ItemCostInput item={item} set={set} field="unitCostPrice" label="Material cost" unit="$" placeholder="0.00"/>
+            <ItemCostInput item={item} set={set} field="labourCost" label="Labour cost" unit="$" placeholder="0.00"/>
+          </div>
+          <div className="quote-item-selling">
+            <label><span className="quote-item-label">Quantity</span><input aria-label="Item quantity" className="quote-field" type="number" min="1" step="1" value={item.quantity} onChange={e => set('quantity', e.target.value)}/></label>
+            <ItemCostInput item={item} set={set} field="marginPercent" label="Margin" unit="%" placeholder={String(DEFAULT_MARGIN_PERCENT)}/>
+            <label><span className="quote-item-label">Price / each</span><input aria-label="Item unit price" className="quote-field" type="number" step="0.01" placeholder={pricing.preDiscountSell.toFixed(2)} value={item.manualSellPrice ?? ''} onChange={e => set('manualSellPrice', e.target.value)}/></label>
+          </div>
         </div>
-        <label><span className="quote-item-label">Quantity</span><input aria-label="Item quantity" className="quote-field" type="number" min="1" step="1" value={item.quantity} onChange={e => set('quantity', e.target.value)}/></label>
-        <label><span className="quote-item-label">Price / each</span><input aria-label="Item unit price" className="quote-field" type="number" step="0.01" placeholder={pricing.preDiscountSell.toFixed(2)} value={item.manualSellPrice ?? ''} onChange={e => set('manualSellPrice', e.target.value)}/></label>
       </div>
-      <ItemCostInputs item={item} set={set} />
       <div className="quote-item-tools">
-        <button type="button" aria-expanded={isExpanded} onClick={onToggle} className="inline-flex items-center gap-1">{isExpanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>} {isExpanded ? 'Hide item details' : 'Product, measurements & costing'}</button>
-        <button type="button" onClick={() => onSaveToLibrary(item)} className="inline-flex items-center gap-1"><BookOpen size={13}/> Save to Price Library</button>
-        {item.customName && (item.pricedItemId || item.productTypeId) && <button type="button" onClick={() => set('customName', null)} className="text-slate-400">Use product name</button>}
+        <button type="button" aria-expanded={isExpanded} onClick={onToggle} className="inline-flex items-center gap-1">{isExpanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>} {isExpanded ? 'Close item details' : 'Edit item'}</button>
+        <EditorActionMenu label="Item actions" className="editor-item-menu">
+          <button type="button" onClick={()=>setCostToolsOpen(true)}>Cost breakdown{isCurtain || item.pricePerSqm ? ' & calculators' : ''}</button>
+          <button type="button" onClick={()=>onSaveToLibrary(item)}>Save to Price Library</button>
+          {item.customName && (item.pricedItemId || item.productTypeId) && <button type="button" onClick={()=>set('customName',null)}>Use product name</button>}
+        </EditorActionMenu>
+        {(isCurtain || item.pricePerSqm) && <button type="button" onClick={()=>setCostToolsOpen(true)}>{isCurtain?'Curtain calculator':'Area pricing'}</button>}
         {item.type !== 'Required' && !inBlock && <span className="text-slate-500">{item.type}</span>}
       </div>
       {blockers.length > 0 && <div className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"><span className="font-medium">{costed?.labourPriced ? 'Material pricing needs attention: ' : 'Pricing needs attention: '}</span>{blockers.map(b => b.what + (b.detail ? ` ${b.detail}` : '')).join(' · ')}{blockers.filter(b => b.href).map(b => <button key={b.code} type="button" onClick={() => navigate(b.href)} className="ml-2 underline">{b.fixLabel}</button>)}</div>}
-      {/* Body — only shown when expanded */}
-      {isExpanded && item.type === 'Part' && (
-        <div className="quote-item-details space-y-4">
-          {/* Type toggle strip */}
-          <div className="flex flex-wrap gap-1.5">
-            {QUOTE_ITEM_TYPES.map(t => (
-              <button key={t} type="button" onClick={() => set('type', t)}
-                className={`text-[11px] font-medium px-2.5 py-1 rounded-full border transition-colors ${item.type === t ? TYPE_COLORS[t] : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>
-                {t}
-              </button>
-            ))}
-          </div>
-          {/* Part name */}
-          <FieldInput label="Part / Accessory Name" value={item.productNameSnapshot} onChange={v => set('productNameSnapshot', v)} placeholder="e.g. Acmeda Automate WiFi Hub" />
-          {/* Description */}
-          <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">Description (customer-facing)</label>
-            <input value={item.description} onChange={e => set('description', e.target.value)}
-              placeholder="e.g. Acmeda Automate Pulse WiFi Hub"
-              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
-          </div>
-          {/* Qty + taxable */}
-          <div className="grid grid-cols-2 gap-3">
-            <FieldInput label="Qty" value={item.quantity} onChange={v => set('quantity', v)} type="number" placeholder="1" />
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Taxable</label>
-              <button type="button" onClick={() => set('taxable', !item.taxable)}
-                className={`text-xs px-3 py-1.5 rounded-lg border font-medium transition-colors ${item.taxable ? 'bg-green-50 border-green-300 text-green-700' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
-                {item.taxable ? 'GST Applicable' : 'GST Free'}
-              </button>
-            </div>
-          </div>
-          {/* A part is bought and resold like anything else on the quote, so it
-              gets the same cost/margin panel. It only ever had a flat sell
-              price, which left every part invisible to the margin figures the
-              rest of the quote is judged on. */}
-          <PricingFields item={item} set={set} pricing={pricing} />
-        </div>
-      )}
-
-      {isExpanded && item.type !== 'Part' && <div className="quote-item-details space-y-4">
-        {/* Item type toggle */}
-        <div className="flex flex-wrap gap-1.5">
-          {QUOTE_ITEM_TYPES.map(t => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => set('type', t)}
-              className={`text-[11px] font-medium px-2.5 py-1 rounded-full border transition-colors ${
-                item.type === t ? TYPE_COLORS[t] : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+      <AnimatePresence initial={false}>
+      {isExpanded && <motion.div key="item-details" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} transition={{duration:reducedMotion?0:.22,ease:[.22,1,.36,1]}} inert={!isExpanded || undefined} onAnimationStart={()=>setDetailsAnimating(true)} onAnimationComplete={()=>setDetailsAnimating(false)} style={{overflow:detailsAnimating?'hidden':'visible'}}>
+      <div className="quote-item-details space-y-4">
+        <label className="block max-w-xs"><span className="quote-item-label">Quote option</span><select aria-label="Quote option" className="quote-field" value={item.type} onChange={e=>set('type',e.target.value)}>{QUOTE_ITEM_TYPES.map(t=><option key={t} value={t}>{t==='Multiple Choice'?'Choice':t}</option>)}</select></label>
+        {isPart ? <FieldInput label="Part / Accessory Name" value={item.productNameSnapshot} onChange={v=>set('productNameSnapshot',v)} placeholder="e.g. Acmeda Automate WiFi Hub"/> : <>
         {/* Row 1: Location + Product */}
         <div className="grid grid-cols-2 gap-3">
           <DeferredInput label="Location / Room" value={item.location}
@@ -1029,84 +971,22 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
         </div>
 
         {/* Row 2: Qty + Width + Drop + Fabric */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <FieldInput label="Qty" value={item.quantity} onChange={v => set('quantity', v)} type="number" placeholder="1" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <FieldInput label="Width (mm)" value={item.widthMm} onChange={v => set('widthMm', v)} type="number" placeholder="1800" />
           <FieldInput label="Drop (mm)" value={item.dropMm} onChange={v => set('dropMm', v)} type="number" placeholder="2400" />
           <FieldInput label="Fabric / Colour" value={item.fabricColour} onChange={v => set('fabricColour', v)} placeholder="Arctic White" />
         </div>
 
-        {/* Specs toggle */}
-        <button
-          type="button"
-          onClick={() => setShowSpecs(s => !s)}
-          className="text-xs text-amber-600 hover:text-amber-700 flex items-center gap-1 font-medium"
-        >
-          {showSpecs ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          {showSpecs ? 'Hide specifications' : 'Show specifications'}
-        </button>
-
-        {showSpecs && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3">
-            <SpecSelect label="Control" value={item.control} onChange={v => set('control', v)} options={CONTROL_OPTIONS} />
-            <SpecSelect label="Return" value={item.returnSide} onChange={v => set('returnSide', v)} options={RETURN_OPTIONS} />
-            <SpecSelect label="Motor Side" value={item.motorSide} onChange={v => set('motorSide', v)} options={MOTOR_SIDE_OPTIONS} />
-            <SpecSelect label="Fixing" value={item.fixing} onChange={v => set('fixing', v)} options={FIXING_OPTIONS} />
-            <SpecSelect label="Heading" value={item.heading} onChange={v => set('heading', v)} options={HEADING_OPTIONS} />
-            <SpecSelect label="Hem" value={item.hem} onChange={v => set('hem', v)} options={HEM_OPTIONS} />
-            <SpecSelect label="Track Colour" value={item.trackColour} onChange={v => set('trackColour', v)} options={TRACK_COLOUR_OPTIONS} />
-            <SpecSelect label="Bottom Rail Colour" value={item.baseBarColour} onChange={v => set('baseBarColour', v)} options={BASE_BAR_COLOUR_OPTIONS} />
-            <SpecSelect label="Bottom Rail Type" value={item.baseBarType} onChange={v => set('baseBarType', v)} options={BASE_BAR_TYPE_OPTIONS} />
-            <SpecSelect label="Chain Colour" value={item.chainColour} onChange={v => set('chainColour', v)} options={CHAIN_COLOUR_OPTIONS} />
-          </div>
-        )}
-
-        {/* Pricing toggle */}
-        <button
-          type="button"
-          onClick={() => setShowPricing(s => !s)}
-          className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1 font-medium"
-        >
-          {showPricing ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          {showPricing ? 'Hide pricing' : 'Show pricing'}
-        </button>
-
-        {showPricing && (
-          <div className="space-y-3">
-            <PricingFields item={item} set={set} pricing={pricing} />
-            {/* Curtain cost calculator — the Excel workbook, inline. Shown on
-                every curtain line, measured or not: a line missing its drop is
-                the one that most needs to say so, and hiding the panel there
-                made the whole feature invisible on real quotes. */}
-            {isCurtain && <CurtainCostPanel item={item} set={set} />}
-
-            {/* $/m² calculator — shown when item has a per-sqm rate and dimensions are set */}
-            {item.pricePerSqm && item.widthMm && item.dropMm && (() => {
-              const w = Number(item.widthMm);
-              const d = Number(item.dropMm);
-              const sqm = w * d / 1_000_000;
-              const calc = Math.round(sqm * Number(item.pricePerSqm) * 100) / 100;
-              return (
-                <div className="flex items-center gap-2 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2 text-xs">
-                  <span className="text-violet-500">$/m² price:</span>
-                  <span className="font-bold text-violet-800">{fmt(calc)}</span>
-                  <span className="text-violet-400 hidden sm:inline">
-                    ({w}mm × {d}mm = {sqm.toFixed(3)}m² × ${item.pricePerSqm}/m²)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => set('manualSellPrice', String(calc))}
-                    className="ml-auto flex-shrink-0 bg-violet-500 hover:bg-violet-400 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-colors"
-                  >
-                    Use this price
-                  </button>
-                </div>
-              );
-            })()}
-
-          </div>
-        )}
-
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Product specifications">
+          {specFields.map(([label,field,options])=><SpecSelect key={field} label={label} value={item[field]} onChange={v=>set(field,v)} options={options}/>)}
+        </div>
+        </>}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <FieldInput label="Supplier (internal)" value={item.supplier} onChange={v=>set('supplier',v)} placeholder="e.g. FHA"/>
+          <ItemDiscount item={item} set={set}/>
+        </div>
+        {isPart && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={item.taxable!==false} onChange={e=>set('taxable',e.target.checked)}/>GST applicable</label>}
+        <details className="quote-item-notes"><summary>Notes{item.customerNotes || item.internalNotes ? ' · added' : ''}</summary><div className="pt-3">
         {/* Notes */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -1131,6 +1011,7 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
           </div>
         </div>
 
+        </div></details>
         {/* Multiple choice group ID if type is Multiple Choice */}
         {item.type === 'Multiple Choice' && (
           <div className="space-y-2">
@@ -1177,7 +1058,36 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
             </label>
           </div>
         )}
-      </div>}
+      </div></motion.div>}
+      </AnimatePresence>
+      <EditorDrawer open={costToolsOpen} title="Cost breakdown & calculators" onClose={()=>setCostToolsOpen(false)}>
+        <ItemCostBreakdown item={item} pricing={pricing}/>
+            {isCurtain && <CurtainCostPanel item={item} set={set} />}
+
+            {/* $/m² calculator — shown when item has a per-sqm rate and dimensions are set */}
+            {item.pricePerSqm && item.widthMm && item.dropMm && (() => {
+              const w = Number(item.widthMm);
+              const d = Number(item.dropMm);
+              const sqm = w * d / 1_000_000;
+              const calc = Math.round(sqm * Number(item.pricePerSqm) * 100) / 100;
+              return (
+                <div className="flex items-center gap-2 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2 text-xs">
+                  <span className="text-violet-500">$/m² price:</span>
+                  <span className="font-bold text-violet-800">{fmt(calc)}</span>
+                  <span className="text-violet-400 hidden sm:inline">
+                    ({w}mm × {d}mm = {sqm.toFixed(3)}m² × ${item.pricePerSqm}/m²)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => set('manualSellPrice', String(calc))}
+                    className="ml-auto flex-shrink-0 bg-violet-500 hover:bg-violet-400 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-colors"
+                  >
+                    Use this price
+                  </button>
+                </div>
+              );
+            })()}
+      </EditorDrawer>
     </div>
   );
 }
@@ -1381,7 +1291,9 @@ export default function QuoteBuilder({embedded=false}) {
   // the send — read by handleSaveAndSend so the toast doesn't over-promise.
   const sendUnconfirmedRef      = useRef(false);
   const [savedForm, setSavedForm] = useState(() => JSON.stringify(isEdit ? getQuote(id) : null));
-  const [overviewTab, setOverviewTab] = useState('Overview');
+  const [overviewTab, setOverviewTab] = useState('Customer');
+  const [quotePanel,setQuotePanel]=useState(null);
+  const pendingJump=useRef(null);
   const [libraryLine, setLibraryLine] = useState(null);
   const projectSite=getJob(form?.jobId)?.siteAddress || getCustomer(form?.customerId)?.address || '';
   const previousSite=useRef(projectSite);
@@ -1392,7 +1304,6 @@ export default function QuoteBuilder({embedded=false}) {
   const [sendPreview, setSendPreview] = useState(null);
   const [showSavedItems, setShowSavedItems] = useState(false);
   const [itemLibSearch, setItemLibSearch]   = useState('');
-  const [showTemplates, setShowTemplates]   = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
 
   // New state
@@ -1418,12 +1329,13 @@ export default function QuoteBuilder({embedded=false}) {
     next.has(itemId) ? next.delete(itemId) : next.add(itemId);
     return next;
   });
-  const expandItem  = (itemId) => setExpandedItems(prev => new Set([...prev, itemId]));
+  const expandItem = itemId=>{pendingJump.current={attribute:'data-quote-item',id:itemId};setQuotePanel(null);setExpandedItems(prev=>new Set([...prev,itemId]));};
 
   const editorRef = useRef(null);
   const saveButtonRef = useRef(null);
   useQuoteSaveShortcut(editorRef, saveButtonRef, Boolean(form) && !nakedNewQuote && !sendPreview && !libraryLine);
 
+  useEffect(()=>{if(pendingJump.current){const {attribute,id}=pendingJump.current;pendingJump.current=null;requestAnimationFrame(()=>scrollToEditorItem(editorRef.current,attribute,id));}},[expandedItems]);
   // Redirecting a bare /quotes/new to the project flow — render nothing.
   if (nakedNewQuote) return null;
 
@@ -1547,6 +1459,7 @@ export default function QuoteBuilder({embedded=false}) {
     const newItem = EMPTY_PART_ITEM(preset);
     newItem.sortOrder = form.lineItems.length;
     setForm(f => ({ ...f, lineItems: [...f.lineItems, newItem] }));
+    expandItem(newItem.id);
   };
 
   // ─── Motorisation accessories: answering the ask ───────────────────────────
@@ -1607,11 +1520,13 @@ export default function QuoteBuilder({embedded=false}) {
    * their location: another option for window B is still window B.
    */
   const duplicateLineItem = (itemId) => {
+    const copyId=uuidv4();
+    expandItem(copyId);
     setForm(f => {
       const idx = f.lineItems.findIndex(li => li.id === itemId);
       if (idx < 0) return f;
       const src = f.lineItems[idx];
-      const copy = { ...src, id: uuidv4() };
+      const copy = { ...src, id: copyId };
       // The copy is a new window, not the one that was measured — keeping the
       // link would have two quote lines claiming the same measure-sheet item.
       copy.measureSheetLineItemId = null;
@@ -1703,7 +1618,7 @@ export default function QuoteBuilder({embedded=false}) {
       depositType: tpl.depositType || f.depositType,
       depositValue: tpl.depositValue || f.depositValue,
     }));
-    setShowTemplates(false);
+    setQuotePanel(null);
   };
 
   const validate = () => {
@@ -1714,6 +1629,7 @@ export default function QuoteBuilder({embedded=false}) {
     if (form.lineItems.some(item => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) e.quantity = 'Each price item needs a quantity greater than zero.';
     if (form.lineItems.some(item => item.manualSellPrice !== '' && item.manualSellPrice != null && !Number.isFinite(Number(item.manualSellPrice)))) e.price = 'Enter a valid number for each item price.';
     setErrors(e);
+    if(e.customerId)setQuotePanel('details');
     return Object.keys(e).length === 0;
   };
 
@@ -1775,6 +1691,7 @@ export default function QuoteBuilder({embedded=false}) {
     });
     setForm(f => ({ ...f, lineItems: [...f.lineItems, ...newLines] }));
     setMsSelection(new Set());
+    if(newLines.length)expandItem(newLines[0].id);
   };
 
   const toggleMsItem = (id) => {
@@ -1966,6 +1883,14 @@ export default function QuoteBuilder({embedded=false}) {
     form.motorisationApproval
   );
 
+  function addTextItem(){
+    const item={id:uuidv4(),heading:'',body:''};pendingJump.current={attribute:'data-quote-content',id:`text:${item.id}`};setExpandedItems(value=>new Set(value));
+    setForm(value=>{const next={...value,textItems:[...(value.textItems || []),item]};return {...next,...reorderQuoteContent(next,[...quoteContentRows(value).map(row=>row.key),`text:${item.id}`])};});
+  }
+  function jumpToQuoteItem(key){
+    const row=contentRows.find(row=>row.key===key);if(!row)return;
+    scrollToEditorItem(editorRef.current,row.kind==='price'?'data-quote-item':'data-quote-content',row.kind==='price'?row.entry.items[0].id:key);
+  }
   const filteredCustomers = customers.filter(c =>
     searchMatchAnywhere([c.name, c.email, c.secondaryEmail, c.phone], customerSearch));
 
@@ -2010,41 +1935,37 @@ export default function QuoteBuilder({embedded=false}) {
 
       {workspaceDraft.conflict && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 mb-4 text-sm"><p>A newer saved draft is loaded. An older unsaved copy is kept on this browser.</p><div className="mt-2 flex gap-3"><button onClick={workspaceDraft.download} className="underline">Download unsaved copy</button><button onClick={workspaceDraft.discard} className="underline">Discard older copy</button></div></div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
-      <div className="quote-toolbar">
-        <button type="button" className="quote-primary" disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} {isDraft ? 'Preview & Send' : 'Preview & Re-send'}</button>
-        <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={saving} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save Now</button>
-        <span role="status" className="text-xs text-slate-500">{saving ? 'Saving…' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span>
-        <span className="flex-1"/>
-        <details className="relative"><summary className="quote-secondary cursor-pointer">Actions <ChevronDown size={13}/></summary><div className="absolute right-0 top-full mt-2 bg-white border border-slate-200 rounded p-3 w-72 shadow-lg z-40 space-y-3"><button type="button" onClick={handlePreview} className="quote-secondary w-full"><Eye size={13}/> Customer Preview</button>          {/* Template bar */}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setShowTemplates(t => !t)}
-              className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"
-            >
-              <BookOpen size={13} /> Use Template
-            </button>
-            {showTemplates && (
-              <div className="flex gap-2 flex-wrap">
-                {templates.map(tpl => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => applyTemplate(tpl)}
-                    className="flex items-center gap-1 text-xs font-medium px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100"
-                  >
-                    <Sparkles size={11} /> {tpl.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-</div></details>
+      <div className="quote-toolbar editor-toolbar" aria-label="Quote tools">
+        <button type="button" className="quote-primary" aria-label={isDraft?'Preview & Send':'Preview & Re-send'} disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} <span className="hidden sm:inline">{isDraft ? 'Preview & Send' : 'Preview & Re-send'}</span><span className="sm:hidden">Preview</span></button>
+        <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={saving} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
+        <EditorActionMenu label="Add item" icon={Plus}>
+          <button type="button" onClick={addLineItem}>Priced item</button>
+          <button type="button" onClick={()=>{setShowSavedItems(true);setItemLibSearch('');}}>From item library</button>
+          <button type="button" onClick={()=>{setShowMsImport(true);setQuotePanel('measurements');}}>From measure sheet</button>
+          <hr/>
+          <button type="button" onClick={addTextItem}>Text item</button>
+          <button type="button" disabled={uploadingAttachment} onClick={()=>attachTo(null)}>{uploadingAttachment?'Uploading…':'Attachment'}</button>
+          <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
+        </EditorActionMenu>
+        <button type="button" className="quote-secondary quote-details-trigger" onClick={()=>setQuotePanel('details')}>Quote details</button>
+        <EditorActionMenu label="More">
+          <button type="button" onClick={()=>setQuotePanel('details')}>Quote details</button>
+          <button type="button" onClick={handlePreview}>Customer preview</button>
+          <button type="button" onClick={()=>setQuotePanel('introduction')}>Introduction message</button>
+          <button type="button" onClick={()=>setQuotePanel('plan')}>Plan attachment</button>
+          <button type="button" onClick={()=>setQuotePanel('templates')}>Use template</button>
+          {form.lineItems.some(li=>isCurtainProduct(li.productNameSnapshot)) && <button type="button" onClick={costAllCurtains}>Cost curtains</button>}
+          <hr/>
+          <button type="button" onClick={()=>setExpandedItems(new Set(form.lineItems.map(item=>item.id)))}>Expand all item details</button>
+          <button type="button" onClick={()=>setExpandedItems(new Set())}>Collapse all item details</button>
+        </EditorActionMenu>
+        <EditorItemJump label="Go to quote item" items={contentRows.map(row=>({id:row.key,label:row.kind==='price'?`${row.entry.items[0].location || row.room} · ${row.entry.items[0].customName || row.entry.items[0].productNameSnapshot || 'Priced item'}`:row.item.heading || row.item.name || (row.kind==='text'?'Text item':'Attachment')}))} onJump={jumpToQuoteItem}/>
+        <div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving…' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div>
       </div>
-      {Object.keys(errors).length > 0 && <div role="alert" className="bg-red-50 border border-red-200 p-4 text-sm text-red-700">{Object.values(errors).map((error, i) => <p key={i}>{error}</p>)}</div>}
-      <div className="quote-overview">
-        <div><p className="text-xs font-semibold mb-3">For</p><div className="quote-overview-card"><div className="space-y-4">
+      <EditorDrawer open={quotePanel==='details'} title="Quote details" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving} className="quote-builder">
+        <div className="quote-tabs" aria-label="Quote detail sections">{['Customer','Pricing','Terms','Activity'].map(tab=><button key={tab} type="button" aria-pressed={overviewTab===tab} onClick={()=>setOverviewTab(tab)}>{tab}</button>)}</div>
+        <p className="mb-4 text-xs text-slate-500">{form.quoteNumber || 'New quote'} · {form.status || 'Draft'}</p>
+        {overviewTab==='Customer' && <div>        <div><p className="text-xs font-semibold mb-3">For</p><div className="quote-overview-card"><div className="space-y-4">
               {/* Customer search */}
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1.5">Customer *</label>
@@ -2118,13 +2039,8 @@ export default function QuoteBuilder({embedded=false}) {
                 />
               </div>
             </div>
-          <div className="mt-4"><label className="block text-xs text-slate-500 mb-1">From</label><select aria-label="From salesperson" className="quote-field" value={form.salesperson} onChange={e => set('salesperson', e.target.value)}><option value="">Select staff member…</option>{form.salesperson && !staff.some(person => person.fullName === form.salesperson) && <option value={form.salesperson}>{form.salesperson}</option>}{staff.map(person => <option key={person.id} value={person.fullName}>{person.fullName}</option>)}</select></div></div></div>
-        <div>
-          <div className="flex items-center justify-between"><div className="quote-tabs">{['Overview', 'All Activity', 'Settings'].map(tab => <button key={tab} type="button" aria-pressed={overviewTab === tab} onClick={() => setOverviewTab(tab)}>{tab}</button>)}</div><strong className="text-sm">{fmt(totals.total)}</strong></div>
-          <div className="quote-overview-card">
-            {overviewTab === 'Overview' && <><div className="flex justify-between gap-3 border-b border-slate-200 pb-4"><h1 className="text-xl font-semibold text-slate-800">{form.status || 'Draft'}</h1><span className="text-sm text-slate-500">{form.quoteNumber || 'New quote'}</span></div><div className="flex flex-wrap gap-2 items-center mt-4 text-xs text-slate-500"><span>Settings applied:</span><button type="button" className="quote-secondary" onClick={() => setOverviewTab('Settings')}>{form.includesGST ? 'Tax Exclusive (Inclusive Total)' : 'GST Free'}</button><button type="button" className="quote-secondary" onClick={() => setOverviewTab('Settings')}>{form.priceDisplay === 'quote-total' ? 'Quote total only' : form.priceDisplay === 'item-totals' ? 'Item totals only' : 'Prices, quantities and totals'}</button></div></>}
-            {overviewTab === 'All Activity' && <div className="space-y-3">{form.activity?.length ? [...form.activity].reverse().map((entry, i) => <div key={entry.id || i} className="text-sm border-b border-slate-100 pb-2"><p>{entry.note || entry.type}</p><p className="text-xs text-slate-400 mt-1">{entry.user}{entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString('en-AU')}` : ''}</p></div>) : <p className="text-sm text-slate-500">No recorded activity yet.</p>}</div>}
-            {overviewTab === 'Settings' && <div>              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="mt-4"><label className="block text-xs text-slate-500 mb-1">From</label><select aria-label="From salesperson" className="quote-field" value={form.salesperson} onChange={e => set('salesperson', e.target.value)}><option value="">Select staff member…</option>{form.salesperson && !staff.some(person => person.fullName === form.salesperson) && <option value={form.salesperson}>{form.salesperson}</option>}{staff.map(person => <option key={person.id} value={person.fullName}>{person.fullName}</option>)}</select></div></div></div>          <label className="quote-overview-card block mt-4 text-xs text-slate-500">Private note<textarea aria-label="Private note" value={form.internalNotes || ''} onChange={e => set('internalNotes', e.target.value)} placeholder="Add a private note…" rows={2} className="quote-field mt-2"/></label></div>}
+            {overviewTab === 'Pricing' && <div>              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-500 mb-1.5">Salesperson</label>
                   <select value={form.salesperson} onChange={e => set('salesperson', e.target.value)}
@@ -2246,13 +2162,34 @@ export default function QuoteBuilder({embedded=false}) {
           </Section>
 
 </div>}
-          </div>
-          <label className="quote-overview-card block mt-4 text-xs text-slate-500">Private note<textarea aria-label="Private note" value={form.internalNotes || ''} onChange={e => set('internalNotes', e.target.value)} placeholder="Add a private note…" rows={2} className="quote-field mt-2"/></label>
-        </div>
-      </div>
-      <div className="quote-document">
-        <input aria-label="Quote title" className="quote-document-title" value={form.title} onChange={e => set('title', e.target.value)} placeholder="Title of quote"/>
-        <div className="space-y-4 mb-6">              <div>
+            {overviewTab === 'Activity' && <div className="space-y-3">{form.activity?.length ? [...form.activity].reverse().map((entry, i) => <div key={entry.id || i} className="text-sm border-b border-slate-100 pb-2"><p>{entry.note || entry.type}</p><p className="text-xs text-slate-400 mt-1">{entry.user}{entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString('en-AU')}` : ''}</p></div>) : <p className="text-sm text-slate-500">No recorded activity yet.</p>}</div>}
+        {overviewTab==='Terms' && <div className="space-y-4">          <Section title="To place your order & payment" icon={DollarSign} defaultOpen>
+            <div className="space-y-4 text-sm text-slate-600 whitespace-pre-wrap">
+              {settings.orderTerms && <p>{settings.orderTerms}</p>}
+              {settings.termsOfTrade && <p>{settings.termsOfTrade}</p>}
+              {(settings.paymentDetails?.bsb || settings.paymentDetails?.accountNumber) && <div><h3 className="font-semibold text-slate-800 mb-2">Direct deposit</h3><p>{settings.paymentDetails.accountName}</p><p>BSB: {settings.paymentDetails.bsb}</p><p>Account: {settings.paymentDetails.accountNumber}</p></div>}
+              {settings.paymentDetails?.creditCardNote && <div><h3 className="font-semibold text-slate-800 mb-2">Credit card payment</h3><p>{settings.paymentDetails.creditCardNote}</p>{Number(settings.paymentDetails.amexSurchargePercent) > 0 && <p>Amex attracts a {settings.paymentDetails.amexSurchargePercent}% surcharge.</p>}</div>}
+              {settings.termsAttachmentUrl && <a href={settings.termsAttachmentUrl} target="_blank" rel="noreferrer" className="text-amber-700 underline">{settings.termsAttachmentLabel || 'Full Terms & Conditions'}</a>}
+              <p className="text-xs text-slate-400">Shared wording and payment details come from Quote defaults in Settings.</p>
+            </div>
+          </Section>
+
+          {/* Section 4: Terms & Conditions */}
+          <Section title="Terms & Conditions" icon={FileText} defaultOpen>
+            <div className="pt-4">
+              <textarea
+                value={form.termsAndConditions ?? ''}
+                onChange={e => set('termsAndConditions', e.target.value)}
+                rows={5}
+                placeholder="Enter your terms and conditions…"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none"
+              />
+            </div>
+          </Section>
+
+</div>}
+      </EditorDrawer>
+      <EditorDrawer open={quotePanel==='introduction'} title="Introduction message" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving} className="quote-builder">        <div className="space-y-4 mb-6">              <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1.5">Introduction Message (customer-facing)</label>
                 <textarea
                   value={form.introMessage ?? ''}
@@ -2262,17 +2199,16 @@ export default function QuoteBuilder({embedded=false}) {
                 />
               </div>
 
-              <PlanAttachment
+</div></EditorDrawer>
+      <EditorDrawer open={quotePanel==='plan'} title="Plan attachment" onClose={()=>setQuotePanel(null)} className="quote-builder">              <PlanAttachment
                 takeoff={jobTakeoff}
                 snapshot={form.planSnapshot}
                 busy={planBusy}
                 onAttach={attachPlan}
                 onDetach={detachPlan}
                 onToggleSizes={(v) => set('planSnapshot', { ...form.planSnapshot, showSizes: v })}
-              />
-</div>
-        <div className="quote-content space-y-5">
-          {/* Measure Sheet Import Card */}
+              /></EditorDrawer>
+      <EditorDrawer open={quotePanel==='measurements'} title="Add from measure sheet" onClose={()=>setQuotePanel(null)} className="quote-builder">          {/* Measure Sheet Import Card */}
           <Card>
             {/* Header row */}
             <div className="px-5 py-4 flex items-center justify-between">
@@ -2283,13 +2219,7 @@ export default function QuoteBuilder({embedded=false}) {
                   {msItems.length} item{msItems.length !== 1 ? 's' : ''}
                 </span>
               </h2>
-              <button
-                type="button"
-                onClick={() => setShowMsImport(s => !s)}
-                className="text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                {showMsImport ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-              </button>
+
             </div>
 
             {showMsImport && (
@@ -2409,26 +2339,35 @@ export default function QuoteBuilder({embedded=false}) {
             )}
           </Card>
 
-          {/* Section 3: Line Items */}
-          <Card>
-            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
-              <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                <Package size={15} className="text-slate-400" />
-                Quote items
-                <span className="text-xs font-normal text-slate-400">({form.lineItems.length} item{form.lineItems.length !== 1 ? 's' : ''})</span>
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                {/* Item library (saved items + priced items) */}
-                <div className="relative">
+</EditorDrawer>
+      <EditorDrawer open={quotePanel==='parts'} title="Parts & accessories" onClose={()=>setQuotePanel(null)} className="quote-builder">              {/* Parts & Accessories quick-add */}
+              <div className="pt-2 border-t border-slate-100">
+                <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mb-2">
+                  <Package size={12} /> Parts &amp; Accessories — quick add
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {presetParts(pricedItems).map(p => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      onClick={() => addPartItem(p)}
+                      className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50 text-slate-600 transition-colors"
+                    >
+                      <Plus size={11} /> {p.name} <span className="text-slate-400">${p.price}</span>
+                    </button>
+                  ))}
                   <button
                     type="button"
-                    onClick={() => { setShowSavedItems(s => !s); setItemLibSearch(''); }}
-                    className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"
+                    onClick={() => addPartItem()}
+                    className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-400 hover:border-slate-500 hover:text-slate-600 transition-colors"
                   >
-                    <BookOpen size={12} /> Item Library
+                    <Plus size={11} /> Custom part…
                   </button>
-                  {showSavedItems && (
-                    <div className="absolute right-0 top-full mt-1 w-72 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-xl z-20 overflow-hidden flex flex-col">
+                </div>
+              </div></EditorDrawer>
+      <EditorDrawer open={quotePanel==='templates'} title="Quote templates" onClose={()=>setQuotePanel(null)} className="quote-builder"><div className="space-y-2">{templates.map(tpl=><button key={tpl.id} type="button" className="quote-secondary w-full" onClick={()=>applyTemplate(tpl)}><Sparkles size={13}/>{tpl.name}</button>)}{!templates.length && <p className="text-sm text-slate-500">No saved templates yet.</p>}</div></EditorDrawer>
+                  <EditorDrawer open={showSavedItems} title="Item library" onClose={()=>setShowSavedItems(false)} className="quote-builder">
+                    <div className="flex flex-col">
                       <div className="px-3 py-2 border-b border-slate-100">
                         <input
                           autoFocus
@@ -2438,7 +2377,7 @@ export default function QuoteBuilder({embedded=false}) {
                           className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
                         />
                       </div>
-                      <div className="max-h-72 overflow-y-auto">
+                      <div className="space-y-1">
                         {/* Saved items section */}
                         {savedItems.filter(si => matchesItemSearch(si, itemLibSearch, ['name', 'itemCode', 'sku'])).length > 0 && (
                           <>
@@ -2481,33 +2420,19 @@ export default function QuoteBuilder({embedded=false}) {
                         )}
                       </div>
                     </div>
-                  )}
-                </div>
-                {form.lineItems.some(li => isCurtainProduct(li.productNameSnapshot)) && (
-                  <button
-                    type="button"
-                    onClick={costAllCurtains}
-                    title="Cost every curtain line from its width, drop, heading and track"
-                    className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 transition-colors"
-                  >
-                    <Calculator size={12} /> Cost Curtains
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={addLineItem}
-                  className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-white transition-colors"
-                >
-                  <Plus size={12} /> Price Item
-                </button>
-                <button
-                  type="button"
-                  onClick={() => addPartItem()}
-                  className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-500 text-white transition-colors"
-                >
-                  <Package size={12} /> Add Part
-                </button>
-              </div>
+                  </EditorDrawer>
+      {Object.keys(errors).length > 0 && <div role="alert" className="bg-red-50 border border-red-200 p-4 text-sm text-red-700">{Object.values(errors).map((error, i) => <p key={i}>{error}</p>)}</div>}
+      <div className="quote-document">
+        <input aria-label="Quote title" className="quote-document-title" value={form.title} onChange={e => set('title', e.target.value)} placeholder="Title of quote"/>
+        <div className="quote-content space-y-5">
+          {/* Section 3: Line Items */}
+          <Card>
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
+              <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                <Package size={15} className="text-slate-400" />
+                Quote items
+                <span className="text-xs font-normal text-slate-400">({form.lineItems.length} item{form.lineItems.length !== 1 ? 's' : ''})</span>
+              </h2>
             </div>
 
             <div className="quote-items-list p-4 space-y-4">
@@ -2651,21 +2576,7 @@ export default function QuoteBuilder({embedded=false}) {
                 </Reorder.Group>
               )}
 
-              {form.lineItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={addLineItem}
-                  className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-400 hover:border-amber-400 hover:text-amber-600 transition-colors"
-                >
-                  <Plus size={15} /> Price Item
-                </button>
-              )}
-
-              <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
-                <AddQuoteText items={form.textItems || []} onChange={items=>setForm(value=>{const next={...value,textItems:items};return {...next,...reorderQuoteContent(next,[...quoteContentRows(value).map(row=>row.key),...items.filter(item=>!(value.textItems || []).some(old=>old.id===item.id)).map(item=>`text:${item.id}`)])};})}/>
-                <button type="button" className="quote-secondary" disabled={uploadingAttachment} onClick={()=>attachTo(null)}>{uploadingAttachment?'Uploading…':'Add attachment'}</button>
-                <input ref={attachmentInput} type="file" multiple accept={ACCEPT_ATTR} className="hidden" onChange={event=>uploadContentAttachments(event.target.files)}/>
-              </div>
+              <input ref={attachmentInput} type="file" multiple accept={ACCEPT_ATTR} className="hidden" onChange={event=>uploadContentAttachments(event.target.files)}/>
 
               {/* Motorisation accessories — suggested, added only when asked */}
               <MotorisationPanel
@@ -2678,31 +2589,7 @@ export default function QuoteBuilder({embedded=false}) {
                 onReset={resetMotorisationAccessories}
               />
 
-              {/* Parts & Accessories quick-add */}
-              <div className="pt-2 border-t border-slate-100">
-                <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mb-2">
-                  <Package size={12} /> Parts &amp; Accessories — quick add
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {presetParts(pricedItems).map(p => (
-                    <button
-                      key={p.name}
-                      type="button"
-                      onClick={() => addPartItem(p)}
-                      className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50 text-slate-600 transition-colors"
-                    >
-                      <Plus size={11} /> {p.name} <span className="text-slate-400">${p.price}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => addPartItem()}
-                    className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-400 hover:border-slate-500 hover:text-slate-600 transition-colors"
-                  >
-                    <Plus size={11} /> Custom part…
-                  </button>
-                </div>
-              </div>
+
             </div>
           </Card>
 
@@ -2780,29 +2667,6 @@ export default function QuoteBuilder({embedded=false}) {
             </div>
 
           </Card>
-          <Section title="To place your order & payment" icon={DollarSign} defaultOpen>
-            <div className="space-y-4 text-sm text-slate-600 whitespace-pre-wrap">
-              {settings.orderTerms && <p>{settings.orderTerms}</p>}
-              {settings.termsOfTrade && <p>{settings.termsOfTrade}</p>}
-              {(settings.paymentDetails?.bsb || settings.paymentDetails?.accountNumber) && <div><h3 className="font-semibold text-slate-800 mb-2">Direct deposit</h3><p>{settings.paymentDetails.accountName}</p><p>BSB: {settings.paymentDetails.bsb}</p><p>Account: {settings.paymentDetails.accountNumber}</p></div>}
-              {settings.paymentDetails?.creditCardNote && <div><h3 className="font-semibold text-slate-800 mb-2">Credit card payment</h3><p>{settings.paymentDetails.creditCardNote}</p>{Number(settings.paymentDetails.amexSurchargePercent) > 0 && <p>Amex attracts a {settings.paymentDetails.amexSurchargePercent}% surcharge.</p>}</div>}
-              {settings.termsAttachmentUrl && <a href={settings.termsAttachmentUrl} target="_blank" rel="noreferrer" className="text-amber-700 underline">{settings.termsAttachmentLabel || 'Full Terms & Conditions'}</a>}
-              <p className="text-xs text-slate-400">Shared wording and payment details come from Quote defaults in Settings.</p>
-            </div>
-          </Section>
-
-          {/* Section 4: Terms & Conditions */}
-          <Section title="Terms & Conditions" icon={FileText} defaultOpen>
-            <div className="pt-4">
-              <textarea
-                value={form.termsAndConditions ?? ''}
-                onChange={e => set('termsAndConditions', e.target.value)}
-                rows={5}
-                placeholder="Enter your terms and conditions…"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none"
-              />
-            </div>
-          </Section>
 
         </div>
       </div>
