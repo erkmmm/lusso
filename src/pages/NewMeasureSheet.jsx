@@ -1,3 +1,5 @@
+import OpeningReorderHandle from '../components/takeoff/OpeningReorderHandle';
+import {arrangeOpenings,moveOpeningOrder} from '../lib/planOpeningActions';
 import MeasureSheetPrint from '../components/MeasureSheetPrint';
 import { printMeasureSheet } from '../lib/printMeasureSheet';
 import {useEditorSaveShortcut} from '../hooks/useEditorSaveShortcut';
@@ -539,6 +541,15 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
   // Which line is one tap from deletion. One at a time, so arming a second
   // disarms the first and there is never more than one live red button.
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [cardDragTarget,setCardDragTarget]=useState(null);
+  const reorderCard = useCallback((itemId,targetId,after=false) => {
+    setSheet(current => {
+      const ids=current.lineItems.map(item=>item.id);
+      const next=moveOpeningOrder(ids,itemId,targetId,after);
+      if(next.every((id,index)=>id===ids[index]))return current;
+      return {...current,lineItems:arrangeOpenings(current.lineItems,{orderIds:next})};
+    });
+  },[]);
 
   function buildNewSheet() {
     if (prelinkedCustomer) {
@@ -1849,12 +1860,14 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
               document.body
             )}
 
-            {itemLayout === 'cards' && sheet.lineItems.map((item, idx) => (
-              <MeasureSheetOpeningCard key={item.id} item={item} idx={idx} productTypes={productTypes} errors={errors}
+            {itemLayout === 'cards' && <div data-opening-order-list className="space-y-4">{sheet.lineItems.map((item, idx) => (
+              <div key={item.id} data-opening-order-id={item.id} className={`relative rounded-xl ${cardDragTarget?.id===item.id ? (cardDragTarget.after ? 'after:absolute after:inset-x-0 after:-bottom-2 after:border-b-2 after:border-amber-500' : 'before:absolute before:inset-x-0 before:-top-2 before:border-t-2 before:border-amber-500') : ''}`}>
+              <MeasureSheetOpeningCard dragHandle={sheet.lineItems.length>1?<OpeningReorderHandle id={item.id} label={item.location || `item ${idx+1}`} onDrop={reorderCard} onTarget={setCardDragTarget} onNudge={direction=>{const target=sheet.lineItems[idx+direction];if(target)reorderCard(item.id,target.id,direction>0);}}/>:null} item={item} idx={idx} productTypes={productTypes} errors={errors}
                 isExpanded={expandedItems.has(item.id)} otherOpen={otherSpecsOpen.has(item.id)} cardOpen={openCards.has(item.id)}
                 nextItem={sheet.lineItems[idx + 1]} sheetId={sheet.id} lineCount={sheet.lineItems.length}
                 {...{limitIssues,setLimitDocId,setLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem}} />
-            ))}
+              </div>
+            ))}</div>}
 
             {/* The new line inherits the last line's product and specs, so say
                 so — silent inheritance is worse than no inheritance. The grid
