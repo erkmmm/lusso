@@ -1194,7 +1194,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
    * twelve decisions spread over five rooms and nine screens of scrolling had
    * no way to see where they were, what was left, or how to get back to it.
    */
-  const NavList = ({ onNavigate }) => (
+  const renderNavList = (onNavigate) => (
     <nav aria-label="Quote contents" style={{ display: 'grid', gap: 1 }}>
       <p style={{ ...fieldLabel, margin: '0 0 8px' }}>Contents</p>
       {roomStats.map((st) => {
@@ -1449,7 +1449,10 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   const roomStickyTop = (isStaffPreview && !previewQuote) ? STAFF_STRIP_H : 0;
 
   // ── Option card ────────────────────────────────────────────────────────
-  const OptionCard = ({ item, kind, compare = false, titleOverride = '', benefit = '' }) => {
+  // Render ordinary keyed elements rather than declaring a component here.
+  // A nested component gets a new identity on every focus/plan update: React
+  // would remove the pressed card before its click/tap could finish.
+  const renderOptionCard = ({ item, kind, compare = false, titleOverride = '', benefit = '' }) => {
     const on = isSelected(item);
     const fixed = kind === 'included';
     const choice = kind === 'choice';
@@ -1482,7 +1485,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     const shownTotal = ex(lineTotal);
     const shownUnit  = ex(finalSell);
     return (
-      <div data-quote-print-block
+      <div key={item.id} data-quote-print-block
         onClick={clickable ? toggle : undefined}
         // Keyboard support: these are the page's real controls, and they were
         // unreachable without a mouse — plain divs with an onClick, no role and
@@ -1853,16 +1856,13 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                                   gap: 10, background: T.well, border: `0.5px solid ${T.mist}`, borderRadius: 12, padding: 16,
                                 }
                               : { display: 'flex', flexDirection: 'column', gap: 10 }}>
-                              {block.items.map((item, i) => (
-                                <OptionCard
-                                  key={item.id}
-                                  item={{ ...item, _group: block.items }}
-                                  kind={block.kind}
-                                  compare={side}
-                                  titleOverride={diff ? diff.mids[i] : ''}
-                                  benefit={diff ? benefitFor(diff.mids[i]) : ''}
-                                />
-                              ))}
+                              {block.items.map((item, i) => renderOptionCard({
+                                item: { ...item, _group: block.items },
+                                kind: block.kind,
+                                compare: side,
+                                titleOverride: diff ? diff.mids[i] : '',
+                                benefit: diff ? benefitFor(diff.mids[i]) : '',
+                              }))}
                               {isChoice && !block.required && (
                                 <button type="button" onClick={() => clearChoice(block.items)} disabled={locked}
                                   style={{ gridColumn: '1 / -1', justifySelf: 'start', alignSelf: 'flex-start', background: 'none', border: 'none', padding: '6px 0 2px', fontFamily: 'inherit', fontSize: 12.5, color: !anyPicked ? T.ink : T.stone, cursor: locked ? 'default' : 'pointer', textDecoration: 'underline', textDecorationColor: T.mist, textUnderlineOffset: 4 }}>
@@ -2240,7 +2240,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
             >
               {sheet === 'contents' ? (
                 <>
-                  <NavList onNavigate={() => setSheet(null)} />
+                  {renderNavList(() => setSheet(null))}
                   <div style={{ marginTop: 18 }}>
                     <Button size="lg" variant="secondary" onClick={() => setSheet(null)}>Close</Button>
                   </div>

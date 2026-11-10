@@ -1,0 +1,13 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {MemoryRouter} from 'react-router-dom';
+import CustomerQuotePage from '../src/pages/CustomerQuotePage';
+import {initStore} from '../src/store/data';
+import {lsSet} from '../src/store/storage';
+import original from './selection-fixture';
+import '../src/index.css';
+initStore();
+lsSet('lusso_customers',[{id:'selection-test-customer',name:'TEST Customer',email:'review@example.invalid'}]);
+const state = new URLSearchParams(location.search).get('state');
+const quote={...original,id:'selection-test-quote',jobId:'selection-test-job',customerId:'selection-test-customer',publicToken:null,token:null,title:'TEST — Option selection review',quoteNumber:'QT-SELECTION-TEST',introMessage:'Isolated selection test. No customer data is changed.',status:state==='accepted'?'Accepted':state==='declined'?'Declined':'Viewed',expiryDate:state==='expired'?'2000-01-01':'2099-12-31',documents:[],planSnapshot:null,activity:[],comments:[]};
+createRoot(document.getElementById('root')).render(<MemoryRouter><div style={{padding:'8px 20px',fontSize:12,background:'#eee'}}>LOCAL SELECTION TEST · isolated copy · sending, tracking and acceptance writes disabled</div><CustomerQuotePage previewQuote={quote}/></MemoryRouter>);
