@@ -50,6 +50,17 @@ test('invalid quote cannot be saved, previewed or sent',async()=>{
  assert.ok(!f.events.some(e=>['create','sync','preview','send'].includes(e[0])));
 });
 
+test('preview and sending use the server-confirmed number instead of a provisional device number',async()=>{
+ const f=fixture();f.context.syncNow=async entries=>{
+  const id=entries.at(-1).record.id, q=f.quotes.get(id);
+  f.quotes.set(id,{...q,quoteNumber:'QT-10001',revisionInfo:{familyId:id,reference:'QT-10001',revision:1}});
+  return {errors:[]};
+ };
+ await f.preview();assert.equal(f.events.find(e=>e[0]==='preview')[1].quoteNumber,'QT-10001');
+ f.context.deliverQuote=async q=>{assert.equal(q.quoteNumber,'QT-10001');assert.equal(q.revisionInfo.reference,'QT-10001');return {quote:q};};
+ await f.context.doSave(true);
+});
+
 test('rapid repeated preview clicks share one create and one cloud save',async()=>{
  const f=fixture();await Promise.all([f.preview(),f.preview(),f.preview()]);
  assert.equal(f.events.filter(e=>e[0]==='create').length,1);

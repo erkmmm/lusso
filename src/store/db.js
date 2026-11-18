@@ -255,12 +255,28 @@ function serverLifecycle(table, sbRow) {
 // server-side, so re-uploading a device's local copy of them proves nothing.
 const SKIP_PUSH_TABLES = new Set(['employees', 'notifications']);
 
-// ── Per-table upsert conflict column override ─────────────────────────
-// quotes has a unique constraint on quote_number, so upsert on that
-// column to avoid duplicate key errors when re-pushing.
-const TABLE_CONFLICT_COL = {
-  quotes: 'quote_number',
-};
+// Saves always match immutable identity. A display-number collision must never
+// update another customer's record, including through bulk or retry paths.
+const TABLE_CONFLICT_COL = {};
+
+async function reserveQuoteIdentity(table, row) {
+  if (table !== 'quotes') return row;
+  const prefix = row.quote_number?.match(/^([A-Z]{1,10}-)/)?.[1] || 'QT-';
+  const {data, error} = await withTimeout(supabase.rpc('reserve_quote_number', {p_quote_id:row.id,p_prefix:prefix}));
+  if (error) throw new Error(error.message);
+  if (!data?.quoteNumber) throw new Error('The server could not reserve a quote number. Your quote is kept on this device.');
+  return {...row,quote_number:data.quoteNumber,revision_info:data.revisionInfo || row.revision_info};
+}
+
+function rememberQuoteIdentity(table, row) {
+  if (table !== 'quotes') return;
+  const rows=LS.get(KEYS.quotes) || [];
+  const index=rows.findIndex(q=>q.id===row.id);
+  if (index<0) return;
+  // Only identity metadata: never replace edits made while the request was in flight.
+  rows[index]={...rows[index],quoteNumber:row.quote_number,revisionInfo:row.revision_info};
+  LS.set(KEYS.quotes,rows);
+}
 
 // A write must never hang forever (a half-open socket on site never settles).
 // Turn a hang into a deterministic rejection so the write-ahead pending marking
@@ -737,9 +753,9 @@ export async function hydrateFromSupabase() {
   } catch (e) { console.warn('[db] job counter sync:', e.message); }
 
   try {
-    const { data: quoteRows } = await supabase.from('quotes').select('quote_number').limit(200);
+    const quoteRows = LS.get(KEYS.quotes);
     if (quoteRows?.length) {
-      const max = quoteRows.reduce((m, r) => Math.max(m, parseInt((r.quote_number || '').replace(/\D/g, ''), 10) || 0), 0);
+      const max = quoteRows.reduce((m, r) => Math.max(m, Number(r.quoteNumber?.match(/^QT-(\d+)$/)?.[1]) || 0), 0);
       if (max > (LS.get('lusso_quote_counter') || 0)) LS.set('lusso_quote_counter', max);
     }
   } catch (e) { console.warn('[db] quote counter sync:', e.message); }
@@ -763,6 +779,15 @@ export async function pushAllToSupabase() {
     if (SKIP_PUSH_TABLES.has(table)) continue;
     const records = LS.get(key);
     if (!records || records.length === 0) continue;
+    if (table === 'quotes') {
+      // Keep distinct identities even if old devices assigned the same number.
+      for (const record of records) {
+        const result=await syncNow([{table,record}]);
+        errors.push(...result.errors);
+        if (!result.errors.length) pushed++;
+      }
+      continue;
+    }
     const excludeSet = new Set(EXCLUDE_COLUMNS[table] || []);
     const rows = records.map((r) => {
       const row = toDb(r);
@@ -776,19 +801,6 @@ export async function pushAllToSupabase() {
       allKeys.forEach((k) => { out[k] = row[k] ?? null; });
       return out;
     });
-    // Deduplicate quotes by quote_number — keep most recently updated.
-    // Supabase rejects batches where onConflict would update the same row twice.
-    if (table === 'quotes') {
-      const byNumber = new Map();
-      normalised.forEach(row => {
-        if (!row.quote_number) return;
-        const existing = byNumber.get(row.quote_number);
-        if (!existing || (row.updated_at || '') > (existing.updated_at || '')) {
-          byNumber.set(row.quote_number, row);
-        }
-      });
-      normalised = [...byNumber.values()];
-    }
     const conflictCol = TABLE_CONFLICT_COL[table] || 'id';
 
     // Self-healing + chunked upsert:
@@ -867,6 +879,7 @@ export async function syncNow(entries, { sequential = false } = {}) {
     for (let attempt = 0; attempt < 10; attempt++) {
       let error;
       try {
+        row = await reserveQuoteIdentity(table,row);
         ({ error } = await withTimeout(supabase.from(table).upsert(row, { onConflict: TABLE_CONFLICT_COL[table] || 'id' })));
       } catch (e) {
         console.warn(`[db] syncNow ${table} network error:`, e?.message || e); // stays queued
@@ -874,6 +887,7 @@ export async function syncNow(entries, { sequential = false } = {}) {
         return;
       }
       if (!error) {
+        rememberQuoteIdentity(table,row);
         if (dropped.length) {
           noteStrippedWrite(table, record.id, dropped);
           errors.push(`${table}: saved without ${dropped.join(', ')} — column(s) missing on the server`);
@@ -925,12 +939,14 @@ async function upsert(table, record) {
   for (let attempt = 0; attempt < 10; attempt++) {
     let error;
     try {
+      row = await reserveQuoteIdentity(table,row);
       ({ error } = await withTimeout(supabase.from(table).upsert(row, { onConflict: TABLE_CONFLICT_COL[table] || 'id' })));
     } catch (e) {
       console.warn(`[db] upsert ${table} network error:`, e?.message || e); // stays queued
       return;
     }
     if (!error) {
+      rememberQuoteIdentity(table,row);
       if (dropped.length) noteStrippedWrite(table, record.id, dropped);  // incomplete → stays queued
       else clearPending(table, record.id);                              // confirmed complete
       return;

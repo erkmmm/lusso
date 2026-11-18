@@ -1757,6 +1757,10 @@ export default function QuoteBuilder({embedded=false}) {
         entries.push({ table: 'quotes', record: q });
         const result = await syncNow(entries, { sequential: true });
         if (result.errors.length) throw new Error(result.errors.join('; '));
+        // Online confirmation may assign a different number than the device's
+        // provisional counter. Preview and email must use the confirmed identity.
+        q=getQuote(q.id);
+        workspaceDraft.markSaved(q); setForm(q); setSavedForm(JSON.stringify(q));
       }
       if (andSend && q) {
         // Email first, mark Sent second — deliverQuote enforces that order, so
