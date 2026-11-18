@@ -25,6 +25,7 @@ import {
   recordQuoteFollowUp, addQuoteActivity, isQuoteLive,
 } from '../store/data';
 import { sendQuoteEmail } from './email';
+import {syncNow} from '../store/db';
 
 /**
  * Email a quote to its customer, then mark it Sent.
@@ -37,9 +38,16 @@ import { sendQuoteEmail } from './email';
  * @throws {Error} with a user-facing message if the quote can't be sent
  */
 export async function deliverQuote(quoteOrId, { user = 'Admin', logActivity = false } = {}) {
-  const quote = typeof quoteOrId === 'string' ? getQuote(quoteOrId) : quoteOrId;
+  let quote = typeof quoteOrId === 'string' ? getQuote(quoteOrId) : quoteOrId;
   if (!quote) throw new Error('Quote not found.');
   if(isTestQuote(quote))throw new Error('This is a TEST draft. Test quotes cannot be sent to a customer.');
+
+  // This path is also called outside the builder. Never email a provisional
+  // device number or a link whose cloud save failed.
+  const confirmation=await syncNow([{table:'quotes',record:quote}]);
+  if(confirmation.errors.length)throw new Error(confirmation.errors.join('; '));
+  quote=getQuote(quote.id);
+  if(!quote)throw new Error('Could not confirm the saved quote. Nothing was sent.');
 
   const customer = getCustomer(quote.customerId);
   if (!customer?.email) {
