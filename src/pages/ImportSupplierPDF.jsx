@@ -643,6 +643,11 @@ export default function ImportSupplierPDF() {
               </div>
 
               <div className="px-5 py-4">
+                {table.pageStats && <details className="mb-4 text-xs text-slate-600">
+                  <summary className="cursor-pointer font-medium">Prices read from {table.pageStats.filter(p=>p.pricedRows).length} of {table.pageCount} pages — check page counts</summary>
+                  <div className="mt-2 flex flex-wrap gap-2">{table.pageStats.filter(p=>p.pricedRows).map(p=><span key={p.page} className="rounded-md bg-slate-50 px-2 py-1">Page {p.page}: {p.pricedRows} prices</span>)}</div>
+                  <p className="mt-2">Other pages contain no detected price rows. The filters below can exclude rows from the preview.</p>
+                </details>}
                 <p className="text-xs text-slate-500 mb-3 flex items-center gap-1.5">
                   <Columns3 size={13} className="text-slate-400" />
                   Tell it what each column is. Anything left as &ldquo;Skip&rdquo; is ignored.
@@ -719,7 +724,7 @@ export default function ImportSupplierPDF() {
                       </span>
                       <span className="block text-xs text-slate-500 mt-0.5">
                         Keeps the {draperyCount.toLocaleString()} rows marked for drapery and leaves{' '}
-                        {(mappedRowCount - draperyCount).toLocaleString()} upholstery rows out. Read from the
+                        {(mappedRowCount - draperyCount).toLocaleString()} rows not marked for drapery out. Read from the
                         Usage column, so narrow drapery fabrics are kept too — they&rsquo;re cut into drops
                         rather than railroaded.
                       </span>
@@ -740,9 +745,8 @@ export default function ImportSupplierPDF() {
                         Skip rows with no roll width
                       </span>
                       <span className="block text-xs text-slate-500 mt-0.5">
-                        Drops {noWidthCount.toLocaleString()} rows. A price list often ends with a second
-                        table laid out differently — those rows land on the wrong columns and come through
-                        with a nonsense width, while every row of the real table has one.
+                        Excludes {noWidthCount.toLocaleString()} rows without a readable roll width. Turn this
+                        off to review them and fill in their widths before importing.
                       </span>
                     </span>
                   </label>
@@ -944,6 +948,7 @@ export default function ImportSupplierPDF() {
 
                       {/* Name + description */}
                       <div className="min-w-0 space-y-1">
+                        {item.sourcePage && <div className="text-[10px] text-slate-400">Page {item.sourcePage}</div>}
                         <div className="flex items-center gap-1.5">
                           <EditableCell
                             value={item.itemName}

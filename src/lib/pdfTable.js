@@ -35,8 +35,9 @@ const HEADER_HINTS = [
 
 /** Guess which priced-item field a column header refers to. */
 export const guessField = (label) => {
-  const s = String(label || '').trim();
+  const s = String(label || '').trim().replace(/^desi\s+gn\b/i,'Design');
   if (!s) return null;
+  if (/^performance(?:\s+category)?$/i.test(s)) return 'usage';
   return HEADER_HINTS.find(h => h.re.test(s))?.field || null;
 };
 
@@ -104,7 +105,77 @@ function findColumnAnchors(items, rowCount, { minColGap = 12, minSupportRatio = 
  * @param {object} opts  yTolerance: rows within this many px are one row
  * @returns {{ columns, rows, headerRowIndex, confidence }}
  */
-export function buildTable(items, { yTolerance = 3, snap = 6 } = {}) {
+export function buildTable(items, opts = {}) {
+  return buildHeaderTable(items, opts) || buildLegacyTable(items, opts);
+}
+
+// Centre-aligned cells do not have repeating left edges. Use each page's
+// printed headings when available, before trying the legacy left-edge grid.
+// Keep pages with different layouts aligned by heading identity, not x position.
+function buildHeaderTable(items, {yTolerance=3}={}) {
+  const pages=new Map();
+  for(const item of items || [])if(item?.str?.trim()&&!item.rotated){
+    if(!pages.has(item.page))pages.set(item.page,[]);
+    pages.get(item.page).push(item);
+  }
+  const centre=i=>i.x+(Number(i.width)||0)/2;
+  const groupRows=values=>{
+    const rows=[];
+    for(const it of [...values].sort((a,b)=>b.y-a.y||a.x-b.x)){
+      let row=rows.at(-1);
+      if(!row||Math.abs(row.y-it.y)>yTolerance){row={y:it.y,items:[]};rows.push(row);}
+      row.items.push(it);
+    }
+    return rows;
+  };
+  const columns=[],rows=[],pageStats=[];let previous=null;
+  for(const [page,runs] of [...pages].sort((a,b)=>a[0]-b[0])){
+    // Join fragmented text runs only when they share a baseline and touch.
+    const joined=groupRows(runs).flatMap(row=>{
+      const out=[];
+      for(const it of [...row.items].sort((a,b)=>a.x-b.x)){
+        const last=out.at(-1),gap=last?it.x-(last.x+(last.width||0)):Infinity;
+        if(last&&last.width&&gap>=-1&&gap<5){last.str+=' '+it.str;last.width=it.x+(it.width||0)-last.x;}
+        else out.push({...it});
+      }
+      return out;
+    });
+    let model=null;
+    for(const seed of joined.filter(i=>/^(?:(?:wholesale|trade|cost)\s+)?(?:price|cost|rate)(?:\s+excl\s+GST)?(?:\s*\([^)]*\))?$/i.test(i.str.trim()))){
+      const headings=joined.filter(i=>Math.abs(i.y-seed.y)<=12).filter(i=>guessField(i.str)||/^(care(?:\s+label)?|definition|pattern repeat(?:\s*\(cm\))?|roll size(?:\s*\(m\))?)$/i.test(i.str.trim()));
+      const fields=new Set(headings.map(i=>guessField(i.str)).filter(Boolean));
+      if(!fields.has('itemName')||!fields.has('costPrice')||fields.size<3)continue;
+      model={y:Math.min(...headings.map(i=>i.y))-5,headings:headings.sort((a,b)=>centre(a)-centre(b))};break;
+    }
+    if(model)previous=model;
+    else if(previous)model={...previous,y:Infinity};
+    if(!model){pageStats.push({page,pricedRows:0});continue;}
+    const local=model.headings.map(h=>{
+      const field=guessField(h.str),label=h.str.trim().replace(/^desi\s+gn\b/i,'Design');
+      const key=field||label.toLowerCase().replace(/\s*\([^)]*\)/g,'').replace(/^care label$/,'care');
+      let index=columns.findIndex(c=>c.key===key);
+      if(index<0){index=columns.length;columns.push({index,key,x:centre(h),label,hasHeader:true,field,support:0});}
+      return {x:centre(h),index,field};
+    });
+    const nearest=x=>local.reduce((a,b)=>Math.abs(b.x-x)<Math.abs(a.x-x)?b:a).index;
+    const name=local.find(c=>c.field==='itemName')?.index, price=local.find(c=>c.field==='costPrice')?.index;
+    const grid=groupRows(runs.filter(i=>i.y<model.y)).map(r=>{
+      const cells=[];
+      for(const it of [...r.items].sort((a,b)=>a.x-b.x)){const col=nearest(centre(it));cells[col]=[cells[col],it.str.trim()].filter(Boolean).join(' ');}
+      return {page,y:r.y,cells};
+    });
+    const priced=grid.filter(r=>/[A-Za-z]/.test(r.cells[name]||'')&&/^(?:[$£€]|AUD\s*)?[\d,]+(?:\.\d+)?[*†‡]?$/i.test(r.cells[price]||''));
+    for(const extra of grid.filter(r=>!r.cells[name]&&!r.cells[price])){
+      const target=priced.reduce((a,b)=>!a||Math.abs(b.y-extra.y)<Math.abs(a.y-extra.y)?b:a,null);
+      if(target&&Math.abs(target.y-extra.y)<=12)extra.cells.forEach((v,i)=>{if(v)target.cells[i]=[target.cells[i],v].filter(Boolean).join(' ');});
+    }
+    rows.push(...priced);pageStats.push({page,pricedRows:priced.length});
+  }
+  if(!rows.length)return null;
+  return {columns,rows:rows.map(r=>{const cells=Array.from({length:columns.length},(_,i)=>r.cells[i]||'');return {...r,cells,filled:cells.filter(Boolean).length};}),headerRowIndex:-1,confidence:1,pageStats};
+}
+
+function buildLegacyTable(items, { yTolerance = 3, snap = 6 } = {}) {
   const clean = (items || []).filter(i => i && String(i.str).trim());
   if (!clean.length) return { columns: [], rows: [], headerRowIndex: -1, confidence: 0 };
 
@@ -294,6 +365,7 @@ export function rowsToItems(table, mapping, { supplier = '', unit = 'per m', cat
     const bits  = [collectionAdds ? collection : '', get('composition')].filter(Boolean);
 
     return {
+      sourcePage:    r.page,
       itemName:      name,
       itemCode:      get('itemCode'),
       category,
@@ -349,6 +421,7 @@ export async function extractPdfTable(file, opts = {}) {
         y: it.transform[5],
         page: p,
         rotated,
+        width: it.width,
       });
     }
   }
