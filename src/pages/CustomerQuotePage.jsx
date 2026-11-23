@@ -1,6 +1,7 @@
 import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
+import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
@@ -1726,7 +1727,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
         )}
 
         {/* ── Options ────────────────────────────────────────────────────── */}
-        <div style={{ ...container, padding: '34px 22px 0' }}>
+        <div data-quote-room-list style={{ ...container, padding: '34px 22px 0' }}>
           <div style={{ borderTop: `2px solid ${T.bronze}`, paddingTop: 16, maxWidth: '60ch' }}>
             {/* Only call this section "options" when there is something to
                 choose. On a quote with no optionals and no alternatives, "Your
@@ -1748,7 +1749,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
             let lastEyebrow = '';
             const status = roomStatus(roomStats[roomIdx]);
             return (
-            <section key={contentRow.key} style={{ marginTop: contentRow.showRoomHeading ? 38 : 18 }}>
+            <section key={contentRow.key} data-quote-room-item={room} style={{ marginTop: contentRow.showRoomHeading ? 38 : 18 }}>
               {/* The room name stays put while its items scroll under it.
                   A long room ran well past a screen, and the only way to tell
                   which room you were reading was to scroll back up to it.
@@ -1762,7 +1763,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                   it is darker than the page. Glass needs a shape and a rim to
                   be glass. With them it is the one element allowed to float
                   over the quote, so it needs no rule under it either. */}
-              {contentRow.showRoomHeading && <div data-quote-room-heading style={{
+              {contentRow.showRoomHeading && <StickyQuoteRoomHeading room={room} top={roomStickyTop+8} style={{
                 position: 'sticky', top: roomStickyTop + 8, zIndex: 3,
                 background: T.surface,
                 border: `0.5px solid ${T.mist}`,
@@ -1777,7 +1778,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                     a five-room quote needs is whether this room still wants
                     something from them. */}
                 <span style={{ fontSize: 11, color: status.tone, whiteSpace: 'nowrap' }}>{status.text}</span>
-              </div>}
+              </StickyQuoteRoomHeading>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                 {entries.map(entry => (
                   <div

@@ -12,6 +12,7 @@ export function buildQuotePrintDocument(element, title) {
   });
   clone.querySelectorAll('[data-noprint="true"],.no-print,[data-app-update],script,[role="dialog"],[style*="position: fixed"]').forEach(node=>node.remove());
   clone.querySelectorAll('[style]').forEach(node=>{if(node.style.position==='sticky'){node.style.position='static';node.style.top='auto';node.style.bottom='auto';}});
+  clone.querySelectorAll('[data-quote-room-heading]').forEach(node=>{node.style.opacity='1';});
   const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const styles=Array.from(document.querySelectorAll('style,link[rel="stylesheet"]')).map(node=>node.outerHTML).join('\n');
   // Freeze the displayed quote skin so staff theme and print overrides cannot

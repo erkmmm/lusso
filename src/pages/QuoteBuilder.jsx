@@ -5,6 +5,7 @@ import {Reorder} from 'motion/react';
 import QuoteContentDragItem from '../components/QuoteContentDragItem';
 import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
 import {quoteContentRows,moveQuoteContent,reorderQuoteContent,addQuoteAttachments} from '../lib/quoteContent';
+import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import QuoteSupplementEditor from '../components/QuoteSupplementEditor';
 import {useAuth} from '../contexts/AuthContext';
 import CustomerEmailsEditor from '../components/CustomerEmailsEditor';
@@ -1118,7 +1119,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, isDraft, saving, onSe
     <div className="quote-send-preview fixed inset-0 z-[60]" style={{ backgroundColor: 'var(--lq-under, #f3f4f6)', backgroundImage: 'var(--lq-backdrop, none)' }} role="dialog" aria-modal="true" aria-label="Preview and send quote">
       <div className="absolute inset-0 overflow-y-auto overscroll-contain">
         {/* Staff bar — the only chrome over the customer's view */}
-        <div className="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 text-xs">
+        <div data-quote-sticky-offset className="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 text-xs">
           <Eye size={14} className="flex-shrink-0 opacity-70" />
           <span className="flex-1 min-w-0 truncate">
             This is what {recipient || 'the customer'} will see — scroll to the bottom to send it.
@@ -2500,12 +2501,12 @@ export default function QuoteBuilder({embedded=false}) {
                   <p className="text-sm text-slate-400">No items yet. Add a line item or import from a saved item.</p>
                 </div>
               ) : (
-                <Reorder.Group as="div" axis="y" values={contentRows.map(row=>row.key)} onReorder={keys=>setForm(value=>({...value,...reorderQuoteContent(value,keys,draggedContent.current)}))} className="space-y-4">
+                <Reorder.Group data-quote-room-list as="div" axis="y" values={contentRows.map(row=>row.key)} onReorder={keys=>setForm(value=>({...value,...reorderQuoteContent(value,keys,draggedContent.current)}))} className="space-y-4">
                 {contentRows.map((row,index)=>{
                   if(row.kind!=='price')return wrapContent(row,index,renderSupplement(row));
                   const {room,entry}=row,entries=[entry];
                   return wrapContent(row,index,(
-                  <section key={room} className="space-y-3">
+                  <section key={room} data-quote-room-item={room} className="space-y-3">
                     {/* Room subheading — the same one the customer sees, and
                         it stays put while the room's items scroll under it.
                         An opaque fill because the theme's own surfaces are
@@ -2518,7 +2519,7 @@ export default function QuoteBuilder({embedded=false}) {
                         something floating over it. The rim and the radius are
                         what make it look deliberate, and they do the job the
                         rule under it used to do. */}
-                    {row.showRoomHeading && <div
+                    {row.showRoomHeading && <StickyQuoteRoomHeading room={room} top={4}
                       style={{ backgroundColor: 'rgb(from var(--card) r g b / 1)' }}
                       className="sticky top-1 z-10 flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-[var(--border)] shadow-sm"
                     >
@@ -2544,7 +2545,7 @@ export default function QuoteBuilder({embedded=false}) {
                           </span>
                         );
                       })()}
-                    </div>}
+                    </StickyQuoteRoomHeading>}
                     {entries.map((entry) => (
                       <div key={entry.key} className="space-y-3"><div className="flex items-start gap-2.5">
                         {/* A / B / C — the window reference, read straight out
