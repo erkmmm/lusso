@@ -1,11 +1,22 @@
 import {quoteSections} from './quoteSections.js';
+// Headings belong to the first displayed item in a room, regardless of text,
+// attachments or another room appearing between its items in the saved order.
+export function withRoomHeadings(rows=[]){
+ const seen=new Set();
+ return rows.map(row=>{
+  if(row.kind!=='price')return row;
+  const key=String(row.room || '').trim().toLowerCase();
+  const showRoomHeading=!seen.has(key);seen.add(key);
+  return {...row,showRoomHeading};
+ });
+}
 export function quoteContentRows(quote){
- const prices=quoteSections(quote.lineItems || []).flatMap(({room,entries})=>entries.flatMap(entry=>entry.blocks.map(block=>({kind:'price',key:`price:${block.items[0].id}`,room,entry:{...entry,items:block.items,blocks:[block]}}))));
+ const prices=quoteSections(quote.lineItems || []).flatMap(({room,entries})=>entries.flatMap(entry=>entry.blocks.map(block=>({kind:'price',key:`price:${block.items[0].id}`,room,roomEntries:entries,entry:{...entry,items:block.items,blocks:[block]}}))));
  const texts=(quote.textItems || []).map(item=>({kind:'text',key:`text:${item.id}`,item}));
  const docs=(quote.documents || []).map(item=>({kind:'document',key:`document:${item.id}`,item}));
  const legacy=[...texts,...prices,...docs],byKey=new Map(legacy.map(row=>[row.key,row]));
  const order=Array.isArray(quote.contentOrder)?quote.contentOrder:[];
- const seen=new Set();return [...order,...legacy.map(row=>row.key)].flatMap(key=>{if(seen.has(key)||!byKey.has(key))return [];seen.add(key);return [byKey.get(key)];});
+ const seen=new Set();return withRoomHeadings([...order,...legacy.map(row=>row.key)].flatMap(key=>{if(seen.has(key)||!byKey.has(key))return [];seen.add(key);return [byKey.get(key)];}));
 }
 export function reorderQuoteContent(quote,keys,draggedKey){
  const rows=quoteContentRows(quote),byKey=new Map(rows.map(row=>[row.key,row]));

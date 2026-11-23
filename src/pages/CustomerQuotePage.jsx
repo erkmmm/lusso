@@ -1748,7 +1748,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
             let lastEyebrow = '';
             const status = roomStatus(roomStats[roomIdx]);
             return (
-            <section key={contentRow.key} style={{ marginTop: 38 }}>
+            <section key={contentRow.key} style={{ marginTop: contentRow.showRoomHeading ? 38 : 18 }}>
               {/* The room name stays put while its items scroll under it.
                   A long room ran well past a screen, and the only way to tell
                   which room you were reading was to scroll back up to it.
@@ -1762,7 +1762,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                   it is darker than the page. Glass needs a shape and a rim to
                   be glass. With them it is the one element allowed to float
                   over the quote, so it needs no rule under it either. */}
-              <div data-quote-room-heading style={{
+              {contentRow.showRoomHeading && <div data-quote-room-heading style={{
                 position: 'sticky', top: roomStickyTop + 8, zIndex: 3,
                 background: T.surface,
                 border: `0.5px solid ${T.mist}`,
@@ -1777,7 +1777,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
                     a five-room quote needs is whether this room still wants
                     something from them. */}
                 <span style={{ fontSize: 11, color: status.tone, whiteSpace: 'nowrap' }}>{status.text}</span>
-              </div>
+              </div>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                 {entries.map(entry => (
                   <div

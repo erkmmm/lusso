@@ -2518,7 +2518,7 @@ export default function QuoteBuilder({embedded=false}) {
                         something floating over it. The rim and the radius are
                         what make it look deliberate, and they do the job the
                         rule under it used to do. */}
-                    <div
+                    {row.showRoomHeading && <div
                       style={{ backgroundColor: 'rgb(from var(--card) r g b / 1)' }}
                       className="sticky top-1 z-10 flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-[var(--border)] shadow-sm"
                     >
@@ -2535,7 +2535,7 @@ export default function QuoteBuilder({embedded=false}) {
                         // is one where no default was set and the customer
                         // arrives at an unanswered question.
                         const st = roomDecisionStatus(
-                          entries,
+                          row.roomEntries,
                           quoteSelectedIds(form),
                         );
                         return (
@@ -2544,7 +2544,7 @@ export default function QuoteBuilder({embedded=false}) {
                           </span>
                         );
                       })()}
-                    </div>
+                    </div>}
                     {entries.map((entry) => (
                       <div key={entry.key} className="space-y-3"><div className="flex items-start gap-2.5">
                         {/* A / B / C — the window reference, read straight out

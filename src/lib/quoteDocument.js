@@ -1,4 +1,5 @@
 import {printQuoteDocument} from './quotePrint';
+import {withRoomHeadings} from './quoteContent';
 /** Customer-facing exports use the rendered quote through quotePrint.
  * The data-only builder remains available to callers without a rendered page.
  */
@@ -75,13 +76,13 @@ export async function buildQuotePdf(snap) {
 
   // ── A table per room, so the paper reads in the same order as the page ────
   const money = (n) => snap.formatMoney(n);
-  const renderRoom = room => {
+  const renderRoom = (room,showRoomHeading=true) => {
     // A room heading is worth nothing on its own. If the heading plus one line
     // won't fit, start the room on the next page rather than printing a title
     // at the foot of this one and the blinds overleaf.
     ensure(58);
     autoTable(doc, {
-      head: [snap.priceDisplay === 'quote-total' ? [room.room] : snap.priceDisplay === 'item-totals' ? [room.room, 'Price'] : [room.room, 'Qty', 'Price']],
+      head: showRoomHeading ? [snap.priceDisplay === 'quote-total' ? [room.room] : snap.priceDisplay === 'item-totals' ? [room.room, 'Price'] : [room.room, 'Qty', 'Price']] : [],
       // Second line carries where it goes and how it got here. A line the
       // customer chose between two alternatives, and one that was never in
       // question, were printing identically — so the document showed what was
@@ -118,9 +119,7 @@ export async function buildQuotePdf(snap) {
         : snap.priceDisplay === 'item-totals'
           ? { 0: { cellWidth: pageW - M * 2 - 90 }, 1: { cellWidth: 90, halign: 'right' } }
           : { 0: { cellWidth: pageW - M * 2 - 140 }, 1: { cellWidth: 50, halign: 'right', textColor: MUTED }, 2: { cellWidth: 90, halign: 'right' } },
-      // Repeating the room name on a page break stops a continued room from
-      // reading as an untitled list of charges.
-      showHead: 'everyPage',
+      showHead: showRoomHeading ? 'firstPage' : 'never',
       // A long product name wraps to three lines; splitting those across a
       // page break puts half a blind on each.
       rowPageBreak: 'avoid',
@@ -132,8 +131,9 @@ export async function buildQuotePdf(snap) {
   };
   if (snap.contentRows) {
     const lines=(snap.rooms || []).flatMap(room=>room.lines);
-    for(const row of snap.contentRows){
-      if(row.kind==='price'){const selected=lines.filter(line=>row.itemIds.includes(line.id));if(selected.length)renderRoom({room:row.room,lines:selected});}
+    const visible=snap.contentRows.map(row=>row.kind==='price'?{...row,lines:lines.filter(line=>row.itemIds.includes(line.id))}:row).filter(row=>row.kind!=='price'||row.lines.length);
+    for(const row of withRoomHeadings(visible)){
+      if(row.kind==='price')renderRoom({room:row.room,lines:row.lines},row.showRoomHeading);
       else if(row.kind==='text')renderTextItem(row.item);
       else {
         ensure(42);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...MUTED);

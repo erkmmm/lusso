@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {quoteContentRows,reorderQuoteContent,moveQuoteContent,addQuoteAttachments} from '../src/lib/quoteContent.js';
+import {quoteContentRows,reorderQuoteContent,moveQuoteContent,addQuoteAttachments,withRoomHeadings} from '../src/lib/quoteContent.js';
 import {quoteRevisionOverrides} from '../src/lib/projectWorkspace.js';
 const q={id:'q',quoteNumber:'QT-TEST',lineItems:[{id:'a',location:'Office A',type:'Required',quantity:1,manualSellPrice:500},{id:'b',location:'Bedroom A',type:'Multiple Choice',choiceGroupId:'window',manualSellPrice:100},{id:'c',location:'Bedroom A',type:'Multiple Choice',choiceGroupId:'window',manualSellPrice:200}],textItems:[{id:'t',heading:'Installation notes',body:'Keep this text'}],documents:[{id:'d',path:'warranty.pdf',name:'Warranty'}]};
 const keys=value=>quoteContentRows(value).map(row=>row.key);
@@ -34,4 +34,19 @@ test('separate priced items at one opening each have their own attachment and dr
  assert.deepEqual(keys(quote),['price:blind','price:curtain']);
  const next={...quote,...addQuoteAttachments(quote,[{id:'fabric',path:'fabric.pdf'}],'price:blind')};
  assert.deepEqual(keys(next),['price:blind','document:fabric','price:curtain']);
+});
+
+test('one heading per room follows the first item in saved order, with room-wide counts',()=>{
+ const quote={lineItems:[{id:'a',location:'Living A',type:'Required'},{id:'b',location:'Living B',type:'Required'},{id:'c',location:'Dining',type:'Required'}],textItems:[{id:'t',heading:'Note'}],documents:[{id:'d',name:'Fabric'}],contentOrder:['price:b','text:t','price:c','document:d','price:a']};
+ const rows=quoteContentRows(quote),prices=rows.filter(r=>r.kind==='price');
+ assert.deepEqual(prices.map(r=>[r.key,r.showRoomHeading]),[['price:b',true],['price:c',true],['price:a',false]]);
+ assert.equal(prices[0].roomEntries.length,2);
+ assert.deepEqual(rows.map(r=>r.key),quote.contentOrder,'text and attachments retain their exact order');
+ const reordered=quoteContentRows({...quote,contentOrder:['price:a','price:b','price:c']});
+ assert.equal(reordered.find(r=>r.key==='price:a').showRoomHeading,true);assert.equal(reordered.find(r=>r.key==='price:b').showRoomHeading,false);
+});
+test('PDF rows, including older snapshots, get the same first-room-heading rule',()=>{
+ const rows=withRoomHeadings([{kind:'text'},{kind:'price',room:'LIVING',itemIds:['a']},{kind:'document'},{kind:'price',room:'Living',itemIds:['b']},{kind:'price',room:'Dining',itemIds:['c']}]);
+ assert.deepEqual(rows.filter(r=>r.kind==='price').map(r=>r.showRoomHeading),[true,false,true]);
+ assert.deepEqual(rows.filter(r=>r.kind!=='price'),[{kind:'text'},{kind:'document'}]);
 });
