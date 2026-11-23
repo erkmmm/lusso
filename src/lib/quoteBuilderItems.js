@@ -1,5 +1,15 @@
 // Quote edits remain snapshots. Only the explicit library action creates a
 // reusable product; it always gets a new id and never updates the source item.
+export const hasQuoteLineCosts=line=>[line.unitCostPrice,line.labourCost].some(v=>v!==''&&v!=null&&Number.isFinite(Number(v))&&Number(v)>=0);
+export function quoteLineFieldChange(line,field,value){
+  const next={...line,[field]:value};
+  if(field==='marginPercent' && value!=='' && Number.isFinite(Number(value)) && Number(value)>=0 && Number(value)<100){
+    if(hasQuoteLineCosts(line)){next.manualSellPrice='';next.pricePerSqm=null;}
+  }
+  if(field==='customName'&&value!=null&&!line.pricedItemId&&!line.productTypeId)next.productNameSnapshot=value||'';
+  return next;
+}
+
 export function libraryItemFromQuoteLine(line, { id, name, category = '', itemCode = '', productTypes = [] } = {}) {
   const itemName = String(name ?? line.customName ?? line.productNameSnapshot ?? '').trim();
   if (!itemName) throw new Error('Enter an item name.');

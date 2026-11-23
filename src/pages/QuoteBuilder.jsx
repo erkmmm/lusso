@@ -6,6 +6,7 @@ import QuoteContentDragItem from '../components/QuoteContentDragItem';
 import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
 import {quoteContentRows,moveQuoteContent,reorderQuoteContent,addQuoteAttachments} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
+import {quoteLineFieldChange,hasQuoteLineCosts} from '../lib/quoteBuilderItems';
 import QuoteSupplementEditor from '../components/QuoteSupplementEditor';
 import {useAuth} from '../contexts/AuthContext';
 import CustomerEmailsEditor from '../components/CustomerEmailsEditor';
@@ -488,14 +489,16 @@ function Section({ title, icon: Icon, children, defaultOpen = true }) {
  * figure the business actually runs on.
  */
 function ItemCostInput({ item, set, field, label, unit, placeholder }) {
+  const needsCost=field==='marginPercent'&&!hasQuoteLineCosts(item);
   return <label>
     <span className="quote-item-label">{label}{unit === '%' ? ' %' : ' / each'}</span>
     <span className="quote-cost-input">
       {unit === '$' && <span aria-hidden="true">$</span>}
-      <input aria-label={unit === '%' ? 'Margin %' : label} type="number" step="0.01" placeholder={placeholder}
+      <input aria-label={unit === '%' ? 'Margin %' : label} type="number" step="0.01" placeholder={placeholder} disabled={needsCost} title={needsCost?'Enter a material or labour cost first.':undefined}
         value={item[field] ?? ''} onChange={e => set(field, e.target.value)} />
       {unit === '%' && <span aria-hidden="true">%</span>}
     </span>
+    {needsCost&&<span className="text-[10px] text-slate-500">Add a cost first</span>}
   </label>;
 }
 
@@ -1399,7 +1402,7 @@ export default function QuoteBuilder({embedded=false}) {
   const setLineItem = (itemId, field, value) => {
     setForm(f => ({
       ...f,
-      lineItems: f.lineItems.map(li => li.id === itemId ? { ...li, [field]: value, ...(field === 'customName' && value != null && !li.pricedItemId && !li.productTypeId ? { productNameSnapshot: value || '' } : {}) } : li),
+      lineItems: f.lineItems.map(li => li.id === itemId ? quoteLineFieldChange(li,field,value) : li),
     }));
   };
 

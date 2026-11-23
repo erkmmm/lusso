@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
+import {quoteLineFieldChange} from '../src/lib/quoteBuilderItems.js';
 const memory=new Map();
 globalThis.localStorage={getItem:k=>memory.get(k) ?? null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)};
 const events=new EventTarget();
@@ -29,5 +30,27 @@ test('accepted values use exact choices instead of cached totals or omitted defa
   assert.deepEqual(quoteSelectedIds({...q,status:'Draft',selectedLineItemIds:[]}),['silver','blockout']);
   assert.equal(quoteValue({...q,status:'Draft',grandTotal:undefined,selectedLineItemIds:[]}),363);
   assert.deepEqual(q.selectedLineItemIds,['silver','hub']);
+ }finally{await vite.close();}
+});
+
+test('editing margin replaces fixed and area price overrides, immediately recalculates totals, and survives save',async()=>{
+ const vite=await createServer({configFile:false,root:new URL('..',import.meta.url).pathname,plugins:[mock],server:{middlewareMode:true,hmr:false,ws:false},logLevel:'error'});
+ try{
+  const {linePricing,computeQuoteTotals,saveQuote,getQuote}=await vite.ssrLoadModule('/src/store/data.js');
+  const original={id:'line',type:'Required',unitCostPrice:100,labourCost:20,marginPercent:40,manualSellPrice:300,quantity:2,widthMm:2000,dropMm:2000,discountPercent:10};
+  const changed=quoteLineFieldChange(original,'marginPercent','50');
+  assert.equal(changed.manualSellPrice,'');assert.equal(linePricing(changed).preDiscountSell,240);assert.equal(linePricing(changed).lineTotal,432);
+  const figures=computeQuoteTotals([changed],'Percentage',50,10,true,[]);
+  assert.equal(figures.total,475.2);
+  const sized=quoteLineFieldChange({...original,pricePerSqm:80},'marginPercent','50');
+  assert.equal(sized.pricePerSqm,null);assert.equal(linePricing(sized).preDiscountSell,240);
+  saveQuote({id:'margin-test',status:'Draft',lineItems:[changed],gstRate:10,includesGST:true,motorisationApproval:'declined'});
+  assert.equal(getQuote('margin-test').grandTotal,475.2);
+  const restored=JSON.parse(JSON.stringify(getQuote('margin-test')));assert.equal(linePricing(restored.lineItems[0]).preDiscountSell,240);
+  assert.equal(original.manualSellPrice,300);assert.equal(original.marginPercent,40);
+  assert.equal(quoteLineFieldChange(original,'description','New text').manualSellPrice,300);
+  assert.equal(quoteLineFieldChange(original,'manualSellPrice','250').manualSellPrice,'250');
+  assert.equal(linePricing(quoteLineFieldChange(original,'marginPercent','0')).preDiscountSell,120);
+  assert.equal(quoteLineFieldChange({...original,unitCostPrice:'',labourCost:''},'marginPercent','50').manualSellPrice,300,'missing costs must not zero a fixed price');
  }finally{await vite.close();}
 });
