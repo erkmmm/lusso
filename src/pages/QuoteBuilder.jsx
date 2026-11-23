@@ -1921,7 +1921,7 @@ export default function QuoteBuilder({embedded=false}) {
   const selectedCustomer = customers.find(c => c.id === form.customerId);
 
   return (
-    <div ref={editorRef} className="quote-builder p-3 sm:p-6 max-w-6xl mx-auto">
+    <div ref={editorRef} data-quote-sticky-scope className="quote-builder p-3 sm:p-6 max-w-6xl mx-auto">
 
       {/* Preview & send — the customer's view with the send control past its end */}
       {sendPreview && (
@@ -1966,7 +1966,7 @@ export default function QuoteBuilder({embedded=false}) {
         </div>
       </div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
-      <div className="quote-toolbar editor-toolbar" aria-label="Quote tools">
+      <div data-quote-sticky-offset className="quote-toolbar editor-toolbar" aria-label="Quote tools">
         <button type="button" className="quote-primary" aria-label={isDraft?'Preview & Send':'Preview & Re-send'} disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} <span className="hidden sm:inline">{isDraft ? 'Preview & Send' : 'Preview & Re-send'}</span><span className="sm:hidden">Preview</span></button>
         <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={saving} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
         <EditorActionMenu label="Add item" icon={Plus}>
@@ -2519,7 +2519,7 @@ export default function QuoteBuilder({embedded=false}) {
                         something floating over it. The rim and the radius are
                         what make it look deliberate, and they do the job the
                         rule under it used to do. */}
-                    {row.showRoomHeading && <StickyQuoteRoomHeading room={room} top={4}
+                    {row.showRoomHeading && <StickyQuoteRoomHeading room={room} top={4} layer={19}
                       style={{ backgroundColor: 'rgb(from var(--card) r g b / 1)' }}
                       className="sticky top-1 z-10 flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-[var(--border)] shadow-sm"
                     >
