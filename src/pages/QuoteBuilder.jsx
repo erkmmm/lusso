@@ -7,6 +7,7 @@ import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
 import {quoteContentRows,moveQuoteContent,reorderQuoteContent,addQuoteAttachments} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import {quoteLineFieldChange,hasQuoteLineCosts} from '../lib/quoteBuilderItems';
+import {changeQuoteOption,quoteOptionValue,updateAlternativeField,removeQuoteAlternative} from '../lib/quoteAlternatives';
 import QuoteSupplementEditor from '../components/QuoteSupplementEditor';
 import {useAuth} from '../contexts/AuthContext';
 import CustomerEmailsEditor from '../components/CustomerEmailsEditor';
@@ -37,7 +38,7 @@ import {
 } from 'lucide-react';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import AddressAutocomplete from '../components/AddressAutocomplete';
-import { getQuote, getCustomers, getCustomer, saveCustomer, getMeasureSheet, getMeasureSheets, getJob, getActiveProductTypes, getSavedItems, getPricedItems, getQuoteTemplates, getQuoteSettings, getQuoteWording, DEFAULT_MARGIN_PERCENT, CONTROL_OPTIONS, RETURN_OPTIONS, MOTOR_SIDE_OPTIONS, FIXING_OPTIONS, HEADING_OPTIONS, HEM_OPTIONS, TRACK_COLOUR_OPTIONS, BASE_BAR_COLOUR_OPTIONS, BASE_BAR_TYPE_OPTIONS, CHAIN_COLOUR_OPTIONS, computeQuoteTotals, linePricing, QUOTE_ITEM_TYPES, DEPOSIT_TYPES, advanceJobStatus, createQuote, prepareQuoteRevision, saveQuote, addQuoteActivity, getMeasureSheetByJob, getMessagePresets, getTakeoffByJob, getCurtainRates, searchMatchAnywhere } from '../store/data';
+import { getQuote, getCustomers, getCustomer, saveCustomer, getMeasureSheet, getMeasureSheets, getJob, getActiveProductTypes, getSavedItems, getPricedItems, getQuoteTemplates, getQuoteSettings, getQuoteWording, DEFAULT_MARGIN_PERCENT, CONTROL_OPTIONS, RETURN_OPTIONS, MOTOR_SIDE_OPTIONS, FIXING_OPTIONS, HEADING_OPTIONS, HEM_OPTIONS, TRACK_COLOUR_OPTIONS, BASE_BAR_COLOUR_OPTIONS, BASE_BAR_TYPE_OPTIONS, CHAIN_COLOUR_OPTIONS, computeQuoteTotals, linePricing, DEPOSIT_TYPES, advanceJobStatus, createQuote, prepareQuoteRevision, saveQuote, addQuoteActivity, getMeasureSheetByJob, getMessagePresets, getTakeoffByJob, getCurtainRates, searchMatchAnywhere } from '../store/data';
 import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import CurtainCostPanel from '../components/CurtainCostPanel';
@@ -830,7 +831,7 @@ function MotorisationPanel({ lineItems, selectedIds, pricedItems, approval, onAd
 
 // ─── LineItemCard ─────────────────────────────────────────────────────────────
 
-function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDuplicate, canRemove, isExpanded, onToggle, inBlock, measureSheetId, navigate, onSaveToLibrary }) {
+function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOptionChange, onRemove, onDuplicate, canRemove, isExpanded, onToggle, inBlock, measureSheetId, navigate, onSaveToLibrary }) {
   const [costToolsOpen, setCostToolsOpen] = useState(false);
   const reducedMotion=useReducedMotion();
   const [detailsAnimating,setDetailsAnimating]=useState(false);
@@ -917,7 +918,20 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
       <AnimatePresence initial={false}>
       {isExpanded && <motion.div key="item-details" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} transition={{duration:reducedMotion?0:.22,ease:[.22,1,.36,1]}} inert={!isExpanded || undefined} onAnimationStart={()=>setDetailsAnimating(true)} onAnimationComplete={()=>setDetailsAnimating(false)} style={{overflow:detailsAnimating?'hidden':'visible'}}>
       <div className="quote-item-details space-y-4">
-        <label className="block max-w-xs"><span className="quote-item-label">Quote option</span><select aria-label="Quote option" className="quote-field" value={item.type} onChange={e=>set('type',e.target.value)}>{QUOTE_ITEM_TYPES.map(t=><option key={t} value={t}>{t==='Multiple Choice'?'Choice':t}</option>)}</select></label>
+        <label className="block max-w-md"><span className="quote-item-label">Quote option</span>
+          <select aria-label="Quote option" className="quote-field" value={quoteOptionValue(lineItems,item)} onChange={e=>onOptionChange(item.id,e.target.value)}>
+            <option value="Required">Required</option>
+            <option value="Optional">Optional</option>
+            {item.type === 'Multiple Choice' && quoteOptionValue(lineItems,item) === 'unlinked' && <option value="unlinked" disabled>Alternative to… choose an item below</option>}
+            {item.type !== 'Part' && <optgroup label="Alternative to…">
+              {lineItems.filter(other=>other.id!==item.id && other.type!=='Part').map(other=><option key={other.id} value={`alternative:${other.id}`}>
+                Alternative to: {describeLine(other,productTypes,wording) || 'Unnamed item'}{other.location ? ` — ${other.location}` : ''} · Item {lineItems.indexOf(other)+1}
+              </option>)}
+              {lineItems.filter(other=>other.id!==item.id && other.type!=='Part').length===0 && <option disabled>Add another item to offer an alternative</option>}
+            </optgroup>}
+            <option value="Part">Part</option>
+          </select>
+        </label>
         {isPart ? <FieldInput label="Part / Accessory Name" value={item.productNameSnapshot} onChange={v=>set('productNameSnapshot',v)} placeholder="e.g. Acmeda Automate WiFi Hub"/> : <>
         {/* Row 1: Location + Product */}
         <div className="grid grid-cols-2 gap-3">
@@ -1018,16 +1032,9 @@ function LineItemCard({ item, productTypes, wording, onChange, onRemove, onDupli
         </div>
 
         </div></details>
-        {/* Multiple choice group ID if type is Multiple Choice */}
+        {/* Existing choice policies remain editable; grouping is automatic. */}
         {item.type === 'Multiple Choice' && (
           <div className="space-y-2">
-            <DeferredInput
-              label="Choice Group Name"
-              value={item.choiceGroupId || ''}
-              onCommit={v => set('choiceGroupId', v)}
-              placeholder="e.g. motor-upgrade (items with same group are shown as alternatives)"
-              className="w-full px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"
-            />
             {/* Set on any line in the group to make the whole group compulsory.
                 Without it a customer can accept a quote having answered none of
                 the alternatives, and the order goes to production with the
@@ -1400,10 +1407,11 @@ export default function QuoteBuilder({embedded=false}) {
   // on-screen order no longer matches the array and an index taken from the
   // rendering would edit or delete a different line entirely.
   const setLineItem = (itemId, field, value) => {
-    setForm(f => ({
-      ...f,
-      lineItems: f.lineItems.map(li => li.id === itemId ? quoteLineFieldChange(li,field,value) : li),
-    }));
+    setForm(f => updateAlternativeField(f,itemId,field,value,quoteLineFieldChange));
+  };
+  const setQuoteOption = (itemId,value) => {
+    const groupId=`linked-alternatives-${uuidv4()}`;
+    setForm(f => changeQuoteOption(f,itemId,value,groupId));
   };
 
   // Cost every curtain line at once — the answer for a quote that already
@@ -1534,6 +1542,7 @@ export default function QuoteBuilder({embedded=false}) {
       if (idx < 0) return f;
       const src = f.lineItems[idx];
       const copy = { ...src, id: copyId };
+      if (copy.type === 'Multiple Choice') copy.preselected = false;
       // The copy is a new window, not the one that was measured — keeping the
       // link would have two quote lines claiming the same measure-sheet item.
       copy.measureSheetLineItemId = null;
@@ -1573,7 +1582,7 @@ export default function QuoteBuilder({embedded=false}) {
   };
 
   const removeLineItem = (itemId) => {
-    setForm(f => ({ ...f, lineItems: f.lineItems.filter(li => li.id !== itemId) }));
+    setForm(f => removeQuoteAlternative(f,itemId));
   };
 
   const addSavedItem = (si) => {
@@ -2580,9 +2589,11 @@ export default function QuoteBuilder({embedded=false}) {
                                   <LineItemCard
                                     key={item.id}
                                     item={item}
+                                    lineItems={form.lineItems}
                                     productTypes={productTypes}
                                     wording={wording}
                                     onChange={setLineItem}
+                                    onOptionChange={setQuoteOption}
                                     onRemove={removeLineItem}
                                     onDuplicate={duplicateLineItem}
                                     onSaveToLibrary={setLibraryLine}

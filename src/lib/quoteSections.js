@@ -10,7 +10,7 @@ import { groupByRoom } from './roomNaming.js';
  */
 
 /** "motor-upgrade" → "Motor Upgrade". Blank for an unnamed group. */
-export const prettyGroup = (id) => (!id || id === '__default__')
+export const prettyGroup = (id) => (!id || id === '__default__' || /^linked-alternatives-/.test(id))
   ? ''
   : String(id).replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
