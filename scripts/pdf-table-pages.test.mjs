@@ -25,6 +25,45 @@ test('headerless left-aligned lists retain the fallback grid and price rows',()=
  assert.equal(dataRows(t,{0:'itemName',1:'costPrice',2:'fabricWidthMm'}).length,5);
 });
 
+test('stacked monetary and width headers retain SKU, price and cm width without mixing care codes',()=>{
+ const runs=[run('CODE',30,538,1,20),run('DESIGN',110,538,1,40),run('CLS',195,541,1,15),run('(AUD)',192,535,1,21),
+  run('BRAND',240,538,1,30),run('COLLECTION',310,538,1,50),run('WIDTH',390,541,1,30),run('(CM)',395,535,1,20),
+  run('COMPOSITION',490,538,1,70),run('CARE',610,541,1,20),run('CODE',610,533,1,20),
+  run('*',17,500,1,4),run('D15391',30,500,1,35),run('CHATEAU',110,500,1,50),run('55',198,500,1,10),
+  run('JAMES DUNLOP',230,500,1,70),run('140',397,500,1,16),run('100% POLYESTER',480,500,1,90),run('14',613,500,1,10)];
+ const t=buildTable(runs),items=rowsToItems(t,mapping(t),{requireWidth:true});
+ assert.equal(items.length,1);
+ assert.deepEqual([items[0].itemCode,items[0].itemName,items[0].costPrice,items[0].fabricWidthMm],['D15391','CHATEAU',55,1400]);
+ assert.equal(t.columns.filter(c=>c.field==='itemCode').length,1);
+ assert.equal(t.columns.find(c=>c.field==='fabricWidthMm').label,'WIDTH (CM)');
+});
+
+test('complete Mokum PDF reads stacked headings on fabric, wallpaper and lining sections', {skip:!process.env.LUSSO_MOKUM_PDF}, async()=>{
+ const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const pdf=await getDocument({data:new Uint8Array(fs.readFileSync(process.env.LUSSO_MOKUM_PDF))}).promise;
+ const runs=[];
+ for(let p=1;p<=pdf.numPages;p++)for(const it of (await(await pdf.getPage(p)).getTextContent()).items){
+  if(!it.str?.trim())continue;const [,b,c]=it.transform,rotated=Math.abs(b)>.1||Math.abs(c)>.1;
+  runs.push({str:it.str,x:rotated?it.transform[4]-Math.hypot(b,c):it.transform[4],y:it.transform[5],width:it.width,page:p,rotated});
+ }
+ const t=buildTable(runs),items=rowsToItems(t,mapping(t));
+ assert.equal(items.length,459);assert.equal(new Set(items.map(i=>i.itemCode)).size,459);
+ assert.equal(items.filter(i=>i.fabricWidthMm).length,457);
+ assert.deepEqual(items.filter(i=>!i.fabricWidthMm).map(i=>i.itemCode),['D19300','D19299']); // blank in the printed sticker rows
+ for(const [code,name,cost,width] of [
+  ['D16056','ABSTRACTION',104,3000],['D15391','CHATEAU',55,1400],['D22410','COLOUR FIELD',132,2940],
+  ['D15378','LONGITUDE FR',25,3000],['D19215','AMAZONIA WALLPAPER',109,530],
+  ['D16122','BROADLINE FR',25,3000],['D16420','SUNTEEN 300',24,3000],
+ ]){
+  const item=items.find(i=>i.itemCode===code);assert.ok(item,code);
+  assert.deepEqual([item.itemName,item.costPrice,item.fabricWidthMm],[name,cost,width]);
+ }
+ assert.deepEqual(t.pageStats.filter(p=>p.pricedRows).map(p=>[p.page,p.pricedRows]),[
+  ...Array.from({length:19},(_,i)=>[i+9,18]),[28,11],...Array.from({length:4},(_,i)=>[i+29,18]),[33,9],[34,18],[35,7],
+ ]);
+ await pdf.destroy();
+});
+
 test('complete Textilia PDF retains every priced page and excludes prose from the table', {skip:!process.env.LUSSO_PRICE_PDF}, async()=>{
  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
  const pdf=await getDocument({data:new Uint8Array(fs.readFileSync(process.env.LUSSO_PRICE_PDF))}).promise;

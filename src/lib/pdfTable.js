@@ -38,6 +38,7 @@ export const guessField = (label) => {
   const s = String(label || '').trim().replace(/^desi\s+gn\b/i,'Design');
   if (!s) return null;
   if (/^performance(?:\s+category)?$/i.test(s)) return 'usage';
+  if (/^CLS(?:\s+PRICE)?\s*\((?:AUD|NZD)\)$/i.test(s)) return 'costPrice';
   return HEADER_HINTS.find(h => h.re.test(s))?.field || null;
 };
 
@@ -141,8 +142,24 @@ function buildHeaderTable(items, {yTolerance=3}={}) {
       return out;
     });
     let model=null;
-    for(const seed of joined.filter(i=>/^(?:(?:wholesale|trade|cost)\s+)?(?:price|cost|rate)(?:\s+excl\s+GST)?(?:\s*\([^)]*\))?$/i.test(i.str.trim()))){
-      const headings=joined.filter(i=>Math.abs(i.y-seed.y)<=12).filter(i=>guessField(i.str)||/^(care(?:\s+label)?|definition|pattern repeat(?:\s*\(cm\))?|roll size(?:\s*\(m\))?)$/i.test(i.str.trim()));
+    for(const seed of joined.filter(i=>/^(?:(?:wholesale|trade|cost)\s+)?(?:price|cost|rate)(?:\s+excl\s+GST)?(?:\s*\([^)]*\))?$|^CLS$/i.test(i.str.trim()))){
+      // Headers can be stacked (CLS / (AUD), WIDTH / (CM), CARE / CODE).
+      // Merge vertically aligned runs within the heading band before naming
+      // columns. Picking one baseline loses the width; treating CARE's CODE
+      // as a second SKU can also replace the actual fabric code mapping.
+      const band=joined.filter(i=>Math.abs(i.y-seed.y)<=14);
+      const stacks=[];
+      for(const it of [...band].sort((a,b)=>b.y-a.y||a.x-b.x)){
+        const stack=stacks.find(s=>Math.abs(centre(s)-centre(it))<=8&&!s.parts.some(p=>Math.abs(p.y-it.y)<=yTolerance));
+        if(stack){
+          stack.parts.push(it);
+          const x=Math.min(...stack.parts.map(p=>p.x));
+          stack.width=Math.max(...stack.parts.map(p=>p.x+p.width))-x;
+          stack.x=x;stack.y=Math.min(...stack.parts.map(p=>p.y));
+          stack.str=stack.parts.map(p=>p.str.trim()).join(' ');
+        }else stacks.push({...it,parts:[it]});
+      }
+      const headings=stacks.filter(i=>guessField(i.str)||/^(brand|care(?:\s+(?:label|code))?|country(?:\s+of origin)?|definition|pattern repeat(?:\s*\(cm\))?|pattern match|paste application|(?:roll size|length)(?:\s*\(m\))?|(?:RRP|piece price)(?:\s*\((?:AUD|NZD)\))?)$/i.test(i.str.trim()));
       const fields=new Set(headings.map(i=>guessField(i.str)).filter(Boolean));
       if(!fields.has('itemName')||!fields.has('costPrice')||fields.size<3)continue;
       model={y:Math.min(...headings.map(i=>i.y))-5,headings:headings.sort((a,b)=>centre(a)-centre(b))};break;
@@ -367,7 +384,7 @@ export function rowsToItems(table, mapping, { supplier = '', unit = 'per m', cat
     return {
       sourcePage:    r.page,
       itemName:      name,
-      itemCode:      get('itemCode'),
+      itemCode:      get('itemCode').replace(/^[\s*†‡]+|[\s*†‡]+$/g, ''),
       category,
       supplier,
       costPrice:     Number.isFinite(cost) ? cost : null,

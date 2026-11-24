@@ -266,6 +266,7 @@ export default function ImportSupplierPDF() {
   // "—" for them, and shows the roll width instead, which is the field that
   // actually changes what a curtain costs.
   const fabricMode = items.length > 0 && items.every(i => isPerMetreUnit(i.unit));
+  const selectedWithoutWidth = items.filter(i => selected.has(i.tmpId) && isPerMetreUnit(i.unit) && !(Number(i.fabricWidthMm) > 0)).length;
   const sampleRows    = mappedRows.length ? mappedRows.slice(0, 3) : (table?.rows || []).slice(0, 3);
 
   // ── File pick ───────────────────────────────────────────────────────────────
@@ -893,6 +894,13 @@ export default function ImportSupplierPDF() {
               </button>
             </div>
           </div>
+
+          {selectedWithoutWidth > 0 && (
+            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {selectedWithoutWidth} selected fabric{selectedWithoutWidth === 1 ? ' has' : 's have'} no roll width.
+              {' '}Add the width before using {selectedWithoutWidth === 1 ? 'it' : 'them'} in the curtain calculator.
+            </p>
+          )}
 
           {/* Table */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
