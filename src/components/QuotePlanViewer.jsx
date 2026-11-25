@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { Minus, Plus, Maximize2, X } from 'lucide-react';
 import './QuotePlanViewer.css';
 import { animate, useReducedMotion } from 'motion/react';
-import { focusPlanEntry, hitPlanEntry, planEntryKey, zoomAt } from '../lib/planViewer';
+import { focusPlanEntry, hitPlanEntry, planDestination, planEntryKey, zoomAt } from '../lib/planViewer';
 
 const initialView = { zoom: 1, x: 0, y: 0 };
 
 /** A viewport-sized portal also works inside the quote preview's own dialog. */
-export default function QuotePlanViewer({ page, pages, entries, resolve, onPageChange, onClose, onJump }) {
+export default function QuotePlanViewer({ page: initialPage, pages, entries, resolve, onClose, onJump }) {
+  const [page, setPage] = useState(initialPage);
   const root = useRef(null), surface = useRef(null), close = useRef(null);
   const pointers = useRef(new Map());
   const animation = useRef(null);
@@ -45,11 +46,22 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
   };
   const hitAt = p => hitPlanEntry(entries, page.pageNumber, p, size, fit, viewRef.current);
   const selectEntry = key => {
-    const target = entries.find(e => e.pageNumber === page.pageNumber && planEntryKey(e) === key);
-    if (!target?.geometry) return;
+    const destination = planDestination(entries, pages, key);
+    if (!destination) return;
+    const { entry: target, page: nextPage } = destination;
+    const nextSize = { width: nextPage.width || 1000, height: nextPage.height || 700 };
+    const nextFit = Math.min(bounds.width / nextSize.width, bounds.height / nextSize.height) * 0.96;
+    setPage(nextPage);
     setSelected(key);
     setHovered('');
-    animateTo(focusPlanEntry(target, size, fit));
+    pointers.current.clear(); gesture.current = null;
+    animateTo(target.geometry ? focusPlanEntry(target, nextSize, nextFit) : initialView);
+  };
+  const showPage = nextPage => {
+    if (!nextPage) return;
+    setPage(nextPage); setSelected(''); setHovered('');
+    pointers.current.clear(); gesture.current = null;
+    change(initialView);
   };
   const reset = () => { animateTo(initialView); setSelected(''); setHovered(''); };
 
@@ -86,14 +98,18 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
   const hoveredEntry = entries.find(e => e.pageNumber === page.pageNumber && planEntryKey(e) === hovered);
   const hoverAnchor = hoveredEntry?.geometry?.anchor || hoveredEntry?.geometry?.points?.[0];
   const currentEntries = entries.filter(e => e.pageNumber === page.pageNumber && e.geometry).sort((a, b) => a.number - b.number);
+  const allEntries = [...entries].sort((a, b) => a.pageNumber - b.pageNumber || a.number - b.number);
+  const entryPages = [...new Set(allEntries.map(e => e.pageNumber))];
   return createPortal(
     <div ref={root} role="dialog" aria-modal="true" aria-label="Full screen plan" className="quote-plan-viewer">
       <header className="quote-plan-toolbar">
         <div className="quote-plan-heading">Your plan</div>
-        {pages.length > 1 && <select className="quote-plan-control quote-plan-page" aria-label="Plan page" value={page.pageNumber} onChange={e => onPageChange(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>Page {p.pageNumber}</option>)}</select>}
-        {currentEntries.length > 0 && <select className="quote-plan-control quote-plan-find" aria-label="Find a blind" value={selected} onChange={e => {
+        {pages.length > 1 && <select className="quote-plan-control quote-plan-page" aria-label="Plan page" value={page.pageNumber} onChange={e => showPage(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>Page {p.pageNumber}</option>)}</select>}
+        {allEntries.length > 0 && <select className="quote-plan-control quote-plan-find" aria-label="Find a blind" value={selected} onChange={e => {
           if (e.target.value) selectEntry(e.target.value); else reset();
-        }}><option value="">Find a blind…</option>{currentEntries.map(e => <option key={planEntryKey(e)} value={planEntryKey(e)}>{e.number}. {e.label} — {e.product || 'Covering'}</option>)}</select>}
+        }}><option value="">Find a blind…</option>{entryPages.map(pn => <optgroup key={pn} label={`Page ${pn}`}>
+          {allEntries.filter(e => e.pageNumber === pn).map(e => <option key={planEntryKey(e)} value={planEntryKey(e)} disabled={!pages.some(p => p.pageNumber === pn)}>{e.number}. {e.label} — {e.product || 'Covering'}{!e.geometry ? ' · Not marked on plan' : ''}</option>)}
+        </optgroup>)}</select>}
         <div className="quote-plan-zoom" role="group" aria-label="Plan zoom controls">
           <button type="button" className="quote-plan-control quote-plan-icon" aria-label="Zoom out" title="Zoom out" disabled={view.zoom <= 1} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom / 1.5))}><Minus size={17} aria-hidden="true" /></button>
           <output aria-label="Plan zoom">{Math.round(view.zoom * 100)}%</output>
@@ -197,6 +213,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
             <button type="button" aria-label="Close window details" className="quote-plan-control quote-plan-icon" onClick={() => setSelected('')}><X size={17} aria-hidden="true" /></button>
           </div>
           <p style={{ margin: '8px 0', fontSize: 14 }}>{info.title}</p>
+          {!entry.geometry && <p style={{ fontSize: 12, color: 'var(--lusso-stone, #746b64)' }}>This window has not been marked on the plan yet.</p>}
           {(info.details || []).map((detail, i) => <p key={i} style={{ margin: '6px 0', fontSize: 13, lineHeight: 1.5, color: 'var(--lusso-graphite, #4b4742)' }}>
             {info.details.length > 1 && <strong>{detail.name}<br /></strong>}
             {[detail.fabric, detail.operation].filter(Boolean).join(' · ') || detail.description}

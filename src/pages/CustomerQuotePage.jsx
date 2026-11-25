@@ -529,7 +529,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
 
       {zoomed && <QuotePlanViewer
         key={zoomed.path} page={zoomed} pages={snapshot.pages} entries={schedule}
-        resolve={resolve} onPageChange={setZoomed} onClose={() => setZoomed(null)} onJump={onJump}
+        resolve={resolve} onClose={() => setZoomed(null)} onJump={onJump}
       />}
     </section>
   );

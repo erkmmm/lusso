@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planEntryKey, zoomAt, focusPlanEntry, hitPlanEntry } from '../src/lib/planViewer.js';
+import { planEntryKey, zoomAt, focusPlanEntry, hitPlanEntry, planDestination } from '../src/lib/planViewer.js';
 test('same pin number on different levels resolves to the correct entry', () => {
   const entries = [{ pageNumber: 10, number: 1, label: 'MPR' }, { pageNumber: 11, number: 1, label: 'Imogen' }];
   const active = planEntryKey(entries[1]);
@@ -41,4 +41,16 @@ test('overlapping hit areas select the nearest window on the current level at ev
 test('clicking a window run away from its pin still selects it', () => {
   const e={pageNumber:11,number:3,geometry:{points:[{u:.2,v:.3},{u:.4,v:.3}]}};
   assert.equal(hitPlanEntry([e],11,{x:-100,y:-70},{width:1000,height:700},.5,{zoom:1,x:0,y:0}),e);
+});
+
+test('all-page selection resolves the other level even when pin numbers repeat', () => {
+  const entries=[{pageNumber:10,number:1,label:'MPR'},{pageNumber:11,number:1,label:'Imogen'}];
+  const pages=[{pageNumber:10,width:1000,height:700},{pageNumber:11,width:700,height:1000}];
+  assert.deepEqual(planDestination(entries,pages,'11:1'),{entry:entries[1],page:pages[1]});
+  assert.deepEqual(planDestination(entries,pages,'10:1'),{entry:entries[0],page:pages[0]});
+});
+test('unmarked entries remain selectable without inventing geometry', () => {
+  const entry={pageNumber:11,number:11,label:'Imogen B'};
+  assert.equal(planDestination([entry],[{pageNumber:11}],'11:11').entry,entry);
+  assert.equal(planDestination([entry],[],'11:11'),null);
 });

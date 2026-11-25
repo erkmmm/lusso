@@ -34,3 +34,10 @@ export function hitPlanEntry(entries, pageNumber, point, size, fit, view) {
       return Math.min(...points.slice(1).map((p, i) => segmentDistance(points[i], p)));
     }, 14);
 }
+
+/** Resolve by page + pin identity, including entries not yet marked on their plan. */
+export function planDestination(entries, pages, key) {
+  const entry = entries.find(e => planEntryKey(e) === key);
+  const page = entry && pages.find(p => p.pageNumber === entry.pageNumber);
+  return page ? { entry, page } : null;
+}
