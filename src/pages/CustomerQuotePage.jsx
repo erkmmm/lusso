@@ -2,6 +2,8 @@ import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
+import QuotePlanViewer from '../components/QuotePlanViewer';
+import { planEntryKey } from '../lib/planViewer';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
@@ -188,7 +190,7 @@ const normLoc = (s) => String(s || '')
  * displayed at 375, so a hit area measured in page units would be four pixels
  * across on the device this is mostly read on.
  */
-function PlanOverlay({ page, entries, resolve, activeNumber, onActivate, onActivateEnd, onSelect }) {
+function PlanOverlay({ page, entries, resolve, activeKey, onActivate, onActivateEnd, onSelect }) {
   const W = page.width || 1000;
   const H = page.height || 700;
   const xy = (p) => `${p.u * W},${p.v * H}`;
@@ -204,7 +206,7 @@ function PlanOverlay({ page, entries, resolve, activeNumber, onActivate, onActiv
       {entries.map(e => {
         const g = e.geometry;
         const info = resolve(e);
-        const on = activeNumber === e.number;
+        const on = activeKey === planEntryKey(e);
         const d = g.points ? `M ${g.points.map(xy).join(' L ')}` : null;
         const ax = g.anchor ? g.anchor.u * W : null;
         const ay = g.anchor ? g.anchor.v * H : null;
@@ -221,17 +223,17 @@ function PlanOverlay({ page, entries, resolve, activeNumber, onActivate, onActiv
             role={info.targetKey ? 'button' : 'img'}
             tabIndex={0}
             aria-label={label}
-            onFocus={() => onActivate(e.number)}
+            onFocus={() => onActivate(planEntryKey(e))}
             onBlur={onActivateEnd}
-            onMouseEnter={() => onActivate(e.number)}
+            onMouseEnter={() => onActivate(planEntryKey(e))}
             onMouseLeave={onActivateEnd}
             onPointerDown={(ev) => { lastPointer.current = ev.pointerType || 'mouse'; }}
             onKeyDown={(ev) => {
               if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
               ev.preventDefault();
-              onSelect(e.number, info, 'keyboard');
+              onSelect(planEntryKey(e), info, 'keyboard');
             }}
-            onClick={() => onSelect(e.number, info, lastPointer.current)}
+            onClick={() => onSelect(planEntryKey(e), info, lastPointer.current)}
             style={{ cursor: info.targetKey ? 'pointer' : 'default' }}
           >
             {/* Emphasis. Lifting the run off the drawing with a white halo is
@@ -334,7 +336,7 @@ function PlanCard({ entry, info, interactive, onJump }) {
  * back to exactly what this section used to be: the images, and the list under
  * them, permanently open.
  */
-function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
+export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
   const h3 = { margin: 0, fontWeight: 300, fontSize: 20, letterSpacing: '-0.3px', color: T.ink };
   const [zoomed, setZoomed] = useState(null);
   const [hovered, setHovered] = useState(null);   // mouse / keyboard focus
@@ -353,13 +355,12 @@ function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
 
   // A covering lit up from the other direction, by touching its line on the
   // quote rather than its run on the plan.
-  const highlighted = highlightLoc
-    ? schedule.find(e => normLoc(e.label) === highlightLoc)?.number ?? null
-    : null;
-  const activeNumber = hovered ?? pinned ?? highlighted;
-  const activeEntry = schedule.find(e => e.number === activeNumber) || null;
+  const highlightedEntry = highlightLoc ? schedule.find(e => normLoc(e.label) === highlightLoc) : null;
+  const highlighted = highlightedEntry ? planEntryKey(highlightedEntry) : null;
+  const activeKey = hovered ?? pinned ?? highlighted;
+  const activeEntry = schedule.find(e => planEntryKey(e) === activeKey) || null;
 
-  const select = (number, info, pointerType) => {
+  const select = (entryKey, info, pointerType) => {
     // A mouse or a keyboard has already told us what it means. A finger hasn't:
     // the first tap is "what is this", and only the second is "take me there",
     // because a tap that scrolls the page out from under you is the thing you
@@ -368,11 +369,11 @@ function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
       if (info.targetKey) onJump(info.targetKey);
       return;
     }
-    if (pinned === number) {
+    if (pinned === entryKey) {
       if (info.targetKey) onJump(info.targetKey);
       setPinned(null);
     } else {
-      setPinned(number);
+      setPinned(entryKey);
     }
   };
 
@@ -412,7 +413,7 @@ function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
                   page={pg}
                   entries={pageEntries}
                   resolve={resolve}
-                  activeNumber={activeNumber}
+                  activeKey={activeKey}
                   onActivate={setHovered}
                   onActivateEnd={() => setHovered(null)}
                   onSelect={select}
@@ -422,7 +423,7 @@ function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
                 <PlanCard
                   entry={activeEntry}
                   info={resolve(activeEntry)}
-                  interactive={pinned === activeEntry.number}
+                  interactive={pinned === planEntryKey(activeEntry)}
                   onJump={(k) => { setPinned(null); onJump(k); }}
                 />
               )}
@@ -526,15 +527,10 @@ function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
           : `${measured} of ${schedule.length} sizes have been confirmed on site. The rest are taken from the plan and will be checked before anything is ordered.`}
       </p>
 
-      {zoomed && (
-        <div
-          onClick={() => setZoomed(null)}
-          style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(16,17,19,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, cursor: 'zoom-out' }}
-        >
-          <img src={zoomed.url} alt={`Plan page ${zoomed.pageNumber}`}
-               style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 8, background: '#fff' }} />
-        </div>
-      )}
+      {zoomed && <QuotePlanViewer
+        key={zoomed.path} page={zoomed} pages={snapshot.pages} entries={schedule}
+        resolve={resolve} onPageChange={setZoomed} onClose={() => setZoomed(null)} onJump={onJump}
+      />}
     </section>
   );
 }

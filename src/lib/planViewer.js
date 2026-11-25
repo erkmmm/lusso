@@ -1,0 +1,17 @@
+export const planEntryKey = e => `${e.pageNumber}:${e.number}`;
+export const clampZoom = z => Math.max(1, Math.min(8, z));
+export function zoomAt(view, zoom, point = { x: 0, y: 0 }) {
+  const z = clampZoom(zoom), ratio = z / view.zoom;
+  return { zoom: z, x: point.x - (point.x - view.x) * ratio, y: point.y - (point.y - view.y) * ratio };
+}
+export function focusPlanEntry(entry, size, fit) {
+  const p = entry.geometry?.anchor || entry.geometry?.points?.[0];
+  if (!p) return { zoom: 1, x: 0, y: 0 };
+  const points = entry.geometry?.points || [];
+  const span = points.length > 1 ? Math.max(
+    (Math.max(...points.map(p => p.u)) - Math.min(...points.map(p => p.u))) * size.width * fit,
+    (Math.max(...points.map(p => p.v)) - Math.min(...points.map(p => p.v))) * size.height * fit,
+  ) : size.width * fit * 0.06;
+  const zoom = clampZoom(Math.max(3, 140 / Math.max(1, span)));
+  return { zoom, x: (0.5 - p.u) * size.width * fit * zoom, y: (0.5 - p.v) * size.height * fit * zoom };
+}
