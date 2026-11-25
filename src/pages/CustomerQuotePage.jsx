@@ -1032,7 +1032,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
           const diff = block.kind === 'choice' ? optionDiff(block.items.map(li => li.displayName || li.productNameSnapshot || '')) : null;
           return <div key={block.key} role={block.kind === 'choice' ? 'radiogroup' : undefined} aria-label={block.kind === 'choice' ? `Options for ${entry.label}` : undefined} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
             {block.items.map((li, i) => renderOptionCard({ item: { ...li, _group: block.items }, kind: block.kind,
-              compare: true, titleOverride: diff ? diff.mids[i] : '', benefit: diff ? benefitFor(diff.mids[i]) : '' }))}
+              compact: true, titleOverride: /240\s*v/i.test(li.displayName || '') ? '240V motorised' : /battery|wirefree/i.test(li.displayName || '') ? 'Battery motorised' : /manual|wand|hand|chain/i.test(li.displayName || '') ? 'Manual' : diff ? diff.mids[i] : '', benefit: '' }))}
             {block.kind === 'choice' && !block.required && <button type="button" disabled={locked} className="quote-plan-control" onClick={() => clearChoice(block.items)}>Prefer none of these for now</button>}
           </div>;
         }),
@@ -1479,7 +1479,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   // Render ordinary keyed elements rather than declaring a component here.
   // A nested component gets a new identity on every focus/plan update: React
   // would remove the pressed card before its click/tap could finish.
-  const renderOptionCard = ({ item, kind, compare = false, titleOverride = '', benefit = '' }) => {
+  const renderOptionCard = ({ item, kind, compare = false, titleOverride = '', benefit = '', compact = false }) => {
     const on = isSelected(item);
     const fixed = kind === 'included';
     const choice = kind === 'choice';
@@ -1526,10 +1526,10 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
           if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); toggle(); }
         } : undefined}
         style={{
-          display: 'flex', gap: compare ? 10 : 14, padding: 18, borderRadius: T.radius,
+          display: 'flex', gap: compact ? 10 : compare ? 10 : 14, padding: compact ? 10 : 18, borderRadius: T.radius,
           ...(compare
             ? { flexDirection: 'column', alignItems: 'stretch', height: '100%' }
-            : { alignItems: 'flex-start', flexWrap: 'wrap' }),
+            : { alignItems: compact ? 'center' : 'flex-start', flexWrap: compact ? 'nowrap' : 'wrap' }),
           background: fixed ? 'transparent' : T.paperPure,
           // One hairline the whole way round. This used to carry a 2px
           // border-left as the accent, which at an 8px radius was merely a
@@ -1548,7 +1548,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
             lines have nothing to toggle, so no checkbox/tick is shown. */}
         {!fixed && (
           <div style={{
-            flex: '0 0 auto', width: 24, height: 24, marginTop: 1, borderRadius: round,
+            flex: '0 0 auto', width: compact ? 20 : 24, height: compact ? 20 : 24, marginTop: 1, borderRadius: round,
             display: 'flex', alignItems: 'center', justifyContent: 'center', transition: `all 200ms ${T.ease}`,
             background: on ? T.accent : T.surface, border: `1px solid ${on ? T.accent : T.stone}`,
           }}>
@@ -1565,7 +1565,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
             as tall as what is in it. */}
         <div style={compare
           ? { flex: '0 1 auto', minWidth: 0 }
-          : { flex: '1 1 200px', minWidth: 0 }}>
+          : { flex: compact ? '1 1 auto' : '1 1 200px', minWidth: 0 }}>
           {/* displayName is composed and stamped by the builder on save — the
               product type alone reads "Curtain", which tells the customer
               nothing about what they are buying. Older quotes saved before it
@@ -1574,10 +1574,10 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
               heading over the block, so the card carries only its own half —
               and says what that half gets you instead of repeating the spec
               the heading just gave. */}
-          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.4, fontWeight: 500, color: on || fixed ? T.ink : T.graphite, textWrap: 'pretty' }}>
+          <p style={{ margin: 0, fontSize: compact ? 13 : 16, lineHeight: 1.4, fontWeight: 500, color: on || fixed ? T.ink : T.graphite, textWrap: 'pretty' }}>
             {titleOverride || item.displayName || item.productNameSnapshot || 'Window treatment'}
           </p>
-          {cardBody && <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.7, color: T.stone, textWrap: 'pretty' }}>{cardBody}</p>}
+          {!compact && cardBody && <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.7, color: T.stone, textWrap: 'pretty' }}>{cardBody}</p>}
           {meta && <p style={{ margin: '4px 0 0', fontSize: 12, lineHeight: 1.6, color: T.stone }}>{meta}</p>}
           {/* Only lines the customer can act on carry a state pill. Stamping
               "Included" on every fixed line said the same thing the whole page
@@ -1586,7 +1586,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
               repeated what its own empty control already says, 18 times on a
               quote this size, and gave the thing you did NOT pick the same
               weight of furniture as the thing you did. */}
-          {!fixed && on && (
+          {!compact && !fixed && on && (
             <div style={{
               display: 'inline-flex', alignItems: 'center', gap: 7, marginTop: compare ? 8 : 12, padding: '5px 10px 5px 8px', borderRadius: 999,
               fontSize: 10, fontWeight: 500, letterSpacing: '0.12em', textTransform: 'uppercase',
@@ -1605,7 +1605,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
           : { textAlign: 'right', flex: '0 0 auto', marginLeft: 'auto' }}>
           {discountTotal > 0 && <div style={{ fontSize: 13, color: T.stone, textDecoration: 'line-through' }}>{money(ex(preDiscountSell * qty))}</div>}
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 7, justifyContent: compare ? 'flex-start' : 'flex-end', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 18, fontWeight: on ? 500 : 400, letterSpacing: '-0.2px', whiteSpace: 'nowrap', color: on ? T.ink : T.stone }}>{money(shownTotal)}</span>
+            <span style={{ fontSize: compact ? 14 : 18, fontWeight: on ? 500 : 400, letterSpacing: '-0.2px', whiteSpace: 'nowrap', color: on ? T.ink : T.stone }}>{money(shownTotal)}</span>
           </div>
           {(!quote.priceDisplay || quote.priceDisplay === 'all') && (gstNote || qty > 1) && (
             <div style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: T.stone, marginTop: 4 }}>

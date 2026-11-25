@@ -233,14 +233,14 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
             <h2 style={{ margin: 0, flex: 1, fontSize: 16, lineHeight: 1.4 }}>{entry.label}</h2>
             <button type="button" aria-label="Close window details" className="quote-plan-control quote-plan-icon" onClick={() => setSelected('')}><X size={17} aria-hidden="true" /></button>
           </div>
-          <p style={{ margin: '8px 0', fontSize: 14 }}>{info.title}</p>
+          {!info.selectionControls?.length && <p style={{ margin: '8px 0', fontSize: 14 }}>{info.title}</p>}
           {!entry.geometry && <p style={{ fontSize: 12, color: 'var(--lusso-stone, #746b64)' }}>This window has not been marked on the plan yet.</p>}
           {(info.details || []).map((detail, i) => <p key={i} style={{ margin: '6px 0', fontSize: 13, lineHeight: 1.5, color: 'var(--lusso-graphite, #4b4742)' }}>
             {info.details.length > 1 && <strong>{detail.name}<br /></strong>}
             {[detail.fabric, detail.operation].filter(Boolean).join(' · ') || detail.description}
           </p>)}
           {info.selectionControls}
-          {info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: 'var(--lusso-stone, #746b64)' }}>ex GST</small></p>}
+          {!info.selectionControls?.length && info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: 'var(--lusso-stone, #746b64)' }}>ex GST</small></p>}
           {quoteTotal && <div role="status" aria-live="polite" aria-label="Quote total" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--lusso-mist, #dcd8d2)', paddingTop: 12, marginTop: 12, fontSize: 14 }}><span>Quote total</span><strong>{quoteTotal}</strong></div>}
           {info.targetKey && <button type="button" className="quote-plan-control quote-plan-primary" style={{ marginTop: 4 }} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}
         </section>}
