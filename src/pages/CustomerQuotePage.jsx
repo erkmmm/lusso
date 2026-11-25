@@ -406,7 +406,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
               style={{ position: 'relative', border: `0.5px solid ${T.mist}`, borderRadius: 12, background: T.paperPure }}
               onPointerDown={(ev) => { if (ev.target === ev.currentTarget) setPinned(null); }}
             >
-              <img src={pg.url} alt={`${planPageLabel(pg)} plan`}
+              <img src={pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageLabel(pg)} plan`}
                    style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 12 }} />
               {interactive && pageEntries.length > 0 && (
                 <PlanOverlay

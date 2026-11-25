@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Minus, Plus, Maximize2, X } from 'lucide-react';
+import { Minus, Plus, Maximize2, X, LoaderCircle } from 'lucide-react';
 import './QuotePlanViewer.css';
 import { ClientPins } from './takeoff/ClientView';
 import { animate, useReducedMotion } from 'motion/react';
@@ -21,6 +21,11 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
   const [bounds, setBounds] = useState({ width: 1, height: 1 });
   const [selected, setSelected] = useState('');
   const [hovered, setHovered] = useState('');
+  const [loadedImage, setLoadedImage] = useState('');
+  const [failedImage, setFailedImage] = useState('');
+  const imageSrc = page.cleanUrl || page.url;
+  const imageReady = loadedImage === imageSrc;
+  const imageFailed = failedImage === imageSrc;
   const size = { width: page.width || 1000, height: page.height || 700 };
   const fit = Math.min(bounds.width / size.width, bounds.height / size.height) * 0.96;
   const setViewNow = useCallback(next => { viewRef.current = next; setView(next); }, []);
@@ -45,7 +50,7 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
     const r = surface.current.getBoundingClientRect();
     return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
   };
-  const hitAt = p => hitPlanEntry(entries, page.pageNumber, p, size, fit, viewRef.current);
+  const hitAt = p => imageReady ? hitPlanEntry(entries, page.pageNumber, p, size, fit, viewRef.current) : null;
   const selectEntry = key => {
     const destination = planDestination(entries, pages, key);
     if (!destination) return;
@@ -178,8 +183,10 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
         onPointerCancel={e => { pointers.current.delete(e.pointerId); gesture.current = null; }}
         onLostPointerCapture={e => { pointers.current.delete(e.pointerId); if (!pointers.current.size) gesture.current = null; }}>
 
-        <div data-plan-image style={{ position: 'absolute', left: '50%', top: '50%', width: size.width * fit, height: size.height * fit, transformOrigin: 'center', transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px)) scale(${view.zoom})`, userSelect: 'none', pointerEvents: 'none' }}>
-          <img src={page.cleanUrl || page.url} alt={`${planPageLabel(page)} plan`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
+        <div data-plan-image style={{ position: 'absolute', left: '50%', top: '50%', width: size.width * fit, height: size.height * fit, transformOrigin: 'center', transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px)) scale(${view.zoom})`, userSelect: 'none', pointerEvents: 'none', visibility: imageReady ? 'visible' : 'hidden' }}>
+          <img key={imageSrc} src={imageSrc} decoding="async"
+            ref={el => { if (el?.complete && el.naturalWidth > 0) setLoadedImage(imageSrc); }}
+            onLoad={() => setLoadedImage(imageSrc)} onError={() => setFailedImage(imageSrc)} alt={`${planPageLabel(page)} plan`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
           <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-label={`Clickable windows on ${planPageLabel(page)} plan`} role="group"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
             {currentEntries.map(e => {
@@ -210,9 +217,13 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
             })}
           </svg>
         </div>
-        {liveMarkup && <ClientPins entries={markupEntries} palette={new Map(currentEntries.map(e => [e.product, e.colour]))}
+        {liveMarkup && imageReady && <ClientPins entries={markupEntries} palette={new Map(currentEntries.map(e => [e.product, e.colour]))}
           baseToScreen={baseToScreen} viewScale={fit * view.zoom} selectedKey={hovered || selected} />}
-        {hoverAnchor && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
+        {!imageReady && <div className="quote-plan-loading" role="status" aria-live="polite">
+          {!imageFailed && <LoaderCircle size={20} aria-hidden="true" />}
+          {imageFailed ? 'This plan could not load. Close and reopen it to try again.' : `Loading ${planPageLabel(page)} plan…`}
+        </div>}
+        {hoverAnchor && imageReady && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
           left: Math.max(8, Math.min(bounds.width - 228, bounds.width / 2 + view.x + (hoverAnchor.u - 0.5) * size.width * fit * view.zoom - 110)),
           top: Math.max(8, Math.min(bounds.height - 50, bounds.height / 2 + view.y + (hoverAnchor.v - 0.5) * size.height * fit * view.zoom - 52)),
           maxWidth: 220, padding: '9px 12px', borderRadius: 9, background: 'var(--lq-deep, #fff)', color: 'var(--lusso-ink, #14161a)', border: '1px solid var(--lusso-mist, #dcd8d2)', boxShadow: 'var(--lq-shadow)', backdropFilter: 'var(--lq-deep-frost)', fontSize: 13 }}>{hoveredEntry.label}</div>}

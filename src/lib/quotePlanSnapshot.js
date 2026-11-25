@@ -97,8 +97,8 @@ function endStop(ctx, S, p, towards, colour) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 }
 
-const toBlob = (canvas) => new Promise((resolve) => {
-  canvas.toBlob(b => resolve(b), 'image/jpeg', JPEG_QUALITY);
+const toBlob = (canvas, type = 'image/jpeg') => new Promise((resolve) => {
+  canvas.toBlob(b => resolve(b), type, JPEG_QUALITY);
 });
 
 /**
@@ -134,10 +134,10 @@ export async function captureQuotePlan(takeoff, quoteId, { showSizes = true, cap
     const base = await getPageBaseSize(pdf, pn);
     const scale = Math.min(RENDER_SCALE, MAX_EDGE / Math.max(base.width, base.height));
     await renderPageToCanvas(pdf, pn, scale, canvas, 1);
-    const cleanBlob = await toBlob(canvas);
+    const cleanBlob = await toBlob(canvas, 'image/webp');
     if (!cleanBlob) throw new Error('Could not render the clean plan page.');
-    const cleanPath = `${quoteId}/${stamp}-p${pn}-clean.jpg`;
-    const { error: cleanError } = await supabase.storage.from(BUCKET).upload(cleanPath, cleanBlob, { contentType: 'image/jpeg', upsert: true });
+    const cleanPath = `${quoteId}/${stamp}-p${pn}-clean.${cleanBlob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+    const { error: cleanError } = await supabase.storage.from(BUCKET).upload(cleanPath, cleanBlob, { contentType: cleanBlob.type, upsert: true });
     if (cleanError) throw cleanError;
     const { data: cleanData } = supabase.storage.from(BUCKET).getPublicUrl(cleanPath);
     drawRuns(canvas.getContext('2d'), scale, schedule.entries.filter(e => e.pageNumber === pn), schedule.palette);
@@ -153,6 +153,7 @@ export async function captureQuotePlan(takeoff, quoteId, { showSizes = true, cap
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
     pages.push({
       pageNumber: pn,
+      cleanAssetRevision: 1,
       cleanPath,
       cleanUrl: cleanData?.publicUrl || '',
       path,
