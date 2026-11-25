@@ -100,7 +100,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
         }}><option value="">Find a blind on this page…</option>{currentEntries.map(e => <option key={planEntryKey(e)} value={planEntryKey(e)}>{e.number}. {e.label} — {e.product || 'Covering'}</option>)}</select>}
       </div>
       <div ref={surface} role="region" aria-label={`Plan page ${page.pageNumber}, drag to move`} tabIndex={0}
-        style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', touchAction: 'none', cursor: 'grab', outlineOffset: -3 }}
+        style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'clip', touchAction: 'none', cursor: 'grab', outlineOffset: -3 }}
         onKeyDown={e => {
           const direction = { ArrowLeft: [50, 0], ArrowRight: [-50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] }[e.key];
           if (direction) { e.preventDefault(); change({ ...viewRef.current, x: viewRef.current.x + direction[0], y: viewRef.current.y + direction[1] }); }
@@ -187,7 +187,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
           left: Math.max(8, Math.min(bounds.width - 228, bounds.width / 2 + view.x + (hoverAnchor.u - 0.5) * size.width * fit * view.zoom - 110)),
           top: Math.max(8, Math.min(bounds.height - 50, bounds.height / 2 + view.y + (hoverAnchor.v - 0.5) * size.height * fit * view.zoom - 52)),
           maxWidth: 220, padding: '9px 12px', borderRadius: 9, background: '#171b20', border: '1px solid #929ca8', boxShadow: '0 4px 18px #0006', fontSize: 13 }}>{hoveredEntry.label}</div>}
-        {entry && <section aria-label="Window details" style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 3, width: 'calc(100% - 24px)', maxWidth: 380, maxHeight: '35%', overflowY: 'auto', padding: 16, boxSizing: 'border-box', background: '#20262d', color: '#fff', border: '1px solid #7c8794', borderRadius: 14, boxShadow: '0 8px 30px #0007', cursor: 'default' }}
+        {entry && <section aria-label="Window details" style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 3, width: 'calc(100% - 24px)', maxWidth: 380, maxHeight: '45%', overflowY: 'auto', padding: 16, boxSizing: 'border-box', background: '#20262d', color: '#fff', border: '1px solid #7c8794', borderRadius: 14, boxShadow: '0 8px 30px #0007', cursor: 'default' }}
           onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()}>
           <div style={{ display: 'flex', alignItems: 'start', gap: 10 }}>
             <h2 style={{ margin: 0, flex: 1, fontSize: 16, lineHeight: 1.4 }}>{entry.label}</h2>
