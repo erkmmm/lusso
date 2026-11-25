@@ -6,7 +6,7 @@ import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import QuotePlanViewer from '../components/QuotePlanViewer';
 import { ClientPins } from '../components/takeoff/ClientView';
 import { quoteChoiceDraftKey, readQuoteChoiceDraft, saveQuoteChoiceDraft } from '../lib/quoteChoiceDraft';
-import { planEntryKey, planPageLabel } from '../lib/planViewer';
+import { planEntryKey, planPageLabel, planPreviewCrop } from '../lib/planViewer';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
@@ -295,9 +295,12 @@ function QuoteThumbnailPins({ page, entries }) {
 }
 
 /** The hover/tap card for one covering, anchored to its run on the plan. */
-function PlanCard({ entry, info, interactive, onJump }) {
-  const a = entry.geometry?.anchor || entry.geometry?.points?.[0];
-  if (!a) return null;
+function PlanCard({ entry, info, interactive, onJump, crop }) {
+  const anchor = entry.geometry?.anchor || entry.geometry?.points?.[0];
+  if (!anchor) return null;
+  const a = crop
+    ? { u: (anchor.u - crop.u) / crop.width, v: (anchor.v - crop.v) / crop.height }
+    : anchor;
   // Flip below the anchor near the top edge, and keep the card off the left and
   // right edges of a phone screen.
   const below = a.v < 0.26;
@@ -424,56 +427,66 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
 
       {snapshot.pages.filter(pg => schedule.some(e => e.pageNumber === pg.pageNumber)).map(pg => {
         const pageEntries = (byPage.get(pg.pageNumber) || []).filter(e => e.geometry);
+        const crop = pg.cleanUrl && pg.width > 0 && pg.height > 0 ? planPreviewCrop(pageEntries) : null;
         return (
           <figure key={pg.path} style={{ margin: '20px 0 0' }}>
             <div
               style={{ position: 'relative', border: `0.5px solid ${T.mist}`, borderRadius: 12, background: T.paperPure }}
               onPointerDown={(ev) => { if (ev.target === ev.currentTarget) setPinned(null); }}
             >
-              <img src={pg.cleanUrl || pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageLabel(pg)} plan`}
-                   style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 12 }} />
-              {pg.cleanUrl && <QuoteThumbnailPins page={pg} entries={pageEntries} />}
-              {interactive && pageEntries.length > 0 && (
-                <PlanOverlay
-                  page={pg}
-                  entries={pageEntries}
-                  resolve={resolve}
-                  activeKey={activeKey}
-                  onActivate={setHovered}
-                  onActivateEnd={() => setHovered(null)}
-                  onSelect={select}
-                />
-              )}
+              <div style={{
+                position: 'relative', overflow: 'clip', borderRadius: 12,
+                aspectRatio: crop ? (pg.width * crop.width) / (pg.height * crop.height) : undefined,
+              }}>
+                <div style={crop ? {
+                  position: 'absolute',
+                  width: `${100 / crop.width}%`,
+                  left: `${-100 * crop.u / crop.width}%`,
+                  top: `${-100 * crop.v / crop.height}%`,
+                } : { position: 'relative' }}>
+                  <img src={pg.cleanUrl || pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageLabel(pg)} plan`}
+                       style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 12 }} />
+                  {pg.cleanUrl && <QuoteThumbnailPins page={pg} entries={pageEntries} />}
+                  {interactive && pageEntries.length > 0 && (
+                    <PlanOverlay
+                      page={pg}
+                      entries={pageEntries}
+                      resolve={resolve}
+                      activeKey={activeKey}
+                      onActivate={setHovered}
+                      onActivateEnd={() => setHovered(null)}
+                      onSelect={select}
+                    />
+                  )}
+                </div>
+              </div>
               {activeEntry && activeEntry.pageNumber === pg.pageNumber && (
                 <PlanCard
                   entry={activeEntry}
+                  crop={crop}
                   info={resolve(activeEntry)}
                   interactive={pinned === planEntryKey(activeEntry)}
                   onJump={(k) => { setPinned(null); onJump(k); }}
                 />
               )}
-              {/* Zoom used to be the whole image, which would now be a coin toss
-                  between opening the lightbox and jumping to a line. */}
+            </div>
+            <figcaption style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 }}>
+              <span style={fieldLabel}>{snapshot.pages.length > 1 ? planPageLabel(pg) : ''}</span>
               <button
                 type="button"
                 onClick={() => setZoomed(pg)}
                 aria-label={`Enlarge ${planPageLabel(pg)} plan`}
                 style={{
-                  position: 'absolute', right: 10, bottom: 10, zIndex: 4,
                   display: 'inline-flex', alignItems: 'center', gap: 7,
                   padding: '8px 13px', borderRadius: 999, cursor: 'pointer',
                   fontFamily: 'inherit', fontSize: 12, lineHeight: 1,
                   background: T.surface, color: T.ink,
-                  backdropFilter: T.frost, WebkitBackdropFilter: T.frost,
                   border: `0.5px solid ${T.mist}`, boxShadow: T.shadowCard,
                 }}
               >
                 <span aria-hidden="true">⤢</span> Enlarge
               </button>
-            </div>
-            {snapshot.pages.length > 1 && (
-              <figcaption style={{ ...fieldLabel, marginTop: 8 }}>{planPageLabel(pg)}</figcaption>
-            )}
+            </figcaption>
           </figure>
         );
       })}

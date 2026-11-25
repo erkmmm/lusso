@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planEntryKey, zoomAt, focusPlanEntry, hitPlanEntry, planDestination } from '../src/lib/planViewer.js';
+import { planEntryKey, zoomAt, focusPlanEntry, hitPlanEntry, planDestination, planPreviewCrop } from '../src/lib/planViewer.js';
 test('same pin number on different levels resolves to the correct entry', () => {
   const entries = [{ pageNumber: 10, number: 1, label: 'MPR' }, { pageNumber: 11, number: 1, label: 'Imogen' }];
   const active = planEntryKey(entries[1]);
@@ -53,4 +53,20 @@ test('unmarked entries remain selectable without inventing geometry', () => {
   const entry={pageNumber:11,number:11,label:'Imogen B'};
   assert.equal(planDestination([entry],[{pageNumber:11}],'11:11').entry,entry);
   assert.equal(planDestination([entry],[],'11:11'),null);
+});
+
+test('quote preview fits both rows and the full width of each marked run', () => {
+  const entries = [0.3, 0.46].flatMap(v => [0.32, 0.38, 0.44, 0.5].map(u => ({
+    geometry: { points: [{ u, v }, { u: u + 0.06, v }], anchor: { u: u + 0.03, v } },
+  })));
+  const crop = planPreviewCrop(entries);
+  assert.ok(crop.width < 0.5);
+  assert.ok(crop.u < 0.32 && crop.u + crop.width > 0.56);
+  assert.ok(crop.v < 0.3 && crop.v + crop.height > 0.46);
+});
+
+test('quote preview stays inside the page and handles plans with no marked runs', () => {
+  assert.equal(planPreviewCrop([{}]), null);
+  assert.deepEqual(planPreviewCrop([{ geometry: { anchor: { u: 0, v: 1 } } }]),
+    { u: 0, v: 0.75, width: 0.25, height: 0.25 });
 });

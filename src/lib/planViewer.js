@@ -1,6 +1,26 @@
 export const planPageLabel = page => page?.label?.trim() || `Page ${page?.pageNumber}`;
 export const planEntryKey = e => `${e.pageNumber}:${e.number}`;
 export const clampZoom = z => Math.max(1, Math.min(8, z));
+
+/** A crop in normalized page coordinates around the complete set of quoted runs. */
+export function planPreviewCrop(entries) {
+  const points = entries.flatMap(({ geometry }) => [...(geometry?.points || []), geometry?.anchor])
+    .filter(p => p && Number.isFinite(p.u) && Number.isFinite(p.v));
+  if (points.length === 0) return null;
+
+  const axis = (key, minimum, context) => {
+    const values = points.map(p => p[key]);
+    const first = Math.min(...values);
+    const last = Math.max(...values);
+    const span = last - first;
+    const size = Math.min(1, Math.max(minimum, span + 2 * Math.max(0.035, span * context)));
+    return { start: Math.max(0, Math.min(1 - size, (first + last - size) / 2)), size };
+  };
+  const horizontal = axis('u', 0.25, 0.16);
+  const vertical = axis('v', 0.25, 0.48);
+  return { u: horizontal.start, v: vertical.start, width: horizontal.size, height: vertical.size };
+}
+
 export function zoomAt(view, zoom, point = { x: 0, y: 0 }) {
   const z = clampZoom(zoom), ratio = z / view.zoom;
   return { zoom: z, x: point.x - (point.x - view.x) * ratio, y: point.y - (point.y - view.y) * ratio };
