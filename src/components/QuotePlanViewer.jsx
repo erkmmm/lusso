@@ -196,7 +196,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
           <p style={{ margin: '8px 0', fontSize: 14 }}>{info.title}</p>
           {(info.details || []).map((detail, i) => <p key={i} style={{ margin: '6px 0', fontSize: 13, lineHeight: 1.5, color: '#d7dee7' }}>
             {info.details.length > 1 && <strong>{detail.name}<br /></strong>}
-            {[detail.fabric, detail.operation].filter(Boolean).join(' · ')}
+            {[detail.fabric, detail.operation].filter(Boolean).join(' · ') || detail.description}
           </p>)}
           {info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: '#c0c9d5' }}>ex GST</small></p>}
           {info.targetKey && <button type="button" style={{ ...control, marginTop: 4 }} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}
