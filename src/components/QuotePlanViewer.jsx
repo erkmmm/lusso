@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Minus, Plus, Maximize2, X } from 'lucide-react';
 import './QuotePlanViewer.css';
 import { animate, useReducedMotion } from 'motion/react';
-import { focusPlanEntry, hitPlanEntry, planDestination, planEntryKey, zoomAt } from '../lib/planViewer';
+import { focusPlanEntry, hitPlanEntry, planDestination, planEntryKey, planPageLabel, zoomAt } from '../lib/planViewer';
 
 const initialView = { zoom: 1, x: 0, y: 0 };
 
@@ -104,10 +104,10 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
     <div ref={root} role="dialog" aria-modal="true" aria-label="Full screen plan" className="quote-plan-viewer">
       <header className="quote-plan-toolbar">
         <div className="quote-plan-heading">Your plan</div>
-        {pages.length > 1 && <select className="quote-plan-control quote-plan-page" aria-label="Plan page" value={page.pageNumber} onChange={e => showPage(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>Page {p.pageNumber}</option>)}</select>}
+        {pages.length > 1 && <select className="quote-plan-control quote-plan-page" aria-label="Plan page" value={page.pageNumber} onChange={e => showPage(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>{planPageLabel(p)}</option>)}</select>}
         {allEntries.length > 0 && <select className="quote-plan-control quote-plan-find" aria-label="Find a blind" value={selected} onChange={e => {
           if (e.target.value) selectEntry(e.target.value); else reset();
-        }}><option value="">Find a blind…</option>{entryPages.map(pn => <optgroup key={pn} label={`Page ${pn}`}>
+        }}><option value="">Find a blind…</option>{entryPages.map(pn => <optgroup key={pn} label={planPageLabel(pages.find(p => p.pageNumber === pn) || { pageNumber: pn })}>
           {allEntries.filter(e => e.pageNumber === pn).map(e => <option key={planEntryKey(e)} value={planEntryKey(e)} disabled={!pages.some(p => p.pageNumber === pn)}>{e.number}. {e.label} — {e.product || 'Covering'}{!e.geometry ? ' · Not marked on plan' : ''}</option>)}
         </optgroup>)}</select>}
         <div className="quote-plan-zoom" role="group" aria-label="Plan zoom controls">
@@ -118,7 +118,7 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
         </div>
         <button type="button" ref={close} className="quote-plan-control quote-plan-icon quote-plan-close" onClick={onClose} aria-label="Close full screen plan" title="Close plan"><X size={19} aria-hidden="true" /></button>
       </header>
-      <div ref={surface} role="region" aria-label={`Plan page ${page.pageNumber}, drag to move`} tabIndex={0}
+      <div ref={surface} role="region" aria-label={`${planPageLabel(page)} plan, drag to move`} tabIndex={0}
         style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'clip', touchAction: 'none', cursor: 'grab', outlineOffset: -3 }}
         onKeyDown={e => {
           const direction = { ArrowLeft: [50, 0], ArrowRight: [-50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] }[e.key];
@@ -171,8 +171,8 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
         onLostPointerCapture={e => { pointers.current.delete(e.pointerId); if (!pointers.current.size) gesture.current = null; }}>
 
         <div data-plan-image style={{ position: 'absolute', left: '50%', top: '50%', width: size.width * fit, height: size.height * fit, transformOrigin: 'center', transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px)) scale(${view.zoom})`, userSelect: 'none', pointerEvents: 'none' }}>
-          <img src={page.url} alt={`Plan page ${page.pageNumber}`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
-          <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-label={`Clickable windows on plan page ${page.pageNumber}`} role="group"
+          <img src={page.url} alt={`${planPageLabel(page)} plan`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
+          <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-label={`Clickable windows on ${planPageLabel(page)} plan`} role="group"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
             {currentEntries.map(e => {
               const key = planEntryKey(e), g = e.geometry;

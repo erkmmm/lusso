@@ -3,7 +3,7 @@ import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import QuotePlanViewer from '../components/QuotePlanViewer';
-import { planEntryKey } from '../lib/planViewer';
+import { planEntryKey, planPageLabel } from '../lib/planViewer';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
@@ -201,7 +201,7 @@ function PlanOverlay({ page, entries, resolve, activeKey, onActivate, onActivate
       viewBox={`0 0 ${W} ${H}`}
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
       role="group"
-      aria-label={`Coverings marked on plan page ${page.pageNumber}`}
+      aria-label={`Coverings marked on ${planPageLabel(page)} plan`}
     >
       {entries.map(e => {
         const g = e.geometry;
@@ -406,7 +406,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
               style={{ position: 'relative', border: `0.5px solid ${T.mist}`, borderRadius: 12, background: T.paperPure }}
               onPointerDown={(ev) => { if (ev.target === ev.currentTarget) setPinned(null); }}
             >
-              <img src={pg.url} alt={`Plan page ${pg.pageNumber}`}
+              <img src={pg.url} alt={`${planPageLabel(pg)} plan`}
                    style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 12 }} />
               {interactive && pageEntries.length > 0 && (
                 <PlanOverlay
@@ -432,7 +432,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
               <button
                 type="button"
                 onClick={() => setZoomed(pg)}
-                aria-label={`Enlarge plan page ${pg.pageNumber}`}
+                aria-label={`Enlarge ${planPageLabel(pg)} plan`}
                 style={{
                   position: 'absolute', right: 10, bottom: 10, zIndex: 4,
                   display: 'inline-flex', alignItems: 'center', gap: 7,
@@ -447,7 +447,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
               </button>
             </div>
             {snapshot.pages.length > 1 && (
-              <figcaption style={{ ...fieldLabel, marginTop: 8 }}>Page {pg.pageNumber}</figcaption>
+              <figcaption style={{ ...fieldLabel, marginTop: 8 }}>{planPageLabel(pg)}</figcaption>
             )}
           </figure>
         );
@@ -475,7 +475,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
       <div className="plan-schedule" style={{ display: listOpen ? 'block' : 'none' }}>
         {[...byPage.entries()].map(([pageNumber, entries]) => (
           <div key={pageNumber} style={{ marginTop: 24 }}>
-            {byPage.size > 1 && <div style={{ ...fieldLabel, marginBottom: 10 }}>Page {pageNumber}</div>}
+            {byPage.size > 1 && <div style={{ ...fieldLabel, marginBottom: 10 }}>{planPageLabel(snapshot.pages.find(p => p.pageNumber === pageNumber) || { pageNumber })}</div>}
             <div style={{ display: 'grid', gap: 10 }}>
               {entries.map(e => {
                 const info = resolve(e);
