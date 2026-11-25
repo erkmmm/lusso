@@ -407,8 +407,8 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
       <h3 style={{ ...h3, marginTop: 14 }}>Where everything goes</h3>
       <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.7, color: T.graphite, maxWidth: '60ch' }}>
         {interactive
-          ? 'Each covering is marked on the plan where it runs. Touch one to see what it is, or tap it to jump to that item on your quote. Please check every room you expect is here before accepting — it’s far easier to change now than after anything is made.'
-          : 'Each covering is marked on the plan where it runs, and numbered to match the list below. Please check every room you expect is here before accepting — it’s far easier to change now than after anything is made.'}
+          ? 'Each covering is marked on the plan where it runs. Touch one to see what it is, or tap it to jump to that item on your quote. Please check every room you expect is here before accepting.'
+          : 'Each covering is marked on the plan where it runs, and numbered to match the list below. Please check every room you expect is here before accepting.'}
       </p>
 
       {legend.length > 0 && (
