@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Minus, Plus, Maximize2, X } from 'lucide-react';
+import './QuotePlanViewer.css';
 import { animate, useReducedMotion } from 'motion/react';
 import { focusPlanEntry, hitPlanEntry, planEntryKey, zoomAt } from '../lib/planViewer';
 
-const control = { font: 'inherit', fontSize: 14, color: '#fff', background: '#30353b', border: '1px solid #69717b', borderRadius: 8, padding: '10px 13px', minHeight: 44, cursor: 'pointer' };
 const initialView = { zoom: 1, x: 0, y: 0 };
 
 /** A viewport-sized portal also works inside the quote preview's own dialog. */
@@ -86,19 +87,21 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
   const hoverAnchor = hoveredEntry?.geometry?.anchor || hoveredEntry?.geometry?.points?.[0];
   const currentEntries = entries.filter(e => e.pageNumber === page.pageNumber && e.geometry).sort((a, b) => a.number - b.number);
   return createPortal(
-    <div ref={root} role="dialog" aria-modal="true" aria-label="Full screen plan" style={{ position: 'fixed', inset: 0, zIndex: 10000, width: '100vw', height: '100dvh', display: 'flex', flexDirection: 'column', background: '#171b20', color: '#fff', fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: 'max(10px, env(safe-area-inset-top)) 12px 10px' }}>
-        <strong style={{ marginRight: 'auto' }}>Your plan · Page {page.pageNumber}</strong>
-        {pages.length > 1 && <select aria-label="Plan page" value={page.pageNumber} style={control} onChange={e => onPageChange(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>Page {p.pageNumber}</option>)}</select>}
-        <button style={control} aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom / 1.5))}>−</button>
-        <output aria-label="Plan zoom" style={{ minWidth: 45, textAlign: 'center' }}>{Math.round(view.zoom * 100)}%</output>
-        <button style={control} aria-label="Zoom in" disabled={view.zoom >= 8} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom * 1.5))}>+</button>
-        <button style={control} onClick={reset}>Fit plan</button>
-        <button ref={close} style={control} onClick={onClose} aria-label="Close full screen plan">Close ✕</button>
-        {currentEntries.length > 0 && <select aria-label="Find a blind" style={{ ...control, width: '100%', maxWidth: 430 }} value={selected} onChange={e => {
+    <div ref={root} role="dialog" aria-modal="true" aria-label="Full screen plan" className="quote-plan-viewer">
+      <header className="quote-plan-toolbar">
+        <div className="quote-plan-heading">Your plan</div>
+        {pages.length > 1 && <select className="quote-plan-control quote-plan-page" aria-label="Plan page" value={page.pageNumber} onChange={e => onPageChange(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>Page {p.pageNumber}</option>)}</select>}
+        {currentEntries.length > 0 && <select className="quote-plan-control quote-plan-find" aria-label="Find a blind" value={selected} onChange={e => {
           if (e.target.value) selectEntry(e.target.value); else reset();
-        }}><option value="">Find a blind on this page…</option>{currentEntries.map(e => <option key={planEntryKey(e)} value={planEntryKey(e)}>{e.number}. {e.label} — {e.product || 'Covering'}</option>)}</select>}
-      </div>
+        }}><option value="">Find a blind…</option>{currentEntries.map(e => <option key={planEntryKey(e)} value={planEntryKey(e)}>{e.number}. {e.label} — {e.product || 'Covering'}</option>)}</select>}
+        <div className="quote-plan-zoom" role="group" aria-label="Plan zoom controls">
+          <button type="button" className="quote-plan-control quote-plan-icon" aria-label="Zoom out" title="Zoom out" disabled={view.zoom <= 1} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom / 1.5))}><Minus size={17} aria-hidden="true" /></button>
+          <output aria-label="Plan zoom">{Math.round(view.zoom * 100)}%</output>
+          <button type="button" className="quote-plan-control quote-plan-icon" aria-label="Zoom in" title="Zoom in" disabled={view.zoom >= 8} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom * 1.5))}><Plus size={17} aria-hidden="true" /></button>
+          <button type="button" className="quote-plan-control quote-plan-icon quote-plan-fit" aria-label="Fit plan" title="Fit plan" onClick={reset}><Maximize2 size={17} aria-hidden="true" /></button>
+        </div>
+        <button type="button" ref={close} className="quote-plan-control quote-plan-icon quote-plan-close" onClick={onClose} aria-label="Close full screen plan" title="Close plan"><X size={19} aria-hidden="true" /></button>
+      </header>
       <div ref={surface} role="region" aria-label={`Plan page ${page.pageNumber}, drag to move`} tabIndex={0}
         style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'clip', touchAction: 'none', cursor: 'grab', outlineOffset: -3 }}
         onKeyDown={e => {
@@ -174,7 +177,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
                 </>}
                 {anchor && <>
                   {active && <>
-                    <circle cx={anchor.u * size.width} cy={anchor.v * size.height} r={17 / screenScale} fill={e.colour || '#b7793a'} stroke="#fbbf24" strokeWidth={3 / screenScale} />
+                    <circle cx={anchor.u * size.width} cy={anchor.v * size.height} r={17 / screenScale} fill={e.colour || '#b7793a'} stroke="var(--lusso-bronze, #b7793a)" strokeWidth={3 / screenScale} />
                     <text x={anchor.u * size.width} y={anchor.v * size.height} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={14 / screenScale} fontWeight="700">{e.number}</text>
                   </>}
                   <circle cx={anchor.u * size.width} cy={anchor.v * size.height} r={19 / screenScale} fill="transparent" pointerEvents="all" />
@@ -186,23 +189,23 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
         {hoverAnchor && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
           left: Math.max(8, Math.min(bounds.width - 228, bounds.width / 2 + view.x + (hoverAnchor.u - 0.5) * size.width * fit * view.zoom - 110)),
           top: Math.max(8, Math.min(bounds.height - 50, bounds.height / 2 + view.y + (hoverAnchor.v - 0.5) * size.height * fit * view.zoom - 52)),
-          maxWidth: 220, padding: '9px 12px', borderRadius: 9, background: '#171b20', border: '1px solid #929ca8', boxShadow: '0 4px 18px #0006', fontSize: 13 }}>{hoveredEntry.label}</div>}
-        {entry && <section aria-label="Window details" style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 3, width: 'calc(100% - 24px)', maxWidth: 380, maxHeight: '45%', overflowY: 'auto', padding: 16, boxSizing: 'border-box', background: '#20262d', color: '#fff', border: '1px solid #7c8794', borderRadius: 14, boxShadow: '0 8px 30px #0007', cursor: 'default' }}
+          maxWidth: 220, padding: '9px 12px', borderRadius: 9, background: 'var(--lq-deep, #fff)', color: 'var(--lusso-ink, #14161a)', border: '1px solid var(--lusso-mist, #dcd8d2)', boxShadow: 'var(--lq-shadow)', backdropFilter: 'var(--lq-deep-frost)', fontSize: 13 }}>{hoveredEntry.label}</div>}
+        {entry && <section aria-label="Window details" style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 3, width: 'calc(100% - 24px)', maxWidth: 380, maxHeight: '45%', overflowY: 'auto', padding: 16, boxSizing: 'border-box', background: 'var(--lq-deep, #fff)', color: 'var(--lusso-ink, #14161a)', border: '1px solid var(--lusso-mist, #dcd8d2)', borderRadius: 14, boxShadow: 'var(--lq-shadow)', backdropFilter: 'var(--lq-deep-frost)', cursor: 'default' }}
           onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()}>
           <div style={{ display: 'flex', alignItems: 'start', gap: 10 }}>
             <h2 style={{ margin: 0, flex: 1, fontSize: 16, lineHeight: 1.4 }}>{entry.label}</h2>
-            <button type="button" aria-label="Close window details" style={{ ...control, padding: '4px 9px', minHeight: 32 }} onClick={() => setSelected('')}>✕</button>
+            <button type="button" aria-label="Close window details" className="quote-plan-control quote-plan-icon" onClick={() => setSelected('')}><X size={17} aria-hidden="true" /></button>
           </div>
           <p style={{ margin: '8px 0', fontSize: 14 }}>{info.title}</p>
-          {(info.details || []).map((detail, i) => <p key={i} style={{ margin: '6px 0', fontSize: 13, lineHeight: 1.5, color: '#d7dee7' }}>
+          {(info.details || []).map((detail, i) => <p key={i} style={{ margin: '6px 0', fontSize: 13, lineHeight: 1.5, color: 'var(--lusso-graphite, #4b4742)' }}>
             {info.details.length > 1 && <strong>{detail.name}<br /></strong>}
             {[detail.fabric, detail.operation].filter(Boolean).join(' · ') || detail.description}
           </p>)}
-          {info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: '#c0c9d5' }}>ex GST</small></p>}
-          {info.targetKey && <button type="button" style={{ ...control, marginTop: 4 }} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}
+          {info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: 'var(--lusso-stone, #746b64)' }}>ex GST</small></p>}
+          {info.targetKey && <button type="button" className="quote-plan-control quote-plan-primary" style={{ marginTop: 4 }} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}
         </section>}
       </div>
-      <div style={{ padding: '10px 14px max(10px, env(safe-area-inset-bottom))', fontSize: 12, color: '#d7dee7' }}>
+      <div className="quote-plan-hint">
         Click a window for details · Scroll or pinch to zoom · Drag to move
       </div>
     </div>, document.body,
