@@ -38,3 +38,13 @@ test('recovery arriving during a failed diagnostic upload is flushed afterward',
  d.record({quoteId:'q',supportId,kind:'recovered',attempt:2});await d.flush('q','token');release({error:true});await first;
  await new Promise(resolve=>setImmediate(resolve));assert.equal(JSON.parse([...memory.values()][0]).length,0);assert.deepEqual(sent,['request_failed','request_failed','recovered']);
 });
+test('missing session storage still reports from memory',async()=>{
+ let calls=0;const d=createQuoteDiagnostics({rpc:async()=>{calls++;return {data:null}}},{storage:null});
+ d.record({quoteId:'q',supportId:crypto.randomUUID(),kind:'missing_token'});await d.flush('q','');assert.equal(calls,1);
+});
+test('a full storage quota falls back to memory without dropping reports',async()=>{
+ let calls=0;const storage={getItem:()=>null,setItem(){throw Error('quota')}};
+ const d=createQuoteDiagnostics({rpc:async()=>{calls++;return {data:null}}},{storage});
+ const supportId=crypto.randomUUID();d.record({quoteId:'q',supportId,kind:'request_failed'});d.record({quoteId:'q',supportId,kind:'recovered'});
+ await d.flush('q','');assert.equal(calls,2);
+});

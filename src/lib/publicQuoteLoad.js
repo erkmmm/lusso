@@ -34,9 +34,9 @@ export function diagnosticContext(nav=globalThis.navigator, width=globalThis.inn
 function sessionStore(){try{return globalThis.sessionStorage;}catch{return null;}}
 export function createQuoteDiagnostics(client, {storage=sessionStore(), build='unknown'}={}) {
   const key='lusso_quote_link_diagnostics_v1';
-  let memory=[]; let sending=false; let pending=null;
-  function read(){try{const value=JSON.parse(storage?.getItem(key)||'[]');return Array.isArray(value)?value.slice(-20):memory;}catch{return memory;}}
-  function write(value){memory=value;try{storage?.setItem(key,JSON.stringify(value));}catch{/* blocked storage still works in memory */}}
+  let memory=[]; let storageFailed=false; let sending=false; let pending=null;
+  function read(){if(!storage || storageFailed)return memory;try{const value=JSON.parse(storage?.getItem(key)||'[]');return Array.isArray(value)?value.slice(-20):memory;}catch{return memory;}}
+  function write(value){memory=value;try{storage?.setItem(key,JSON.stringify(value));}catch{storageFailed=true;/* blocked or full storage still works in memory */}}
   async function flush(id,token) {
     if(!client || globalThis.navigator?.onLine===false)return;
     if(sending){pending={id,token};return;}
