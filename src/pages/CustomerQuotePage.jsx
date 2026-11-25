@@ -798,10 +798,11 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   const hadFailure=useRef(false);
   const supportReference=`QL-${supportId.slice(0,8).toUpperCase()}`;
   useEffect(() => {
-    if (isStaffPreview) return;
+    if (isStaffPreview && (previewQuote || getQuote(id))) return;
     const controller=new AbortController();
     let cancelled=false;
     const report=(kind,result={})=>{
+      if(isStaffPreview)return;
       diagnostics.record({quoteId:id,supportId,kind,attempt:loadAttempt,status:result.status,code:result.code});
       void diagnostics.flush(id,token);
     };
@@ -823,7 +824,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
     const onOnline=()=>{void diagnostics.flush(id,token);};
     window.addEventListener('online',onOnline);
     return ()=>{cancelled=true;controller.abort();window.removeEventListener('online',onOnline);};
-  },[id,token,isStaffPreview,loadAttempt,diagnostics,supportId]);
+  },[id,token,isStaffPreview,previewQuote,loadAttempt,diagnostics,supportId]);
   const retryLookup=()=>{setLookup({kind:'loading'});setLoadAttempt(n=>n+1);};
 
   // The customer's own device has no localStorage copy of the customer record,
@@ -893,7 +894,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
       <p style={{color:T.stone,marginTop:12}}>Part of this quote link is missing. Open the button in the original quote email, or ask Lusso to send the link again.</p>
       {reference}
     </>);
-    if(lookup.kind==='loading' && !isStaffPreview)return shell(<>
+    if(lookup.kind==='loading')return shell(<>
       <p role="status" style={{color:T.stone}}>Loading your quote…</p>
     </>);
     if(['offline','timeout','request_failed'].includes(lookup.kind))return shell(<>
