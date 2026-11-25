@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planEntryKey, zoomAt, focusPlanEntry } from '../src/lib/planViewer.js';
+import { planEntryKey, zoomAt, focusPlanEntry, hitPlanEntry } from '../src/lib/planViewer.js';
 test('same pin number on different levels resolves to the correct entry', () => {
   const entries = [{ pageNumber: 10, number: 1, label: 'MPR' }, { pageNumber: 11, number: 1, label: 'Imogen' }];
   const active = planEntryKey(entries[1]);
@@ -28,4 +28,17 @@ test('phone find-a-blind zooms closer than desktop while respecting maximum zoom
   const phone = focusPlanEntry(e, size, 0.14), desktop = focusPlanEntry(e, size, 0.7);
   assert.equal(phone.zoom, 8);
   assert.ok(phone.zoom > desktop.zoom);
+});
+
+test('overlapping hit areas select the nearest window on the current level at every zoom', () => {
+  const entries = [{pageNumber:10,number:1,geometry:{anchor:{u:.5,v:.5}}}, {pageNumber:11,number:1,geometry:{anchor:{u:.5,v:.5}}}, {pageNumber:11,number:2,geometry:{anchor:{u:.52,v:.5}}}];
+  for (const zoom of [1,3,8]) {
+    assert.equal(hitPlanEntry(entries,11,{x:0,y:0},{width:1000,height:700},.5,{zoom,x:0,y:0}).number,1);
+    assert.equal(hitPlanEntry(entries,11,{x:10*zoom,y:0},{width:1000,height:700},.5,{zoom,x:0,y:0}).number,2);
+  }
+  assert.equal(hitPlanEntry(entries,11,{x:300,y:300},{width:1000,height:700},.5,{zoom:1,x:0,y:0}),null);
+});
+test('clicking a window run away from its pin still selects it', () => {
+  const e={pageNumber:11,number:3,geometry:{points:[{u:.2,v:.3},{u:.4,v:.3}]}};
+  assert.equal(hitPlanEntry([e],11,{x:-100,y:-70},{width:1000,height:700},.5,{zoom:1,x:0,y:0}),e);
 });

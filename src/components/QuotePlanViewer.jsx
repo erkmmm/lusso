@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { animate, useReducedMotion } from 'motion/react';
-import { focusPlanEntry, planEntryKey, zoomAt } from '../lib/planViewer';
+import { focusPlanEntry, hitPlanEntry, planEntryKey, zoomAt } from '../lib/planViewer';
 
 const control = { font: 'inherit', fontSize: 14, color: '#fff', background: '#30353b', border: '1px solid #69717b', borderRadius: 8, padding: '10px 13px', minHeight: 44, cursor: 'pointer' };
 const initialView = { zoom: 1, x: 0, y: 0 };
@@ -11,11 +11,13 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
   const root = useRef(null), surface = useRef(null), close = useRef(null);
   const pointers = useRef(new Map());
   const animation = useRef(null);
+  const gesture = useRef(null);
   const reducedMotion = useReducedMotion();
   const viewRef = useRef(initialView);
   const [view, setView] = useState(initialView);
   const [bounds, setBounds] = useState({ width: 1, height: 1 });
   const [selected, setSelected] = useState('');
+  const [hovered, setHovered] = useState('');
   const size = { width: page.width || 1000, height: page.height || 700 };
   const fit = Math.min(bounds.width / size.width, bounds.height / size.height) * 0.96;
   const setViewNow = useCallback(next => { viewRef.current = next; setView(next); }, []);
@@ -40,7 +42,15 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
     const r = surface.current.getBoundingClientRect();
     return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
   };
-  const reset = () => { animateTo(initialView); setSelected(''); };
+  const hitAt = p => hitPlanEntry(entries, page.pageNumber, p, size, fit, viewRef.current);
+  const selectEntry = key => {
+    const target = entries.find(e => e.pageNumber === page.pageNumber && planEntryKey(e) === key);
+    if (!target?.geometry) return;
+    setSelected(key);
+    setHovered('');
+    animateTo(focusPlanEntry(target, size, fit));
+  };
+  const reset = () => { animateTo(initialView); setSelected(''); setHovered(''); };
 
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([e]) => setBounds({ width: e.contentRect.width, height: e.contentRect.height }));
@@ -65,13 +75,15 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
   }, [onClose]);
   useEffect(() => {
     const el = surface.current;
-    const wheel = e => { e.preventDefault(); change(zoomAt(viewRef.current, viewRef.current.zoom * Math.exp(-e.deltaY * 0.002), point(e))); };
+    const wheel = e => { if (e.target.closest('[aria-label="Window details"]')) return; e.preventDefault(); change(zoomAt(viewRef.current, viewRef.current.zoom * Math.exp(-e.deltaY * 0.002), point(e))); };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   }, [change]);
 
   const entry = entries.find(e => planEntryKey(e) === selected);
   const info = entry ? resolve(entry) : null;
+  const hoveredEntry = entries.find(e => e.pageNumber === page.pageNumber && planEntryKey(e) === hovered);
+  const hoverAnchor = hoveredEntry?.geometry?.anchor || hoveredEntry?.geometry?.points?.[0];
   const currentEntries = entries.filter(e => e.pageNumber === page.pageNumber && e.geometry).sort((a, b) => a.number - b.number);
   return createPortal(
     <div ref={root} role="dialog" aria-modal="true" aria-label="Full screen plan" style={{ position: 'fixed', inset: 0, zIndex: 10000, width: '100vw', height: '100dvh', display: 'flex', flexDirection: 'column', background: '#171b20', color: '#fff', fontFamily: 'system-ui, sans-serif' }}>
@@ -84,9 +96,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
         <button style={control} onClick={reset}>Fit plan</button>
         <button ref={close} style={control} onClick={onClose} aria-label="Close full screen plan">Close ✕</button>
         {currentEntries.length > 0 && <select aria-label="Find a blind" style={{ ...control, width: '100%', maxWidth: 430 }} value={selected} onChange={e => {
-          setSelected(e.target.value);
-          const target = currentEntries.find(x => planEntryKey(x) === e.target.value);
-          animateTo(target ? focusPlanEntry(target, size, fit) : initialView);
+          if (e.target.value) selectEntry(e.target.value); else reset();
         }}><option value="">Find a blind on this page…</option>{currentEntries.map(e => <option key={planEntryKey(e)} value={planEntryKey(e)}>{e.number}. {e.label} — {e.product || 'Covering'}</option>)}</select>}
       </div>
       <div ref={surface} role="region" aria-label={`Plan page ${page.pageNumber}, drag to move`} tabIndex={0}
@@ -98,12 +108,27 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
           if (e.key === '-') { e.preventDefault(); change(zoomAt(viewRef.current, viewRef.current.zoom / 1.5)); }
           if (e.key === '0') { e.preventDefault(); reset(); }
         }}
-        onDoubleClick={e => animateTo(view.zoom > 1 ? initialView : zoomAt(viewRef.current, 3, point(e)))}
-        onPointerDown={e => { if (e.button !== 0) return; animation.current?.stop(); animation.current = null; e.currentTarget.setPointerCapture(e.pointerId); pointers.current.set(e.pointerId, point(e)); }}
+        onDoubleClick={e => { if (!hitAt(point(e))) animateTo(view.zoom > 1 ? initialView : zoomAt(viewRef.current, 3, point(e))); }}
+        onPointerDown={e => {
+          if (e.button !== 0) return;
+          animation.current?.stop(); animation.current = null;
+          const start = point(e);
+          if (!pointers.current.size) gesture.current = { start, key: hitAt(start) ? planEntryKey(hitAt(start)) : null, moved: false };
+          else if (gesture.current) gesture.current.moved = true;
+          setHovered('');
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pointers.current.set(e.pointerId, start);
+        }}
         onPointerMove={e => {
-          if (!pointers.current.has(e.pointerId)) return;
+          if (!pointers.current.has(e.pointerId)) {
+            if (e.pointerType !== 'touch' && !e.target.closest('[aria-label="Window details"]')) {
+              const hit = hitAt(point(e)); setHovered(hit ? planEntryKey(hit) : '');
+            }
+            return;
+          }
           const before = [...pointers.current.values()], old = pointers.current.get(e.pointerId), now = point(e);
           pointers.current.set(e.pointerId, now);
+          if (gesture.current && Math.hypot(now.x - gesture.current.start.x, now.y - gesture.current.start.y) > 6) gesture.current.moved = true;
           if (before.length === 1) change({ ...viewRef.current, x: viewRef.current.x + now.x - old.x, y: viewRef.current.y + now.y - old.y });
           else {
             const after = [...pointers.current.values()];
@@ -114,14 +139,71 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
             change({ ...next, x: next.x + b.x - a.x, y: next.y + b.y - a.y });
           }
         }}
-        onPointerUp={e => pointers.current.delete(e.pointerId)} onPointerCancel={e => pointers.current.delete(e.pointerId)} onLostPointerCapture={e => pointers.current.delete(e.pointerId)}>
+        onPointerUp={e => {
+          const tap = gesture.current;
+          pointers.current.delete(e.pointerId);
+          if (!pointers.current.size) {
+            gesture.current = null;
+            if (tap?.key && !tap.moved) selectEntry(tap.key);
+          }
+        }}
+        onPointerLeave={() => setHovered('')}
+        onPointerCancel={e => { pointers.current.delete(e.pointerId); gesture.current = null; }}
+        onLostPointerCapture={e => { pointers.current.delete(e.pointerId); if (!pointers.current.size) gesture.current = null; }}>
+
         <div data-plan-image style={{ position: 'absolute', left: '50%', top: '50%', width: size.width * fit, height: size.height * fit, transformOrigin: 'center', transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px)) scale(${view.zoom})`, userSelect: 'none', pointerEvents: 'none' }}>
           <img src={page.url} alt={`Plan page ${page.pageNumber}`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
-          {entry?.geometry?.anchor && <span style={{ position: 'absolute', left: `${entry.geometry.anchor.u * 100}%`, top: `${entry.geometry.anchor.v * 100}%`, transform: 'translate(-50%,-50%)', width: 24 / view.zoom, height: 24 / view.zoom, borderRadius: '50%', border: `${3 / view.zoom}px solid #f59e0b`, boxShadow: `0 0 0 ${5 / view.zoom}px #fff9` }} />}
+          <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-label={`Clickable windows on plan page ${page.pageNumber}`} role="group"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
+            {currentEntries.map(e => {
+              const key = planEntryKey(e), g = e.geometry;
+              const active = selected === key || hovered === key;
+              const screenScale = Math.max(0.0001, fit * view.zoom);
+              const xy = p => `${p.u * size.width},${p.v * size.height}`;
+              const path = g.points?.length > 1 ? `M ${g.points.map(xy).join(' L ')}` : null;
+              const anchor = g.anchor || g.points?.[0];
+              return <g key={key} data-plan-entry={key} role="button" tabIndex={0} aria-label={`${e.number}. ${e.label}. Show window details`}
+                aria-pressed={selected === key} style={{ cursor: 'pointer', outline: 'none' }}
+                onFocus={() => setHovered(key)} onBlur={() => setHovered(h => h === key ? '' : h)}
+                onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); selectEntry(key); } }}
+                onClick={ev => { if (ev.detail === 0) selectEntry(key); }}>
+                {path && <>
+                  <path d={path} fill="none" stroke="#fff" strokeWidth={active ? 13 / screenScale : 0} strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={path} fill="none" stroke={e.colour || '#f59e0b'} strokeWidth={active ? 6 / screenScale : 0} strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={path} fill="none" stroke="transparent" strokeWidth={28 / screenScale} strokeLinecap="round" pointerEvents="stroke" />
+                </>}
+                {anchor && <>
+                  {active && <>
+                    <circle cx={anchor.u * size.width} cy={anchor.v * size.height} r={17 / screenScale} fill={e.colour || '#b7793a'} stroke="#fbbf24" strokeWidth={3 / screenScale} />
+                    <text x={anchor.u * size.width} y={anchor.v * size.height} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={14 / screenScale} fontWeight="700">{e.number}</text>
+                  </>}
+                  <circle cx={anchor.u * size.width} cy={anchor.v * size.height} r={19 / screenScale} fill="transparent" pointerEvents="all" />
+                </>}
+              </g>;
+            })}
+          </svg>
         </div>
+        {hoverAnchor && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
+          left: Math.max(8, Math.min(bounds.width - 228, bounds.width / 2 + view.x + (hoverAnchor.u - 0.5) * size.width * fit * view.zoom - 110)),
+          top: Math.max(8, Math.min(bounds.height - 50, bounds.height / 2 + view.y + (hoverAnchor.v - 0.5) * size.height * fit * view.zoom - 52)),
+          maxWidth: 220, padding: '9px 12px', borderRadius: 9, background: '#171b20', border: '1px solid #929ca8', boxShadow: '0 4px 18px #0006', fontSize: 13 }}>{hoveredEntry.label}</div>}
+        {entry && <section aria-label="Window details" style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 3, width: 'calc(100% - 24px)', maxWidth: 380, maxHeight: '35%', overflowY: 'auto', padding: 16, boxSizing: 'border-box', background: '#20262d', color: '#fff', border: '1px solid #7c8794', borderRadius: 14, boxShadow: '0 8px 30px #0007', cursor: 'default' }}
+          onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()}>
+          <div style={{ display: 'flex', alignItems: 'start', gap: 10 }}>
+            <h2 style={{ margin: 0, flex: 1, fontSize: 16, lineHeight: 1.4 }}>{entry.label}</h2>
+            <button type="button" aria-label="Close window details" style={{ ...control, padding: '4px 9px', minHeight: 32 }} onClick={() => setSelected('')}>✕</button>
+          </div>
+          <p style={{ margin: '8px 0', fontSize: 14 }}>{info.title}</p>
+          {(info.details || []).map((detail, i) => <p key={i} style={{ margin: '6px 0', fontSize: 13, lineHeight: 1.5, color: '#d7dee7' }}>
+            {info.details.length > 1 && <strong>{detail.name}<br /></strong>}
+            {[detail.fabric, detail.operation].filter(Boolean).join(' · ')}
+          </p>)}
+          {info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: '#c0c9d5' }}>ex GST</small></p>}
+          {info.targetKey && <button type="button" style={{ ...control, marginTop: 4 }} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}
+        </section>}
       </div>
-      <div style={{ padding: '10px 14px max(10px, env(safe-area-inset-bottom))', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 13 }}>
-        {entry ? <><span style={{ flex: 1 }}>{entry.label} · {info.title}{info.priceText ? ` · ${info.priceText}` : ''}</span>{info.targetKey && <button style={control} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}</> : <span>Scroll or pinch to zoom · Drag to move · Double-click to zoom · Fit plan to reset</span>}
+      <div style={{ padding: '10px 14px max(10px, env(safe-area-inset-bottom))', fontSize: 12, color: '#d7dee7' }}>
+        Click a window for details · Scroll or pinch to zoom · Drag to move
       </div>
     </div>, document.body,
   );

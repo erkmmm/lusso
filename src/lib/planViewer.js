@@ -15,3 +15,22 @@ export function focusPlanEntry(entry, size, fit) {
   const zoom = clampZoom(Math.max(3, 140 / Math.max(1, span)));
   return { zoom, x: (0.5 - p.u) * size.width * fit * zoom, y: (0.5 - p.v) * size.height * fit * zoom };
 }
+
+/** Pick the closest visible pin/run, rather than whichever overlapping SVG hit area was drawn last. */
+export function hitPlanEntry(entries, pageNumber, point, size, fit, view) {
+  const scale = fit * view.zoom;
+  const screen = p => ({ x: view.x + (p.u - 0.5) * size.width * scale, y: view.y + (p.v - 0.5) * size.height * scale });
+  const distance = p => Math.hypot(point.x - p.x, point.y - p.y);
+  const segmentDistance = (a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return distance({ x: a.x + t * dx, y: a.y + t * dy });
+  };
+  const candidates = entries.filter(e => e.pageNumber === pageNumber && e.geometry);
+  const nearest = (measure, limit) => candidates.map(entry => ({ entry, distance: measure(entry.geometry) })).filter(c => c.distance <= limit).sort((a, b) => a.distance - b.distance)[0]?.entry || null;
+  return nearest(g => g.anchor ? distance(screen(g.anchor)) : Infinity, 20)
+    || nearest(g => {
+      const points = (g.points || []).map(screen);
+      return Math.min(...points.slice(1).map((p, i) => segmentDistance(points[i], p)));
+    }, 14);
+}

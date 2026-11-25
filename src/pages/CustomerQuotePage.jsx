@@ -1017,6 +1017,11 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     return {
       matched,
       active,
+      details: active.map(li => ({
+        name: li.displayName || li.productNameSnapshot || entry.product || 'Window treatment',
+        fabric: li.fabricColour || '',
+        operation: li.operationType || li.control || '',
+      })),
       title: active.length === 1
         ? (active[0].displayName || active[0].productNameSnapshot || entry.product || 'Window treatment')
         : active.length > 1
