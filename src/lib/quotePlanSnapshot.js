@@ -3,8 +3,9 @@
  *
  * The customer quote page is anonymous — no login, no session — so it cannot
  * read the private takeoff bucket or run PDF.js over a plan set. So attaching
- * RENDERS the client view to flat images and stores those in a public bucket,
- * alongside a copy of the schedule.
+ * RENDERS clean plan images plus annotated thumbnails into a public bucket,
+ * alongside a copy of the schedule. The enlarged view draws the schedule as
+ * screen-space vectors using the same renderer as takeoff.
  *
  * That it's a snapshot is the point, not a workaround: a quote should show the
  * plan it was priced against. If the takeoff changes afterwards — a revision
@@ -133,6 +134,12 @@ export async function captureQuotePlan(takeoff, quoteId, { showSizes = true, cap
     const base = await getPageBaseSize(pdf, pn);
     const scale = Math.min(RENDER_SCALE, MAX_EDGE / Math.max(base.width, base.height));
     await renderPageToCanvas(pdf, pn, scale, canvas, 1);
+    const cleanBlob = await toBlob(canvas);
+    if (!cleanBlob) throw new Error('Could not render the clean plan page.');
+    const cleanPath = `${quoteId}/${stamp}-p${pn}-clean.jpg`;
+    const { error: cleanError } = await supabase.storage.from(BUCKET).upload(cleanPath, cleanBlob, { contentType: 'image/jpeg', upsert: true });
+    if (cleanError) throw cleanError;
+    const { data: cleanData } = supabase.storage.from(BUCKET).getPublicUrl(cleanPath);
     drawRuns(canvas.getContext('2d'), scale, schedule.entries.filter(e => e.pageNumber === pn), schedule.palette);
     pageGeom.set(pn, { scale, w: canvas.width, h: canvas.height });
 
@@ -146,6 +153,8 @@ export async function captureQuotePlan(takeoff, quoteId, { showSizes = true, cap
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
     pages.push({
       pageNumber: pn,
+      cleanPath,
+      cleanUrl: cleanData?.publicUrl || '',
       path,
       url: data?.publicUrl || '',
       width: canvas.width,

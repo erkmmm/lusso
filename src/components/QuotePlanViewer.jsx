@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Minus, Plus, Maximize2, X } from 'lucide-react';
 import './QuotePlanViewer.css';
+import { ClientPins } from './takeoff/ClientView';
 import { animate, useReducedMotion } from 'motion/react';
 import { focusPlanEntry, hitPlanEntry, planDestination, planEntryKey, planPageLabel, zoomAt } from '../lib/planViewer';
 
@@ -98,6 +99,13 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
   const hoveredEntry = entries.find(e => e.pageNumber === page.pageNumber && planEntryKey(e) === hovered);
   const hoverAnchor = hoveredEntry?.geometry?.anchor || hoveredEntry?.geometry?.points?.[0];
   const currentEntries = entries.filter(e => e.pageNumber === page.pageNumber && e.geometry).sort((a, b) => a.number - b.number);
+  const liveMarkup = Boolean(page.cleanUrl);
+  const markupEntries = currentEntries.map(e => ({ ...e, key: planEntryKey(e),
+    kind: e.geometry.kind, points: e.geometry.points?.map(p => ({ x: p.u * size.width, y: p.v * size.height })),
+    anchor: e.geometry.anchor ? { x: e.geometry.anchor.u * size.width, y: e.geometry.anchor.v * size.height } : null,
+  }));
+  const baseToScreen = p => ({ x: bounds.width / 2 + view.x + (p.x - size.width / 2) * fit * view.zoom,
+    y: bounds.height / 2 + view.y + (p.y - size.height / 2) * fit * view.zoom });
   const allEntries = [...entries].sort((a, b) => a.pageNumber - b.pageNumber || a.number - b.number);
   const entryPages = [...new Set(allEntries.map(e => e.pageNumber))];
   return createPortal(
@@ -171,7 +179,7 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
         onLostPointerCapture={e => { pointers.current.delete(e.pointerId); if (!pointers.current.size) gesture.current = null; }}>
 
         <div data-plan-image style={{ position: 'absolute', left: '50%', top: '50%', width: size.width * fit, height: size.height * fit, transformOrigin: 'center', transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px)) scale(${view.zoom})`, userSelect: 'none', pointerEvents: 'none' }}>
-          <img src={page.url} alt={`${planPageLabel(page)} plan`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
+          <img src={page.cleanUrl || page.url} alt={`${planPageLabel(page)} plan`} draggable={false} style={{ display: 'block', width: '100%', height: '100%', background: '#fff' }} />
           <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-label={`Clickable windows on ${planPageLabel(page)} plan`} role="group"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
             {currentEntries.map(e => {
@@ -187,12 +195,12 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
                 onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); selectEntry(key); } }}
                 onClick={ev => { if (ev.detail === 0) selectEntry(key); }}>
                 {path && <>
-                  <path d={path} fill="none" stroke="#fff" strokeWidth={active ? 13 / screenScale : 0} strokeLinecap="round" strokeLinejoin="round" />
-                  <path d={path} fill="none" stroke={e.colour || '#f59e0b'} strokeWidth={active ? 6 / screenScale : 0} strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={path} fill="none" stroke="#fff" strokeWidth={!liveMarkup && active ? 13 / screenScale : 0} strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={path} fill="none" stroke={e.colour || '#f59e0b'} strokeWidth={!liveMarkup && active ? 6 / screenScale : 0} strokeLinecap="round" strokeLinejoin="round" />
                   <path d={path} fill="none" stroke="transparent" strokeWidth={28 / screenScale} strokeLinecap="round" pointerEvents="stroke" />
                 </>}
                 {anchor && <>
-                  {active && <>
+                  {!liveMarkup && active && <>
                     <circle cx={anchor.u * size.width} cy={anchor.v * size.height} r={17 / screenScale} fill={e.colour || '#b7793a'} stroke="var(--lusso-bronze, #b7793a)" strokeWidth={3 / screenScale} />
                     <text x={anchor.u * size.width} y={anchor.v * size.height} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={14 / screenScale} fontWeight="700">{e.number}</text>
                   </>}
@@ -202,6 +210,8 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
             })}
           </svg>
         </div>
+        {liveMarkup && <ClientPins entries={markupEntries} palette={new Map(currentEntries.map(e => [e.product, e.colour]))}
+          baseToScreen={baseToScreen} viewScale={fit * view.zoom} selectedKey={hovered || selected} />}
         {hoverAnchor && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
           left: Math.max(8, Math.min(bounds.width - 228, bounds.width / 2 + view.x + (hoverAnchor.u - 0.5) * size.width * fit * view.zoom - 110)),
           top: Math.max(8, Math.min(bounds.height - 50, bounds.height / 2 + view.y + (hoverAnchor.v - 0.5) * size.height * fit * view.zoom - 52)),

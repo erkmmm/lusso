@@ -12,7 +12,7 @@ export const QUOTE_PLAN_BUCKET = 'quote-plans';
 
 /** Delete a snapshot's images. Best-effort — a stale image is not worth an error. */
 export async function removeQuotePlan(snapshot) {
-  const paths = (snapshot?.pages || []).map(p => p.path).filter(Boolean);
+  const paths = (snapshot?.pages || []).flatMap(p => [p.path, p.cleanPath]).filter(Boolean);
   if (!paths.length || !supabase) return;
   try {
     await supabase.storage.from(QUOTE_PLAN_BUCKET).remove(paths);
