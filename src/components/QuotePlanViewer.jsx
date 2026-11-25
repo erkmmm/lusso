@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { animate, useReducedMotion } from 'motion/react';
 import { focusPlanEntry, planEntryKey, zoomAt } from '../lib/planViewer';
 
 const control = { font: 'inherit', fontSize: 14, color: '#fff', background: '#30353b', border: '1px solid #69717b', borderRadius: 8, padding: '10px 13px', minHeight: 44, cursor: 'pointer' };
@@ -9,18 +10,37 @@ const initialView = { zoom: 1, x: 0, y: 0 };
 export default function QuotePlanViewer({ page, pages, entries, resolve, onPageChange, onClose, onJump }) {
   const root = useRef(null), surface = useRef(null), close = useRef(null);
   const pointers = useRef(new Map());
+  const animation = useRef(null);
+  const reducedMotion = useReducedMotion();
   const viewRef = useRef(initialView);
   const [view, setView] = useState(initialView);
   const [bounds, setBounds] = useState({ width: 1, height: 1 });
   const [selected, setSelected] = useState('');
   const size = { width: page.width || 1000, height: page.height || 700 };
   const fit = Math.min(bounds.width / size.width, bounds.height / size.height) * 0.96;
-  const change = next => { viewRef.current = next; setView(next); };
+  const setViewNow = useCallback(next => { viewRef.current = next; setView(next); }, []);
+  const change = useCallback(next => { animation.current?.stop(); animation.current = null; setViewNow(next); }, [setViewNow]);
+  const animateTo = next => {
+    animation.current?.stop();
+    if (reducedMotion) { setViewNow(next); return; }
+    const start = { ...viewRef.current };
+    // Match takeoff's camera: image and location highlight move together.
+    animation.current = animate(0, 1, {
+      duration: 0.36, ease: [0.16, 1, 0.3, 1],
+      onUpdate: progress => setViewNow({
+        zoom: start.zoom + (next.zoom - start.zoom) * progress,
+        x: start.x + (next.x - start.x) * progress,
+        y: start.y + (next.y - start.y) * progress,
+      }),
+      onComplete: () => { animation.current = null; },
+    });
+  };
+  useEffect(() => () => animation.current?.stop(), []);
   const point = e => {
     const r = surface.current.getBoundingClientRect();
     return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
   };
-  const reset = () => { change(initialView); setSelected(''); };
+  const reset = () => { animateTo(initialView); setSelected(''); };
 
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([e]) => setBounds({ width: e.contentRect.width, height: e.contentRect.height }));
@@ -48,7 +68,7 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
     const wheel = e => { e.preventDefault(); change(zoomAt(viewRef.current, viewRef.current.zoom * Math.exp(-e.deltaY * 0.002), point(e))); };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, []);
+  }, [change]);
 
   const entry = entries.find(e => planEntryKey(e) === selected);
   const info = entry ? resolve(entry) : null;
@@ -58,15 +78,15 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: 'max(10px, env(safe-area-inset-top)) 12px 10px' }}>
         <strong style={{ marginRight: 'auto' }}>Your plan · Page {page.pageNumber}</strong>
         {pages.length > 1 && <select aria-label="Plan page" value={page.pageNumber} style={control} onChange={e => onPageChange(pages.find(p => p.pageNumber === Number(e.target.value)))}>{pages.map(p => <option key={p.path} value={p.pageNumber}>Page {p.pageNumber}</option>)}</select>}
-        <button style={control} aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => change(zoomAt(viewRef.current, view.zoom / 1.5))}>−</button>
+        <button style={control} aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom / 1.5))}>−</button>
         <output aria-label="Plan zoom" style={{ minWidth: 45, textAlign: 'center' }}>{Math.round(view.zoom * 100)}%</output>
-        <button style={control} aria-label="Zoom in" disabled={view.zoom >= 8} onClick={() => change(zoomAt(viewRef.current, view.zoom * 1.5))}>+</button>
+        <button style={control} aria-label="Zoom in" disabled={view.zoom >= 8} onClick={() => animateTo(zoomAt(viewRef.current, view.zoom * 1.5))}>+</button>
         <button style={control} onClick={reset}>Fit plan</button>
         <button ref={close} style={control} onClick={onClose} aria-label="Close full screen plan">Close ✕</button>
         {currentEntries.length > 0 && <select aria-label="Find a blind" style={{ ...control, width: '100%', maxWidth: 430 }} value={selected} onChange={e => {
           setSelected(e.target.value);
           const target = currentEntries.find(x => planEntryKey(x) === e.target.value);
-          change(target ? focusPlanEntry(target, size, fit) : initialView);
+          animateTo(target ? focusPlanEntry(target, size, fit) : initialView);
         }}><option value="">Find a blind on this page…</option>{currentEntries.map(e => <option key={planEntryKey(e)} value={planEntryKey(e)}>{e.number}. {e.label} — {e.product || 'Covering'}</option>)}</select>}
       </div>
       <div ref={surface} role="region" aria-label={`Plan page ${page.pageNumber}, drag to move`} tabIndex={0}
@@ -78,8 +98,8 @@ export default function QuotePlanViewer({ page, pages, entries, resolve, onPageC
           if (e.key === '-') { e.preventDefault(); change(zoomAt(viewRef.current, viewRef.current.zoom / 1.5)); }
           if (e.key === '0') { e.preventDefault(); reset(); }
         }}
-        onDoubleClick={e => change(view.zoom > 1 ? initialView : zoomAt(viewRef.current, 3, point(e)))}
-        onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); pointers.current.set(e.pointerId, point(e)); }}
+        onDoubleClick={e => animateTo(view.zoom > 1 ? initialView : zoomAt(viewRef.current, 3, point(e)))}
+        onPointerDown={e => { if (e.button !== 0) return; animation.current?.stop(); animation.current = null; e.currentTarget.setPointerCapture(e.pointerId); pointers.current.set(e.pointerId, point(e)); }}
         onPointerMove={e => {
           if (!pointers.current.has(e.pointerId)) return;
           const before = [...pointers.current.values()], old = pointers.current.get(e.pointerId), now = point(e);
