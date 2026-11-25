@@ -1,3 +1,4 @@
+import {v4 as uuidv4} from 'uuid';
 // Quote link diagnostics contain categories, never URLs, tokens, error messages,
 // referrers, customer details or browser fingerprints.
 export const QUOTE_LOAD_TIMEOUT_MS = 15000;
@@ -58,7 +59,7 @@ export function createQuoteDiagnostics(client, {storage=sessionStore(), build='u
     }
   }
   function record({quoteId,supportId,kind,attempt=1,status=0,code=''}) {
-    const event={eventId:crypto.randomUUID(),quoteId:String(quoteId||'').slice(0,100),supportId,kind,attempt,
+    const event={eventId:uuidv4(),quoteId:String(quoteId||'').slice(0,100),supportId,kind,attempt,
       status:Number(status)||0,code:/^[A-Z0-9_]{1,24}$/.test(code)?code:'',build:String(build).slice(0,40),
       occurredAt:new Date().toISOString(),...diagnosticContext()};
     write([...read(),event].slice(-20));

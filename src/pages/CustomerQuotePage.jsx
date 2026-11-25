@@ -1,3 +1,4 @@
+import {v4 as uuidv4} from 'uuid';
 import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
@@ -791,7 +792,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
 
   const [lookup, setLookup] = useState({kind:'loading'});
   const [loadAttempt, setLoadAttempt] = useState(1);
-  const [supportId] = useState(() => crypto.randomUUID());
+  const [supportId] = useState(() => uuidv4());
   const [diagnostics] = useState(() => createQuoteDiagnostics(supabase, {
     build: typeof __BUILD_SHA__ === 'undefined' ? 'dev' : __BUILD_SHA__,
   }));
