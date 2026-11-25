@@ -200,6 +200,7 @@ export async function captureQuotePlan(takeoff, quoteId, { showSizes = true, cap
     schedule: schedule.entries.map(e => ({
       number: e.number,
       label: e.label,
+      quoteLocation: e.quoteLocation || e.label,
       product: e.product,
       quantity: e.quantity,
       widthMm: e.totalWidthMm,

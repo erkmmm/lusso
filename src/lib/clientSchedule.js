@@ -91,6 +91,7 @@ export function buildClientSchedule(takeoff, { pageNumber = null } = {}) {
 
     const entry = {
       key: row.key,
+      quoteLocation: sheetLines.get(row.key)?.location?.trim() || row.label || '',
       itemId: row.itemId,
       // Strip the "— 1 of 3" suffix the sheet needs but a client doesn't.
       label: (item?.label || row.label || '').replace(/\s+—\s+\d+ of \d+$/, '') || 'Unnamed',

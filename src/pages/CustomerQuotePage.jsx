@@ -4,6 +4,7 @@ import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import QuotePlanViewer from '../components/QuotePlanViewer';
+import { quoteChoiceDraftKey, readQuoteChoiceDraft, saveQuoteChoiceDraft } from '../lib/quoteChoiceDraft';
 import { planEntryKey, planPageLabel } from '../lib/planViewer';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
@@ -338,7 +339,7 @@ function PlanCard({ entry, info, interactive, onJump }) {
  * back to exactly what this section used to be: the images, and the list under
  * them, permanently open.
  */
-export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
+export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTotal }) {
   const h3 = { margin: 0, fontWeight: 300, fontSize: 20, letterSpacing: '-0.3px', color: T.ink };
   const [zoomed, setZoomed] = useState(null);
   const [hovered, setHovered] = useState(null);   // mouse / keyboard focus
@@ -357,7 +358,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
 
   // A covering lit up from the other direction, by touching its line on the
   // quote rather than its run on the plan.
-  const highlightedEntry = highlightLoc ? schedule.find(e => normLoc(e.label) === highlightLoc) : null;
+  const highlightedEntry = highlightLoc ? schedule.find(e => (normLoc(e.quoteLocation || e.label) === highlightLoc)) : null;
   const highlighted = highlightedEntry ? planEntryKey(highlightedEntry) : null;
   const activeKey = hovered ?? pinned ?? highlighted;
   const activeEntry = schedule.find(e => planEntryKey(e) === activeKey) || null;
@@ -531,7 +532,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc }) {
 
       {zoomed && <QuotePlanViewer
         key={zoomed.path} page={zoomed} pages={snapshot.pages} entries={schedule}
-        resolve={resolve} onClose={() => setZoomed(null)} onJump={onJump}
+        resolve={resolve} onClose={() => setZoomed(null)} onJump={onJump} quoteTotal={quoteTotal}
       />}
     </section>
   );
@@ -854,8 +855,10 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   const [seededFor, setSeededFor] = useState(null);
   if (quote?.id && seededFor !== quote.id) {
     setSeededFor(quote.id);
-    const saved = quote.selectedLineItemIds;
-    if (Array.isArray(saved) && saved.length) {
+    let localChoices = null;
+    try { localChoices = readQuoteChoiceDraft(window.localStorage, quoteChoiceDraftKey(id, token, isStaffPreview), quote); } catch { /* storage unavailable */ }
+    const saved = localChoices ?? quote.selectedLineItemIds;
+    if (Array.isArray(saved) && (saved.length || localChoices !== null)) {
       setSelectedOptionals(saved);
     } else {
       // Nothing chosen yet, so open on the defaults the quote was built with.
@@ -878,6 +881,10 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   // the quote in localStorage on the first render, so the early return never
   // happens and the hook count never changes.
   const [pdfBusy, setPdfBusy] = useState(false);
+  useEffect(() => {
+    if (!quote?.id || seededFor !== quote.id) return;
+    try { saveQuoteChoiceDraft(window.localStorage, quoteChoiceDraftKey(id, token, isStaffPreview), quote, selectedOptionals); } catch { /* storage unavailable */ }
+  }, [quote, seededFor, id, token, isStaffPreview, selectedOptionals]);
 
   const isFirstOpen = !quote?.firstOpenedAt;
   const { trackAccept, trackDecline } = useQuoteTracking((!isStaffPreview && quote) ? id : null, isFirstOpen, token);
@@ -1010,7 +1017,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   rooms.forEach(r => r.entries.forEach(e => (e.items || []).forEach(li => groupKeyByItemId.set(li.id, groupId(r.room, e)))));
 
   const resolvePlanEntry = (entry) => {
-    const matched = itemsByLoc.get(normLoc(entry.label)) || [];
+    const matched = itemsByLoc.get(normLoc(entry.quoteLocation)) || itemsByLoc.get(normLoc(entry.label)) || [];
     const active = matched.filter(isSelected);
     const target = active[0] || matched[0] || null;
     // Price follows the live selection, exactly like every other figure on this
@@ -1019,6 +1026,16 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
     return {
       matched,
       active,
+      selectionControls: rooms.flatMap(r => r.entries).flatMap(e => e.blocks)
+        .filter(block => (block.kind === 'choice' || block.kind === 'optional') && block.items.some(li => matched.some(m => m.id === li.id)))
+        .map(block => {
+          const diff = block.kind === 'choice' ? optionDiff(block.items.map(li => li.displayName || li.productNameSnapshot || '')) : null;
+          return <div key={block.key} role={block.kind === 'choice' ? 'radiogroup' : undefined} aria-label={block.kind === 'choice' ? `Options for ${entry.label}` : undefined} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+            {block.items.map((li, i) => renderOptionCard({ item: { ...li, _group: block.items }, kind: block.kind,
+              compare: true, titleOverride: diff ? diff.mids[i] : '', benefit: diff ? benefitFor(diff.mids[i]) : '' }))}
+            {block.kind === 'choice' && !block.required && <button type="button" disabled={locked} className="quote-plan-control" onClick={() => clearChoice(block.items)}>Prefer none of these for now</button>}
+          </div>;
+        }),
       details: active.map(li => ({
         name: li.displayName || li.productNameSnapshot || entry.product || 'Window treatment',
         fabric: li.fabricColour || '',
@@ -1038,7 +1055,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   // Everything quoted that the drawing doesn't show: remotes, handsets, taking
   // the old blinds away. Without saying so, a plan missing them reads as a plan
   // missing something.
-  const planLocs = new Set((quote.planSnapshot?.schedule || []).map(e => normLoc(e.label)).filter(Boolean));
+  const planLocs = new Set((quote.planSnapshot?.schedule || []).map(e => normLoc(e.quoteLocation || e.label)).filter(Boolean));
   // Only worth saying once the join is actually working. On a snapshot captured
   // before the labels and the locations were the same string — every one taken
   // before today — nothing matches, and an ungated version of this would tell
@@ -1897,6 +1914,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
             <PlanSection
               snapshot={quote.planSnapshot}
               resolve={resolvePlanEntry}
+              quoteTotal={`${figures.total}${figures.gstSuffix}`}
               onJump={jumpToGroup}
               highlightLoc={planHighlight}
             />

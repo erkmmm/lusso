@@ -9,7 +9,7 @@ import { focusPlanEntry, hitPlanEntry, planDestination, planEntryKey, planPageLa
 const initialView = { zoom: 1, x: 0, y: 0 };
 
 /** A viewport-sized portal also works inside the quote preview's own dialog. */
-export default function QuotePlanViewer({ page: initialPage, pages, entries, resolve, onClose, onJump }) {
+export default function QuotePlanViewer({ page: initialPage, pages, entries, resolve, onClose, onJump, quoteTotal }) {
   const [page, setPage] = useState(initialPage);
   const root = useRef(null), surface = useRef(null), close = useRef(null);
   const pointers = useRef(new Map());
@@ -239,7 +239,9 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
             {info.details.length > 1 && <strong>{detail.name}<br /></strong>}
             {[detail.fabric, detail.operation].filter(Boolean).join(' · ') || detail.description}
           </p>)}
+          {info.selectionControls}
           {info.priceText && <p style={{ margin: '10px 0', fontSize: 18 }}>{info.priceText} <small style={{ fontSize: 11, color: 'var(--lusso-stone, #746b64)' }}>ex GST</small></p>}
+          {quoteTotal && <div role="status" aria-live="polite" aria-label="Quote total" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--lusso-mist, #dcd8d2)', paddingTop: 12, marginTop: 12, fontSize: 14 }}><span>Quote total</span><strong>{quoteTotal}</strong></div>}
           {info.targetKey && <button type="button" className="quote-plan-control quote-plan-primary" style={{ marginTop: 4 }} onClick={() => { onClose(); onJump(info.targetKey); }}>View quote item</button>}
         </section>}
       </div>
