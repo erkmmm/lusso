@@ -4,9 +4,10 @@ import { customerEmailAddresses } from '../lib/customerEmails';
 import {quoteContentRows} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import QuotePlanViewer from '../components/QuotePlanViewer';
+import { ClientPins } from '../components/takeoff/ClientView';
 import { quoteChoiceDraftKey, readQuoteChoiceDraft, saveQuoteChoiceDraft } from '../lib/quoteChoiceDraft';
 import { planEntryKey, planPageLabel } from '../lib/planViewer';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
 import {
@@ -202,7 +203,7 @@ function PlanOverlay({ page, entries, resolve, activeKey, onActivate, onActivate
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 1 }}
       role="group"
       aria-label={`Coverings marked on ${planPageLabel(page)} plan`}
     >
@@ -271,6 +272,26 @@ function PlanOverlay({ page, entries, resolve, activeKey, onActivate, onActivate
       })}
     </svg>
   );
+}
+
+// Clean thumbnails must draw only the filtered quote schedule; otherwise an
+// excluded window would remain painted into an old annotated JPEG.
+function QuoteThumbnailPins({ page, entries }) {
+  const host = useRef(null);
+  const [width, setWidth] = useState(1);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+  const scale = width / (page.width || 1000);
+  const points = entries.map(e => ({ ...e, key: planEntryKey(e), kind: e.geometry.kind,
+    points: e.geometry.points?.map(p => ({ x: p.u * page.width, y: p.v * page.height })),
+    anchor: e.geometry.anchor ? { x: e.geometry.anchor.u * page.width, y: e.geometry.anchor.v * page.height } : null }));
+  return <div ref={host} inert aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+    <ClientPins entries={points} palette={new Map(entries.map(e => [e.product, e.colour]))}
+      baseToScreen={p => ({ x: p.x * scale, y: p.y * scale })} viewScale={scale} />
+  </div>;
 }
 
 /** The hover/tap card for one covering, anchored to its run on the plan. */
@@ -344,7 +365,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
   const [zoomed, setZoomed] = useState(null);
   const [hovered, setHovered] = useState(null);   // mouse / keyboard focus
   const [pinned, setPinned] = useState(null);     // left open by a tap
-  const schedule = snapshot.schedule || [];
+  const schedule = (snapshot.schedule || []).filter(e => resolve(e).matched?.length > 0);
   const interactive = schedule.some(e => e.geometry);
   const [listOpen, setListOpen] = useState(!interactive);
 
@@ -401,7 +422,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
         </div>
       )}
 
-      {snapshot.pages.map(pg => {
+      {snapshot.pages.filter(pg => schedule.some(e => e.pageNumber === pg.pageNumber)).map(pg => {
         const pageEntries = (byPage.get(pg.pageNumber) || []).filter(e => e.geometry);
         return (
           <figure key={pg.path} style={{ margin: '20px 0 0' }}>
@@ -409,8 +430,9 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
               style={{ position: 'relative', border: `0.5px solid ${T.mist}`, borderRadius: 12, background: T.paperPure }}
               onPointerDown={(ev) => { if (ev.target === ev.currentTarget) setPinned(null); }}
             >
-              <img src={pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageLabel(pg)} plan`}
+              <img src={pg.cleanUrl || pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageLabel(pg)} plan`}
                    style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 12 }} />
+              {pg.cleanUrl && <QuoteThumbnailPins page={pg} entries={pageEntries} />}
               {interactive && pageEntries.length > 0 && (
                 <PlanOverlay
                   page={pg}
@@ -531,7 +553,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
       </p>
 
       {zoomed && <QuotePlanViewer
-        key={zoomed.path} page={zoomed} pages={snapshot.pages} entries={schedule}
+        key={zoomed.path} page={zoomed} pages={snapshot.pages.filter(pg => schedule.some(e => e.pageNumber === pg.pageNumber))} entries={schedule}
         resolve={resolve} onClose={() => setZoomed(null)} onJump={onJump} quoteTotal={quoteTotal}
       />}
     </section>
