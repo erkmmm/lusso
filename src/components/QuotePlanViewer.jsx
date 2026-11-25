@@ -223,7 +223,7 @@ export default function QuotePlanViewer({ page: initialPage, pages, entries, res
           {!imageFailed && <LoaderCircle size={20} aria-hidden="true" />}
           {imageFailed ? 'This plan could not load. Close and reopen it to try again.' : `Loading ${planPageLabel(page)} plan…`}
         </div>}
-        {hoverAnchor && imageReady && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
+        {!liveMarkup && hoverAnchor && imageReady && <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', zIndex: 2,
           left: Math.max(8, Math.min(bounds.width - 228, bounds.width / 2 + view.x + (hoverAnchor.u - 0.5) * size.width * fit * view.zoom - 110)),
           top: Math.max(8, Math.min(bounds.height - 50, bounds.height / 2 + view.y + (hoverAnchor.v - 0.5) * size.height * fit * view.zoom - 52)),
           maxWidth: 220, padding: '9px 12px', borderRadius: 9, background: 'var(--lq-deep, #fff)', color: 'var(--lusso-ink, #14161a)', border: '1px solid var(--lusso-mist, #dcd8d2)', boxShadow: 'var(--lq-shadow)', backdropFilter: 'var(--lq-deep-frost)', fontSize: 13 }}>{hoveredEntry.label}</div>}
