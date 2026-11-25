@@ -9,7 +9,7 @@ import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
 import {
   getQuote, getCustomer, getQuoteSettings, fetchPublicQuoteSettings, googleReviewsLink,
-  computeQuoteTotals, linePricing, markQuoteViewed, acceptQuote, declineQuote,
+  computeQuoteTotals, linePricing, acceptQuote, declineQuote,
 } from '../store/data';
 import { optionDiff, benefitFor, descriptionTail } from '../lib/optionCompare';
 import { downloadQuotePdf } from '../lib/quoteDocument';
@@ -19,6 +19,7 @@ import { withMotorisationAccessories } from '../lib/motorisationAccessories';
 import { quoteDocUrl, docKind, formatBytes } from '../lib/quoteDocs';
 import { useQuoteTracking } from '../hooks/useQuoteTracking';
 import usePublicPage from '../lib/usePublicPage';
+import {createQuoteDiagnostics, loadPublicQuote} from '../lib/publicQuoteLoad';
 
 /* ───────────────────────────────────────────────────────────────────────────
    Lusso customer quote page — implements the "Lusso Quote Page" design
@@ -656,7 +657,15 @@ function NextSteps({ steps, doneCount = 0 }) {
  *   customer's sticky summary bar — so it is only reachable by scrolling past
  *   the end of what the customer sees.
  */
-export default function CustomerQuotePage({ previewQuote = null, footer = null }) {
+export default function CustomerQuotePage(props) {
+  const params=useParams();
+  const [search]=useSearchParams();
+  // A different link starts a new lookup; never show the preceding quote while
+  // the next route/token is loading, even when React reuses this route.
+  return <CustomerQuoteContent key={`${props.previewQuote?.id || params.id}:${search.get('t') || ''}:${search.get('preview') || ''}`} {...props}/>;
+}
+
+function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   // Customer-facing: pins the page to the fixed brand kit whatever theme staff
   // are running. Also covers the staff send-preview, which is the point of a
   // preview — it has to be what the customer actually gets.
@@ -710,9 +719,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
 
   const [quote, setQuote] = useState(() => {
     if (previewQuote) return previewQuote;
-    const q = getQuote(id);
-    if (!isStaffPreview && q && ['Sent', 'Viewed'].includes(q.status)) markQuoteViewed(id);
-    return getQuote(id);
+    return isStaffPreview ? getQuote(id) : null;
   });
   const settings = useMemo(() => ({...businessSettings, businessEmail:quote?.contactEmail || businessSettings.businessEmail}), [businessSettings, quote?.contactEmail]);
   // The builder can hand over a fresh snapshot while the preview is open.
@@ -782,28 +789,42 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
     flashTimer.current = setTimeout(() => setFlashKey(null), 1900);
   };
 
-  // Set only when the lookup has actually come back with nothing. Until then
-  // the quote is "not here yet", which is not the same as "not found" — see
-  // the three states below the hooks.
-  const [lookupFailed, setLookupFailed] = useState(false);
-
+  const [lookup, setLookup] = useState({kind:'loading'});
+  const [loadAttempt, setLoadAttempt] = useState(1);
+  const [supportId] = useState(() => crypto.randomUUID());
+  const [diagnostics] = useState(() => createQuoteDiagnostics(supabase, {
+    build: typeof __BUILD_SHA__ === 'undefined' ? 'dev' : __BUILD_SHA__,
+  }));
+  const hadFailure=useRef(false);
+  const supportReference=`QL-${supportId.slice(0,8).toUpperCase()}`;
   useEffect(() => {
-    if (quote || !supabase || !id || !token) return;
-    let cancelled = false;
-    // Returns a hand-picked, already-camelCase projection: sell prices only,
-    // with unitCostPrice / labourCost / marginPercent / supplier left behind on
-    // the server. It used to hand the browser the whole quotes row, so anyone
-    // with the link — or with a guess at an id — could read our cost base and
-    // margin on every line.
-    supabase.rpc('get_public_quote', { p_id: id, p_token: token }).then(({ data, error }) => {
-      if (cancelled) return;
-      if (!error && data) setQuote(data);
-      // Wrong token, deleted quote, or an id that never existed — all of them
-      // land here, and only now is "not found" the honest answer.
-      else setLookupFailed(true);
-    });
-    return () => { cancelled = true; };
-  }, [id, token, quote]);
+    if (isStaffPreview) return;
+    const controller=new AbortController();
+    let cancelled=false;
+    const report=(kind,result={})=>{
+      diagnostics.record({quoteId:id,supportId,kind,attempt:loadAttempt,status:result.status,code:result.code});
+      void diagnostics.flush(id,token);
+    };
+    async function run() {
+      if(!token){setLookup({kind:'missing_token'});report('missing_token');return;}
+      if(!supabase){setLookup({kind:'request_failed'});report('request_failed');return;}
+      setLookup({kind:'loading'});
+      const result=await loadPublicQuote(supabase,id,token,{signal:controller.signal});
+      if(cancelled)return;
+      setLookup(result);
+      if(result.kind==='loaded') {
+        setQuote(result.quote);
+        if(['Draft','Expired'].includes(result.quote.status))report('unavailable');
+        else if(hadFailure.current)report('recovered');
+        else void diagnostics.flush(id,token);
+      } else {hadFailure.current=true;report(result.kind,result);}
+    }
+    void run();
+    const onOnline=()=>{void diagnostics.flush(id,token);};
+    window.addEventListener('online',onOnline);
+    return ()=>{cancelled=true;controller.abort();window.removeEventListener('online',onOnline);};
+  },[id,token,isStaffPreview,loadAttempt,diagnostics,supportId]);
+  const retryLookup=()=>{setLookup({kind:'loading'});setLoadAttempt(n=>n+1);};
 
   // The customer's own device has no localStorage copy of the customer record,
   // and `customers` isn't readable with the anon key — so without this every
@@ -859,53 +880,31 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
   const isFirstOpen = !quote?.firstOpenedAt;
   const { trackAccept, trackDecline } = useQuoteTracking((!isStaffPreview && quote) ? id : null, isFirstOpen, token);
 
-  // Three different things were all showing the same "404 — not found or has
-  // been removed":
-  //
-  //   · the quote is still being fetched, which is EVERY customer for the
-  //     first moment of every visit, because their browser has no local copy.
-  //     They were told their quote did not exist while it was on its way.
-  //   · the link arrived without its ?t=, which mail clients and copy-paste do
-  //     routinely. Nothing is missing; the address is incomplete.
-  //   · the quote genuinely is not there.
-  //
-  // Only the last one is a 404, and only it should mention removal — the other
-  // two had customers ringing to ask whether their quote had been cancelled.
   if (!quote) {
     const shell = (body) => (
-      <div style={{ minHeight: '100vh', background: T.page, fontFamily: T.font, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <div style={{ textAlign: 'center', maxWidth: 420 }}>{body}</div>
+      <div style={{ minHeight:'100vh', background:T.page, fontFamily:T.font, display:'flex', alignItems:'center', justifyContent:'center', padding:24 }}>
+        <div style={{textAlign:'center',maxWidth:440}} aria-live="polite">{body}</div>
       </div>
     );
-
-    // A customer with no token cannot be fetched for, so this never resolves —
-    // say what is wrong instead of spinning forever. Staff previewing without
-    // a token fall through to the 404, which is the truthful answer for them.
-    if (!isStaffPreview && !token) {
-      return shell(<>
-        <p style={{ fontSize: 28, fontWeight: 300, color: T.stone, margin: 0 }}>Incomplete link</p>
-        <p style={{ color: T.stone, marginTop: 8, lineHeight: 1.7 }}>
-          This link is missing the part that opens your quote — it can get cut off when a link is
-          copied or forwarded. Open it from the original email, or reply and we will send it again.
-        </p>
-      </>);
-    }
-
-    if (!lookupFailed) {
-      return shell(<>
-        <div aria-hidden="true" style={{
-          width: 26, height: 26, margin: '0 auto', borderRadius: 999,
-          border: `2px solid ${T.mist}`, borderTopColor: T.stone,
-          animation: 'lq-spin 700ms linear infinite',
-        }} />
-        <style>{'@keyframes lq-spin{to{transform:rotate(360deg)}}'}</style>
-        <p style={{ color: T.stone, marginTop: 14 }}>Loading your quote…</p>
-      </>);
-    }
-
+    const retryButton=<button type="button" onClick={retryLookup} style={{marginTop:20,padding:'12px 24px',border:0,borderRadius:8,background:T.accent,color:T.onAccent,cursor:'pointer',font:'inherit'}}>Try again</button>;
+    const reference=<p style={{color:T.stone,marginTop:20,fontSize:12}}>If you contact Lusso, please quote reference {supportReference}.</p>;
+    if(!isStaffPreview && !token)return shell(<>
+      <h1 style={{fontSize:28,fontWeight:400,color:T.ink}}>Incomplete link</h1>
+      <p style={{color:T.stone,marginTop:12}}>Part of this quote link is missing. Open the button in the original quote email, or ask Lusso to send the link again.</p>
+      {reference}
+    </>);
+    if(lookup.kind==='loading' && !isStaffPreview)return shell(<>
+      <p role="status" style={{color:T.stone}}>Loading your quote…</p>
+    </>);
+    if(['offline','timeout','request_failed'].includes(lookup.kind))return shell(<>
+      <h1 style={{fontSize:28,fontWeight:400,color:T.ink}}>{lookup.kind==='offline' ? 'You appear to be offline' : 'We couldn’t load your quote'}</h1>
+      <p style={{color:T.stone,marginTop:12}}>{lookup.kind==='offline' ? 'Check your internet connection, then try again.' : 'There was a temporary connection or service problem. Please try again.'}</p>
+      {retryButton}{reference}
+    </>);
     return shell(<>
-      <p style={{ fontSize: 40, fontWeight: 300, color: T.mist, margin: 0 }}>404</p>
-      <p style={{ color: T.stone, marginTop: 8 }}>Quote not found or has been removed.</p>
+      <h1 style={{fontSize:28,fontWeight:400,color:T.ink}}>We couldn’t open this link</h1>
+      <p style={{color:T.stone,marginTop:12}}>Open the button in your original quote email. If it still won’t open, contact Lusso so we can check the link.</p>
+      {retryButton}{reference}
     </>);
   }
 
@@ -916,6 +915,7 @@ export default function CustomerQuotePage({ previewQuote = null, footer = null }
         <div style={{ textAlign: 'center', maxWidth: 420 }}>
           <p style={{ fontSize: 40, fontWeight: 300, color: T.mist, margin: 0 }}>Unavailable</p>
           <p style={{ color: T.stone, marginTop: 8 }}>This quote isn’t currently available to view. Please contact us and we’ll send you an up-to-date version.</p>
+          <p style={{color:T.stone,marginTop:16,fontSize:12}}>Reference {supportReference}</p>
         </div>
       </div>
     );
