@@ -49,7 +49,7 @@
 .quote-plan-control:focus-visible { outline: 2px solid var(--lusso-bronze, #b7793a); outline-offset: 2px; }
 .quote-plan-control:disabled { opacity: .35; cursor: default; }
 .quote-plan-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; flex: 0 0 44px; padding: 0; }
-.quote-plan-page { grid-area: page; width: 100px; }
+.quote-plan-page { grid-area: page; width: 112px; }
 .quote-plan-find { grid-area: find; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quote-plan-close { grid-area: close; border-radius: 50%; }
 .quote-plan-zoom {
@@ -88,10 +88,10 @@
 .quote-plan-viewer select.quote-plan-control {
   appearance: none;
   -webkit-appearance: none;
-  padding-right: 38px;
+  padding-right: 50px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23988b7c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 14px center;
+  background-position: right 24px center;
   background-size: 14px;
 }
 .quote-plan-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; pointer-events: none; }
