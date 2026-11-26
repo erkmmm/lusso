@@ -15,7 +15,7 @@ function fixture({existing=false,fail=false}={}){
  const events=[],quotes=new Map(),form={id:existing?'saved':'temporary',title:'Updated quote',status:'Draft',lineItems:[{id:'line',price:3000}],salesperson:'Staff'};
  if(existing)quotes.set(form.id,{...form,title:'Old quote'});
  const context={saveInFlight:{current:null},savedIdentity:{current:null},setErrors:()=>{},form,user:{email:"staff@lusso.com.au"},isEdit:existing,validate:()=>true,setSaving:v=>events.push(['saving',v]),
-  getQuote:id=>quotes.get(id),workspaceDraft:{prepareSave:(current,edited)=>({...current,...edited}),markSaved:()=>{}},
+  getQuote:id=>quotes.get(id),workspaceDraft:{prepareSave:(current,edited)=>({...current,...edited}),markSaved:q=>events.push(['confirmed',q.id])},
   describeLine:()=> 'Blind',productTypes:[],wording:{},
   saveQuote:q=>{quotes.set(q.id,q);events.push(['save',q.id]);},addQuoteActivity:()=>{},
   createQuote:q=>{const saved={...q,id:'created',quoteNumber:'QT-TEST',motorisationPresets:{remote:42}};quotes.set(saved.id,saved);events.push(['create']);return saved;},
@@ -27,9 +27,9 @@ function fixture({existing=false,fail=false}={}){
   setSendPreview:q=>events.push(['preview',q]),
  };
  context.doSave=handler('doSave','\n  // isDraft:',context);
- return {events,context,quotes,preview:handler('openSendPreview','\n  const handlePreview',context)};
+ return {events,context,quotes,preview:handler('openSendPreview','\n  const contentRows',context)};
 }
-test('Preview and Send saves and confirms the online write before showing saved prices',async()=>{
+test('Preview saves and confirms the online write before showing saved prices',async()=>{
  const f=fixture({existing:true});await f.preview();
  assert.deepEqual(f.events.filter(e=>['save','sync','preview','send'].includes(e[0])).map(e=>e[0]),['save','sync','preview']);
  const preview=f.events.find(e=>e[0]==='preview')[1];assert.equal(preview.contactEmail,'staff@lusso.com.au');assert.equal(preview.title,'Updated quote');assert.equal(preview.lineItems[0].price,3000);
@@ -43,7 +43,7 @@ test('closing/reopening preview and sending a newly created quote reuse one draf
 test('failed online save keeps a local draft and blocks both preview and delivery',async()=>{
  const f=fixture({fail:true});await f.preview();assert.equal(await f.context.doSave(true),null);
  assert.equal(f.quotes.size,1);assert.ok(f.events.some(e=>e[0]==='toast'&&e[1]==='error'));
- assert.ok(!f.events.some(e=>['preview','send'].includes(e[0])));
+ assert.ok(!f.events.some(e=>['confirmed','preview','send'].includes(e[0])));
 });
 test('invalid quote cannot be saved, previewed or sent',async()=>{
  const f=fixture();f.context.validate=()=>false;await f.preview();

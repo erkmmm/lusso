@@ -53,7 +53,7 @@ export default function ProjectQuotes({job,quotes,state,go}){
  {selected && !creating && <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 space-y-1">
   {isTestQuote(selected)?<p>TEST · Not for sending</p>:<>
    <p>{customerVersion ? <>Customer currently sees <strong>{quoteReference(customerVersion)} · v{quoteRevision(customerVersion).revision}</strong> · {customerVersion.status}</> : 'Not sent to the customer yet.'}</p>
-   {working && <p>Working draft · v{quoteRevision(working).revision} · {working.id===selected.id?'You are editing this version.':'Unsent changes available.'} Changes stay private until sent.</p>}
+   {working && <p>Working draft · v{quoteRevision(working).revision} · {working.id!==selected.id?'Unsent changes available.':state.mode==='edit'?'Editing this version.':'Reviewing this version.'} Changes stay private until sent.</p>}
    {selected.id!==working?.id && selected.id!==customerVersion?.id && <p><strong>History · v{quoteRevision(selected).revision}</strong> · Saved earlier version.</p>}
   </>}
  </div>}

@@ -59,7 +59,7 @@ import {
 
 import CustomerQuotePage from './CustomerQuotePage';
 import { deliverQuote } from '../lib/quoteDelivery';
-import { captureQuotePlan, removeQuotePlan, snapshotIsStale } from '../lib/quotePlanSnapshot';
+import { captureQuotePlan, snapshotIsStale } from '../lib/quotePlanSnapshot';
 import PricedItemPicker from '../components/PricedItemPicker';
 import { quoteSelectedIds } from '../lib/quoteSelection';
 
@@ -355,7 +355,79 @@ function FieldInput({ label, value, onChange, placeholder, type = 'text', prefix
  * will surprise someone otherwise: change the takeoff later and this quote
  * keeps showing what was priced, until it's refreshed on purpose.
  */
-function PlanAttachment({ takeoff, snapshot, busy, onAttach, onDetach, onToggleSizes }) {
+const bulkPriceFields = {
+  unitCostPrice: 'Material cost',
+  labourCost: 'Labour cost',
+  marginPercent: 'Margin',
+  manualSellPrice: 'Fixed sell price',
+};
+
+function BulkPricing({ items, labelFor, onApply }) {
+  const [search, setSearch] = useState('');
+  const [field, setField] = useState('labourCost');
+  const [value, setValue] = useState('');
+  const [selected, setSelected] = useState(new Set());
+  const valid = value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 &&
+    (field !== 'marginPercent' || Number(value) < 100);
+  const rows = items.map(item => ({
+    item,
+    label: [item.location, labelFor(item)].filter(Boolean).join(' · '),
+    after: valid && selected.has(item.id) ? quoteLineFieldChange(item, field, value) : null,
+  }));
+  const matches = rows.filter(row => row.label.toLowerCase().includes(search.trim().toLowerCase()));
+  const count = rows.filter(row => selected.has(row.item.id)).length;
+  const selectItems = (items, checked) => setSelected(previous => {
+    const next = new Set(previous);
+    for (const {item} of items) {
+      if (checked) next.add(item.id);
+      else next.delete(item.id);
+    }
+    return next;
+  });
+
+  return <div className="space-y-4 text-sm">
+    <div className="grid grid-cols-2 gap-3">
+      <label className="space-y-1"><span>Change</span>
+        <select className="quote-field" value={field} onChange={event => { setField(event.target.value); setValue(''); }}>
+          {Object.entries(bulkPriceFields).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      <label className="space-y-1"><span>{field === 'marginPercent' ? 'New margin (%)' : 'New amount per item ($)'}</span>
+        <input className="quote-field" type="number" min="0" max={field === 'marginPercent' ? 99.99 : undefined}
+          step="0.01" value={value} onChange={event => setValue(event.target.value)} />
+      </label>
+    </div>
+    <label className="block space-y-1"><span>Find items by location or product</span>
+      <input className="quote-field" type="search" value={search} onChange={event => setSearch(event.target.value)} />
+    </label>
+    <div className="flex flex-wrap items-center gap-3">
+      <button type="button" className="editor-tool-button" disabled={!matches.length}
+        onClick={() => selectItems(matches, true)}>Select shown ({matches.length})</button>
+      <button type="button" className="editor-tool-button" disabled={!count}
+        onClick={() => setSelected(new Set())}>Clear selection</button>
+      <span role="status">{count} selected</span>
+    </div>
+    <ul className="divide-y divide-slate-100">
+      {rows.filter(row => row.label.toLowerCase().includes(search.trim().toLowerCase()) || selected.has(row.item.id)).map(row => (
+        <li key={row.item.id}><label className="flex items-center justify-between gap-2 py-2">
+          <span className="flex items-center gap-2">
+            <input type="checkbox" checked={selected.has(row.item.id)}
+              onChange={event => selectItems([row], event.target.checked)} />
+            {row.label || 'Priced item'}
+          </span>
+          <span className="shrink-0 tabular-nums">{fmt(linePricing(row.item).finalSell)}
+            {row.after && <> → {fmt(linePricing(row.after).finalSell)}</>}
+          </span>
+        </label></li>
+      ))}
+    </ul>
+    <p className="text-xs text-slate-500">Prices shown per item excl. GST. Apply adds the changes to the draft for review.</p>
+    <button type="button" className="editor-tool-button editor-tool-primary" disabled={!valid || !count}
+      onClick={() => onApply(selected, field, value)}>Apply to {count} {count === 1 ? 'item' : 'items'}</button>
+  </div>;
+}
+
+function PlanAttachment({ takeoff, snapshot, busy, onAttach, onDetach, onToggleSizes, onRenamePage }) {
   const stale = snapshotIsStale(snapshot, takeoff);
 
   if (!takeoff?.filePath && !snapshot) {
@@ -450,16 +522,19 @@ function PlanAttachment({ takeoff, snapshot, busy, onAttach, onDetach, onToggleS
         </label>
       </div>
 
-      {snapshot.pages[0]?.url && (
-        <div className="px-4 pb-3 pt-1 flex gap-2 overflow-x-auto">
-          {snapshot.pages.map(pg => (
-            <img
-              key={pg.path} src={pg.url} alt={`Plan page ${pg.pageNumber}`}
-              className="h-24 rounded-lg border border-slate-200 bg-white flex-shrink-0"
-            />
-          ))}
-        </div>
-      )}
+      <div className="grid gap-3 border-t border-slate-100 px-4 py-3">
+        {snapshot.pages.map(page => (
+          <label key={page.path} className="flex items-center gap-3">
+            {page.url && <img src={page.url} alt="" className="h-14 w-20 shrink-0 rounded border border-slate-200 object-contain" />}
+            <span className="min-w-0 flex-1">
+              <span className="mb-1 block text-xs font-medium text-slate-600">Page {page.pageNumber} name</span>
+              <input type="text" value={page.label || ''} placeholder={`Page ${page.pageNumber}`}
+                maxLength={80} onChange={event => onRenamePage(page.pageNumber, event.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            </span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
@@ -907,7 +982,7 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
       <div className="quote-item-tools">
         <button type="button" aria-expanded={isExpanded} onClick={onToggle} className="inline-flex items-center gap-1">{isExpanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>} {isExpanded ? 'Close item details' : 'Edit item'}</button>
         <EditorActionMenu label="Item actions" className="editor-item-menu">
-          <button type="button" onClick={()=>setCostToolsOpen(true)}>Cost breakdown{isCurtain || item.pricePerSqm ? ' & calculators' : ''}</button>
+          {!isCurtain && !item.pricePerSqm && <button type="button" onClick={()=>setCostToolsOpen(true)}>Cost breakdown</button>}
           <button type="button" onClick={()=>onSaveToLibrary(item)}>Save to Price Library</button>
           {item.customName && (item.pricedItemId || item.productTypeId) && <button type="button" onClick={()=>set('customName',null)}>Use product name</button>}
         </EditorActionMenu>
@@ -1112,7 +1187,9 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
  * summary bar, so reaching it means scrolling through everything the customer
  * will read. That is the whole point of routing the send through here.
  */
-function SendPreviewOverlay({ quote, recipient, ccContact, isDraft, saving, onSend, onClose }) {
+function SendPreviewOverlay({ quote, recipient, ccContact, saving, onSend, onClose }) {
+  const canSend = !isTestQuote(quote);
+  const isDraft = quote.status === 'Draft';
 
   // Esc closes — the overlay covers the whole editor, so there has to be a way
   // out that isn't hunting for the button.
@@ -1126,13 +1203,13 @@ function SendPreviewOverlay({ quote, recipient, ccContact, isDraft, saving, onSe
   // The quote uses translucent panels. Give the preview its own opaque
   // wallpaper, above the editor, rather than compositing over the draft.
   return createPortal(
-    <div className="quote-send-preview fixed inset-0 z-[60]" style={{ backgroundColor: 'var(--lq-under, #f3f4f6)', backgroundImage: 'var(--lq-backdrop, none)' }} role="dialog" aria-modal="true" aria-label="Preview and send quote">
+    <div className="quote-send-preview fixed inset-0 z-[60]" style={{ backgroundColor: 'var(--lq-under, #f3f4f6)', backgroundImage: 'var(--lq-backdrop, none)' }} role="dialog" aria-modal="true" aria-label="Customer preview">
       <div className="absolute inset-0 overflow-y-auto overscroll-contain">
         {/* Staff bar — the only chrome over the customer's view */}
         <div data-quote-sticky-offset className="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 text-xs">
           <Eye size={14} className="flex-shrink-0 opacity-70" />
           <span className="flex-1 min-w-0 truncate">
-            This is what {recipient || 'the customer'} will see — scroll to the bottom to send it.
+            Customer preview{canSend ? ' · Send is below the quote' : ' · Test draft'}
           </span>
           {/* A phone has no Esc key, and the send control is a whole quote's
               scroll away, so this is the only way out above the fold. Sized as
@@ -1147,7 +1224,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, isDraft, saving, onSe
 
         <CustomerQuotePage
           previewQuote={quote}
-          footer={
+          footer={canSend ? (
             <div className="bg-slate-900 px-5 py-10">
               <div className="mx-auto w-full max-w-[880px]">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-400">
@@ -1185,7 +1262,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, isDraft, saving, onSe
                 </div>
               </div>
             </div>
-          }
+          ) : null}
         />
       </div>
     </div>,
@@ -1384,9 +1461,15 @@ export default function QuoteBuilder({embedded=false}) {
         showSizes: form.planSnapshot?.showSizes ?? true,
         capturedBy: form.salesperson || '',
       });
+      const labels = new Map(previous?.takeoffId === snapshot.takeoffId
+        ? previous.pages.map(page => [page.pageNumber, page.label])
+        : []);
+      snapshot.pages = snapshot.pages.map(page => {
+        const label = labels.get(page.pageNumber);
+        return label ? { ...page, label } : page;
+      });
+      // Saved customer quotes and other revisions can still reference the previous images.
       set('planSnapshot', snapshot);
-      // Only bin the old images once the new ones are safely uploaded.
-      if (previous) removeQuotePlan(previous);
       showToast('success', `Plan attached — ${snapshot.pages.length} page${snapshot.pages.length === 1 ? '' : 's'}, ${snapshot.schedule.length} openings.`);
     } catch (e) {
       console.error('[quote] attach plan', e);
@@ -1397,10 +1480,9 @@ export default function QuoteBuilder({embedded=false}) {
   };
 
   const detachPlan = () => {
-    const previous = form.planSnapshot;
+    // Detach this draft; existing customer links keep their saved images.
     set('planSnapshot', null);
-    if (previous) removeQuotePlan(previous);
-    showToast('success', 'Plan removed from this quote.');
+    showToast('info', 'Plan removed from the draft. Save to keep this change.');
   };
 
   // Keyed by id, not index: the list is grouped by room for display, so its
@@ -1763,7 +1845,7 @@ export default function QuoteBuilder({embedded=false}) {
         const created = createQuote({ ...saveForm, status: 'Draft' });
         q = getQuote(created.id);
       }
-      if(q) { savedIdentity.current=q.id; workspaceDraft.markSaved(q); setForm(q); setSavedForm(JSON.stringify(q)); }
+      if (q) savedIdentity.current = q.id;
       if (q) {
         const entries = [];
         if (!existingQuote && !form.jobId && q.jobId) entries.push({ table: 'jobs', record: getJob(q.jobId) });
@@ -1861,11 +1943,6 @@ export default function QuoteBuilder({embedded=false}) {
    * the way out.
    */
   const openSendPreview = async () => {
-    if(isTestQuote(form)){showToast('error','TEST drafts cannot be sent to a customer.');return;}
-    if (!validate()) {
-      showToast('error', 'Fix the errors above before previewing.');
-      return;
-    }
     const savedQuote = await doSave(false);
     if (!savedQuote) {
       showToast('error', 'Could not save the quote. Preview has not opened. Please try again.');
@@ -1876,20 +1953,13 @@ export default function QuoteBuilder({embedded=false}) {
     // That is a legitimate choice — plenty of jobs are quoted without them —
     // but it should not be made by not noticing, so it is said out loud here,
     // where the preview underneath is about to show their absence.
-    if (form.motorisationApproval === MOTORISATION_PENDING) {
+    if (!isTestQuote(savedQuote) && form.motorisationApproval === MOTORISATION_PENDING) {
       const pending = maxMotorisationAccessories(form.lineItems, resolveAccessoryPresets(pricedItems));
       if (pending.length) {
         showToast('info', `Sending without ${pending.length} suggested accessory line${pending.length === 1 ? '' : 's'} — add them below the line items if they belong on this quote.`);
       }
     }
     setSendPreview({...savedQuote, contactEmail:user?.email || savedQuote.contactEmail});
-  };
-
-  const handlePreview = async () => {
-    const quote = await doSave(false);
-    if (!quote) return;
-    window.open(`/quotes/${quote.id}/preview?preview=1`, '_blank');
-    if (!isEdit || quote.id!==id) navigate(`/quotes/${quote.id}/edit`,{replace:true});
   };
 
   const contentRows = quoteContentRows(form);
@@ -1946,7 +2016,6 @@ export default function QuoteBuilder({embedded=false}) {
               ? { email: c.secondaryEmail }
               : null;
           })()}
-          isDraft={isDraft}
           saving={saving}
           onSend={handleSaveAndSend}
           onClose={() => {
@@ -1979,7 +2048,7 @@ export default function QuoteBuilder({embedded=false}) {
       </div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
       <div data-quote-sticky-offset className="quote-toolbar editor-toolbar" aria-label="Quote tools">
-        <button type="button" className="quote-primary" aria-label={isDraft?'Preview & Send':'Preview & Re-send'} disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} <span className="hidden sm:inline">{isDraft ? 'Preview & Send' : 'Preview & Re-send'}</span><span className="sm:hidden">Preview</span></button>
+        <button type="button" className="quote-primary" disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} Preview</button>
         <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={saving} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
         <EditorActionMenu label="Add item" icon={Plus}>
           <button type="button" onClick={addLineItem}>Priced item</button>
@@ -1990,12 +2059,11 @@ export default function QuoteBuilder({embedded=false}) {
           <button type="button" disabled={uploadingAttachment} onClick={()=>attachTo(null)}>{uploadingAttachment?'Uploading…':'Attachment'}</button>
           <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
         </EditorActionMenu>
-        <button type="button" className="quote-secondary quote-details-trigger" onClick={()=>setQuotePanel('details')}>Quote details</button>
+        <button type="button" className="quote-secondary" onClick={()=>setQuotePanel('plan')}><Map size={14}/> Plan attachment</button>
         <EditorActionMenu label="More">
           <button type="button" onClick={()=>setQuotePanel('details')}>Quote details</button>
-          <button type="button" onClick={handlePreview}>Customer preview</button>
+          {form.lineItems.length > 1 && <button type="button" onClick={()=>setQuotePanel('bulk-pricing')}>Bulk pricing</button>}
           <button type="button" onClick={()=>setQuotePanel('introduction')}>Introduction message</button>
-          <button type="button" onClick={()=>setQuotePanel('plan')}>Plan attachment</button>
           <button type="button" onClick={()=>setQuotePanel('templates')}>Use template</button>
           {form.lineItems.some(li=>isCurtainProduct(li.productNameSnapshot)) && <button type="button" onClick={costAllCurtains}>Cost curtains</button>}
           <hr/>
@@ -2003,8 +2071,18 @@ export default function QuoteBuilder({embedded=false}) {
           <button type="button" onClick={()=>setExpandedItems(new Set())}>Collapse all item details</button>
         </EditorActionMenu>
         <EditorItemJump label="Go to quote item" items={contentRows.map(row=>({id:row.key,label:row.kind==='price'?`${row.entry.items[0].location || row.room} · ${row.entry.items[0].customName || row.entry.items[0].productNameSnapshot || 'Priced item'}`:row.item.heading || row.item.name || (row.kind==='text'?'Text item':'Attachment')}))} onJump={jumpToQuoteItem}/>
-        <div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving…' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div>
+        <div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving…' : workspaceDraft.conflict ? 'Resolve conflicting edits' : errors.save ? 'Save failed' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div>
       </div>
+      <EditorDrawer open={quotePanel==='bulk-pricing'} title="Bulk pricing" onClose={()=>setQuotePanel(null)} className="quote-builder">
+        <BulkPricing items={form.lineItems} labelFor={item => describeLine(item, productTypes, wording)}
+          onApply={(ids, field, value) => {
+            setForm(current => ({
+              ...current,
+              lineItems: current.lineItems.map(item => ids.has(item.id) ? quoteLineFieldChange(item, field, value) : item),
+            }));
+            setQuotePanel(null);
+          }} />
+      </EditorDrawer>
       <EditorDrawer open={quotePanel==='details'} title="Quote details" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving} className="quote-builder">
         <div className="quote-tabs" aria-label="Quote detail sections">{['Customer','Pricing','Terms','Activity'].map(tab=><button key={tab} type="button" aria-pressed={overviewTab===tab} onClick={()=>setOverviewTab(tab)}>{tab}</button>)}</div>
         <p className="mb-4 text-xs text-slate-500">{quoteReference(form) || 'New quote'} · v{quoteVersion(form).revision} · {form.status || 'Draft'}</p>
@@ -2243,13 +2321,18 @@ export default function QuoteBuilder({embedded=false}) {
               </div>
 
 </div></EditorDrawer>
-      <EditorDrawer open={quotePanel==='plan'} title="Plan attachment" onClose={()=>setQuotePanel(null)} className="quote-builder">              <PlanAttachment
+      <EditorDrawer open={quotePanel==='plan'} title="Plan attachment" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving || planBusy} className="quote-builder">              <PlanAttachment
                 takeoff={jobTakeoff}
                 snapshot={form.planSnapshot}
                 busy={planBusy}
                 onAttach={attachPlan}
                 onDetach={detachPlan}
                 onToggleSizes={(v) => set('planSnapshot', { ...form.planSnapshot, showSizes: v })}
+                onRenamePage={(pageNumber, label) => setForm(value => ({
+                  ...value,
+                  planSnapshot: { ...value.planSnapshot, pages: value.planSnapshot.pages.map(page =>
+                    page.pageNumber === pageNumber ? { ...page, label } : page) },
+                }))}
               /></EditorDrawer>
       <EditorDrawer open={quotePanel==='measurements'} title="Add from measure sheet" onClose={()=>setQuotePanel(null)} className="quote-builder">          {/* Measure Sheet Import Card */}
           <Card>

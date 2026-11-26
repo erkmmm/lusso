@@ -44,7 +44,6 @@
 @media(pointer:coarse) { .editor-tool-button,.editor-action-list>button,.editor-item-jump select { min-height:44px; } .editor-item-jump select { font-size:16px; } }
 @media(prefers-reduced-motion:reduce) { .editor-drawer[open] { animation:none; } }
 @media(max-width:700px) {
- .quote-toolbar>.quote-details-trigger { display:none; }
  .quote-toolbar>.quote-primary,.quote-toolbar>.quote-secondary { min-height:40px;font-size:12px;padding:8px 10px; }
  .quote-toolbar>.editor-item-jump { order:0;flex:1 1 130px;min-width:130px;max-width:none; }
  .quote-toolbar>.editor-toolbar-status { flex-shrink:0; }
@@ -57,7 +56,6 @@
 @media(prefers-reduced-motion:reduce) { .editor-action-menu>summary svg:last-child { transition:none; } .editor-action-menu[open]>.editor-action-list { animation:none; } }
 
 .editor-drawer::backdrop { transition:background-color 220ms ease; }
-.editor-drawer[data-exiting]::backdrop { background:transparent; }
 @starting-style { .editor-drawer[open]::backdrop { background:transparent; } }
 .editor-action-menu::details-content { opacity:0;transition:opacity 140ms ease,content-visibility 140ms allow-discrete; }
 .editor-action-menu[open]::details-content { opacity:1; }

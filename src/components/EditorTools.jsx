@@ -1,4 +1,4 @@
-import {AnimatePresence,motion,useReducedMotion,useIsPresent} from 'motion/react';
+import {motion,useReducedMotion} from 'motion/react';
 import {useEffect,useId,useRef} from 'react';
 import {ChevronDown,X} from 'lucide-react';
 import '../styles/editor-tools.css';
@@ -40,18 +40,18 @@ export function EditorItemJump({items,onJump,label='Go to opening'}) {
 // Native modal dialogs use the top layer without a portal, retaining disabled
 // fieldset protection while supplier pricing owns an embedded quote.
 export function EditorDrawer({open,...props}) {
-  return <AnimatePresence>{open && <EditorDrawerContent key="drawer" {...props}/>}</AnimatePresence>;
+  return open ? <EditorDrawerContent {...props}/> : null;
 }
 
 function EditorDrawerContent({title,onClose,onSave,saveDisabled=false,closeLabel='Done',children,className=''}) {
-  const reducedMotion=useReducedMotion(),present=useIsPresent();
+  const reducedMotion=useReducedMotion();
   const ref=useRef(null),titleId=useId();
   useEffect(()=>{
     const active=document.activeElement,trigger=active?.closest('details:not([open])')?.querySelector('summary') || active,dialog=ref.current;
     dialog.showModal();
     return()=>{dialog.close();if(trigger?.isConnected)trigger.focus({preventScroll:true});};
   },[]);
-  return <motion.dialog data-exiting={!present || undefined} initial={{x:reducedMotion?0:'100%',opacity:reducedMotion?1:0}} animate={{x:0,opacity:1}} exit={{x:reducedMotion?0:'100%',opacity:reducedMotion?1:0}} transition={{duration:reducedMotion?0:.22,ease:[.22,1,.36,1]}} ref={ref} aria-labelledby={titleId} className={`editor-drawer ${className}`} onCancel={event=>{event.preventDefault();onClose();}} onKeyDown={event=>{if(onSave && (event.metaKey||event.ctrlKey) && event.key.toLowerCase()==='s'){event.preventDefault();if(saveDisabled||event.repeat||event.currentTarget.closest('fieldset:disabled'))return;document.activeElement?.blur();requestAnimationFrame(onSave);}}}>
+  return <motion.dialog initial={{x:reducedMotion?0:'100%',opacity:reducedMotion?1:0}} animate={{x:0,opacity:1}} exit={{x:reducedMotion?0:'100%',opacity:reducedMotion?1:0}} transition={{duration:reducedMotion?0:.22,ease:[.22,1,.36,1]}} ref={ref} aria-labelledby={titleId} className={`editor-drawer ${className}`} onCancel={event=>{event.preventDefault();onClose();}} onKeyDown={event=>{if(onSave && (event.metaKey||event.ctrlKey) && event.key.toLowerCase()==='s'){event.preventDefault();if(saveDisabled||event.repeat||event.currentTarget.closest('fieldset:disabled'))return;document.activeElement?.blur();requestAnimationFrame(onSave);}}}>
     <div className="editor-drawer-heading"><h2 id={titleId}>{title}</h2><button type="button" aria-label={`Close ${title}`} onClick={onClose}><X size={20}/></button></div>
     <div className="editor-drawer-content">{children}</div>
     <div className="editor-drawer-footer">{onSave && <button type="button" className="editor-tool-button" onClick={onSave} disabled={saveDisabled}>Save now</button>}<button type="button" className="editor-tool-button editor-tool-primary" onClick={onClose}>{closeLabel}</button></div>

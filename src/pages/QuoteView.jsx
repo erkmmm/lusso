@@ -412,7 +412,7 @@ export default function QuoteView({embedded=false,historical=false}) {
                   <Send size={13} /> {sending ? 'Sending…' : 'Resend'}
                 </button>
               )}
-              {!historical && (!embedded || quote.status==='Draft') && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+              {!historical && !embedded && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
                 className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
                 <Edit3 size={13} /> Edit
               </button>}
