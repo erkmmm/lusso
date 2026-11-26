@@ -1317,7 +1317,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, onSend, onClo
 
 // ─── Main QuoteBuilder ────────────────────────────────────────────────────────
 
-export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
+export default function QuoteBuilder({embedded=false,onReview,returnItem,attachmentFocus,onAttachmentFocused}) {
   useDataRefresh();
   const { user } = useAuth();
   const { id }      = useProjectParams();
@@ -1471,8 +1471,20 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
 
   const editorRef = useRef(null);
   const saveButtonRef = useRef(null);
+  const attachmentButtonRef = useRef(null);
+  const initiallyOpeningAttachment=useRef(Boolean(attachmentFocus));
   useEffect(()=>{
-    if(!returnItem?.id)return;
+    if(!attachmentFocus || quoteWorkPending)return;
+    const frame=requestAnimationFrame(()=>{
+      const button=attachmentButtonRef.current;
+      if(!button || button.matches(':disabled'))return;
+      button.focus();
+      onAttachmentFocused?.();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[attachmentFocus,quoteWorkPending,onAttachmentFocused]);
+  useEffect(()=>{
+    if(!returnItem?.id || initiallyOpeningAttachment.current)return;
     const frame=requestAnimationFrame(()=>scrollToEditorItem(editorRef.current,'data-quote-item',returnItem.id,'auto'));
     return ()=>cancelAnimationFrame(frame);
   },[returnItem]);
@@ -2126,7 +2138,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
           <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
         </EditorActionMenu>
         <button type="button" className="quote-secondary" onClick={()=>setQuotePanel('plan')}><Map size={14}/> Plan attachment</button>
-        <button type="button" className="quote-secondary" disabled={quoteWorkPending} title="Attach a customer-facing file to this quote" onClick={()=>attachTo(null)}>
+        <button ref={attachmentButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} title="Attach a customer-facing file to this quote" onClick={()=>attachTo(null)}>
           {uploadingAttachment?<Loader2 size={14} className="animate-spin"/>:<Paperclip size={14}/>} {uploadingAttachment?'Attaching…':'Attach file'}
         </button>
         {onReview && <button type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={reviewDraft}>Staff review</button>}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mapProjectDestination,quoteGroups,quoteRevisionOverrides,projectNextAction,isTestQuote} from '../src/lib/projectWorkspace.js';
+import {mapProjectDestination,quoteGroups,attachmentDrafts,quoteRevisionOverrides,projectNextAction,isTestQuote} from '../src/lib/projectWorkspace.js';
 const job={id:'j',status:'Quoted'};
 const sent={id:'sent',title:'Curtains',quoteNumber:'QT-1',status:'Sent',updatedAt:'2026-11-01',lineItems:[{id:'a',unitCostPrice:100},{id:'b',type:'Optional'}],selectedLineItemIds:['b']};
 test('old editors return to the same project, while customer preview links stay public',()=>{
@@ -55,4 +55,19 @@ test('only unsent drafts can be removed and the sent family version becomes sele
  assert.equal(quoteAfterDraftDeletion([revision,sent,{...sent,id:'other',updatedAt:'2099-01-01'}],revision),sent.id);
  assert.equal(quoteAfterDraftDeletion([revision],revision),'');
  assert.equal(sent.status,'Sent');
+});
+
+test('Documents chooses the working draft for the selected quote family and requires a choice when ambiguous',()=>{
+ const sibling={...sent,id:'draft',status:'Draft',revisionInfo:{familyId:sent.id,revision:2}};
+ const other={...sent,id:'other',status:'Draft'};
+ const published={...sent,id:'published',status:'Sent'};
+ const testQuote={...other,id:'test',title:'TEST — exclude'};
+ const onceSent={...other,id:'reverted',status:'Draft',sentAt:'2026-11-20'};
+ const deleted={...other,id:'deleted',deletedAt:'2026-11-20'};
+ const quotes=[sent,sibling,other,published,testQuote,onceSent,deleted];
+ assert.deepEqual(attachmentDrafts(quotes,sent.id),{drafts:[sibling,other],preferredId:sibling.id});
+ assert.equal(attachmentDrafts(quotes,other.id).preferredId,other.id);
+ assert.equal(attachmentDrafts(quotes,published.id).preferredId,'');
+ assert.equal(attachmentDrafts([published,other],undefined).preferredId,other.id);
+ assert.deepEqual(attachmentDrafts([published,testQuote],published.id),{drafts:[],preferredId:''});
 });

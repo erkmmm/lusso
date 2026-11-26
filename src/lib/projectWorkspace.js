@@ -27,6 +27,13 @@ export function quoteGroups(quotes){
  }
  return groups;
 }
+export function attachmentDrafts(quotes,selectedId) {
+ const families=quoteFamilies(quotes);
+ const selectedFamily=families.find(family=>family.some(quote=>quote.id===selectedId));
+ const drafts=families.map(workingVersion).filter(canDeleteDraftQuote);
+ const preferred=drafts.find(draft=>selectedFamily?.includes(draft)) || (!selectedFamily && drafts.length===1 ? drafts[0] : null);
+ return {drafts,preferredId:preferred?.id || ''};
+}
 export function projectNextAction(job,sheets,quotes){
  const real=quotes.filter(q=>!q.deletedAt && !isTestQuote(q));
  if(job.status==='Completed')return {label:'Review completed project',section:'delivery',reason:'Installation and project history'};
