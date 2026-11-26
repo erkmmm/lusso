@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {libraryItemFromQuoteLine, duplicateLibraryName, moveQuoteText, swapQuoteGroups} from '../src/lib/quoteBuilderItems.js';
+import {quoteLineFieldChange, libraryItemFromQuoteLine, duplicateLibraryName, moveQuoteText, swapQuoteGroups} from '../src/lib/quoteBuilderItems.js';
 import {describeLine} from '../src/lib/describeLine.js';
 import {quoteSections} from '../src/lib/quoteSections.js';
 
@@ -53,4 +53,20 @@ test('moving rooms retains choice groups, prices, stable window references and c
   const entryMoved=quoteSections(swapQuoteGroups(moved,['a','b'],['c']))[1];
   assert.equal(entryMoved.entries[0].ref,'B');assert.equal(entryMoved.entries[1].ref,'A');
   assert.deepEqual(lines.map(i=>i.sortOrder),[0,1,2,3]);
+});
+
+test('supplier discount is stored with its list cost and applies once to the net material cost',()=>{
+ const priced=quoteLineFieldChange({unitCostPrice:500,labourCost:150},'supplierMaterialCost',{list:'1000',discount:'45'});
+ assert.equal(priced.unitCostPrice,550);
+ assert.equal(priced.labourCost,150);
+ assert.deepEqual(priced.supplierMaterialCost,{list:1000,discount:45});
+ assert.equal(quoteLineFieldChange(priced,'unitCostPrice',600).supplierMaterialCost,undefined);
+});
+
+test('explicitly changing an operation to manual clears inherited motor fields',()=>{
+ const priced=quoteLineFieldChange({trackType:'240V',manualTrackType:'Wand',motorPower:'240V',motorSide:'Right',manualSellPrice:500},'operationRequest','Manual');
+ assert.equal(priced.trackType,'Wand');
+ assert.equal(priced.motorPower,'');
+ assert.equal(priced.motorSide,'');
+ assert.equal(priced.manualSellPrice,500);
 });

@@ -132,10 +132,13 @@ export function parseOpeningSuggestions(raw, lines, sources) {
     return { id:`suggestion-${index}`, lineId:s.lineId || null, patch, sourceId:source.id, evidence:s.evidence, question:String(s.question || '').slice(0,1000) };
   });
 }
+export function manualOperationFields(line) {
+  return { trackType:line.manualTrackType || '', motorPower:'', motorSide:'' };
+}
 /** One physical source opening, two mutually exclusive quote choices. Never guess hardware. */
 export function expandOperationAlternatives(line) {
   if(line.operationRequest!=='Manual and automated alternatives') return [line];
-  return ['Manual','Automated'].map(operation=>({...line,operationRequest:operation,choiceGroupId:line.choiceGroupId || `operation:${line.id}`,trackType:operation==='Manual'?line.manualTrackType || '':line.automatedTrackType || '',operationAlternative:operation}));
+  return ['Manual','Automated'].map(operation=>({...line,operationRequest:operation,choiceGroupId:line.choiceGroupId || `operation:${line.id}`,...(operation==='Manual'?manualOperationFields(line):{trackType:line.automatedTrackType || ''}),operationAlternative:operation}));
 }
 export function openingQuoteSnapshot(line) {
   const setup=curtainSetupForLine(line),operation=openingOperation(line);

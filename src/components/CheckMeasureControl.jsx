@@ -25,7 +25,7 @@ export default function CheckMeasureControl({ item, onConfirm, onRevert, compact
         }`}
       >
         <Ruler size={compact ? 10 : 12} />
-        {compact ? 'Plan' : 'Plan estimate — confirm'}
+        {compact ? 'Plan estimate' : 'Plan estimate — confirm'}
       </button>
     );
   }
@@ -86,7 +86,7 @@ export function CheckMeasureBanner({ lineItems = [], onConfirmAll }) {
           onClick={onConfirmAll}
           className="flex-shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
         >
-          All measured
+          Confirm all measured
         </button>
       )}
     </div>

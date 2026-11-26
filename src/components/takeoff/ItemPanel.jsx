@@ -171,7 +171,7 @@ export default function ItemPanel({
   pageNumber, items, measurements, markers, allCounts,
   selectedIds, onSelect, hasScale, onCalibrate,
   productTypes, roomSuggestions, estimate,
-  onReviewItem, onUpdateItem, onRemoveItem, onUpdateMeasurement, onRemoveMeasurement,
+  onReviewItem, onAlignWidths, onUpdateItem, onRemoveItem, onUpdateMeasurement, onRemoveMeasurement,
   onUpdateMarker, onRemoveMarker, onMeasureDrop, onNameFromPlan, roomCount = 0,
   onAddPhoto, onRemovePhoto,
   onSetArcRadius, onFlipArc, focusLabelId, focusSelectsAll, onLabelFocused, photoBusyId,
@@ -254,6 +254,9 @@ export default function ItemPanel({
         </div>
       )}
 
+      {onAlignWidths && <div className="border-b border-slate-100 px-3 py-2">
+        <button type="button" onClick={onAlignWidths} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium">Align selected width marks</button>
+      </div>}
       <div className="flex-1 overflow-y-auto">
         {items.length === 0 && loose.length === 0 && markers.length === 0 && (
           <p className="px-4 py-6 text-xs text-slate-400 text-center">

@@ -34,7 +34,7 @@ import { normRotation, nextRotation, rotatedSize, pageToView, viewToPage, rotati
 import { extractPageText, nearestRooms, suggestLabel, printedDimensionFor } from '../lib/planText';
 import { nextRoomLabel } from '../lib/roomNaming';
 import {
-  resolveSnap, dist, clamp, polylineMetrics, arcMetrics, pointsOf,
+  resolveSnap, dist, clamp, polylineMetrics, arcMetrics, pointsOf, alignWidthMarks,
   projectToBisector, sagittaOf, viaForSagitta, viaForRadius, minRadiusFor,
   chordFrame, viaFromFrame,
 } from '../lib/takeoffGeometry';
@@ -71,7 +71,7 @@ const snapshotOf = (t) => ({
   markers: t?.markers || [],
 });
 
-export default function JobTakeoff({active=true,onExit}) {
+export default function JobTakeoff({active=true,onExit,exitLabel='Back to measurements'}) {
   const { id: jobId } = useProjectParams();
   const navigate = useProjectNavigate();
   const [searchParams]=useProjectSearchParams();
@@ -154,6 +154,18 @@ export default function JobTakeoff({active=true,onExit}) {
   const [snapOn, setSnapOn] = useState(true);
   const [orthoOn, setOrthoOn] = useState(false);          // sticky ortho (Shift also forces it)
   const [selectedIds, setSelectedIds] = useState(() => new Set(requestedOpening?[requestedOpening]:[]));
+  useEffect(() => {
+    if (!active || !requestedOpening || !routePage) return;
+    const page = Number(routePage);
+    if (!Number.isInteger(page) || page < 1) return;
+    const frame = requestAnimationFrame(()=>{
+      setOpeningEditor(null);
+      setSelectedIds(new Set([requestedOpening]));
+      setPlanFocus({itemId:requestedOpening,page});
+      setSheetOpen(true);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  }, [active,requestedOpening,routePage]);
   const [activeHandle, setActiveHandle] = useState(1);
   const [sheetOpen, setSheetOpen] = useState(false);      // panel tray on small screens
   // Client view: the same takeoff presented for the person paying for it.
@@ -470,7 +482,7 @@ export default function JobTakeoff({active=true,onExit}) {
     setPlanFocus({itemId:line.takeoffItemId,page});
   },[cancelViewAnimation]);
   useEffect(()=>{
-    if(!planFocus || !specsOpen || pageNumber!==planFocus.page || pageBaseNumber.current!==pageNumber || !pageBaseSize)return;
+    if(!active || !planFocus || pageNumber!==planFocus.page || pageBaseNumber.current!==pageNumber || !pageBaseSize)return;
     const stage=stageRef.current;
     if(!stage)return;
     let lastSize=null;
@@ -489,7 +501,7 @@ export default function JobTakeoff({active=true,onExit}) {
     });
     observer.observe(stage);
     return ()=>{observer.disconnect();cancelViewAnimation();};
-  },[planFocus,specsOpen,pageNumber,pageBaseSize,rotation,setViewNow,scheduleRaster,animateViewTo,cancelViewAnimation]);
+  },[active,planFocus,pageNumber,pageBaseSize,rotation,setViewNow,scheduleRaster,animateViewTo,cancelViewAnimation]);
 
   // ── Persistence ─────────────────────────────────────────────────────────
   // Structural edits (add/delete/scale) write straight through. Typing —
@@ -1208,6 +1220,21 @@ export default function JobTakeoff({active=true,onExit}) {
     toast(`Using the plan's printed ${p.suggestion.value} mm.`);
   }
 
+  const widthAlignment = alignWidthMarks(pageMeasurements.filter(mark => selectedIds.has(mark.id) || selectedIds.has(mark.itemId)));
+  function applyWidthAlignment() {
+    if (!widthAlignment.size) return;
+    const t = takeoffRef.current;
+    const scale = pageScale(pageNumber);
+    persist({ ...t, measurements: t.measurements.map(mark => {
+      const points = widthAlignment.get(mark.id);
+      if (!points) return mark;
+      const [a,b] = points;
+      const next = { ...mark, points, x1:a.x, y1:a.y, x2:b.x, y2:b.y };
+      return scale ? rescaleMeasurement(next, scale.pxPerMm) : next;
+    }) });
+    toast(`Aligned ${widthAlignment.size} width ${widthAlignment.size === 1 ? 'mark' : 'marks'}.`);
+  }
+
   function moveVertex(id, index, point, { record = true, lockBend = false } = {}) {
     const t = takeoffRef.current;
     if (!t) return;
@@ -1905,6 +1932,7 @@ export default function JobTakeoff({active=true,onExit}) {
   }, []);
 
   const selectOne = (id, additive = false) => {
+    if(!openingEditor)setPlanFocus(null);
     if(!additive && openingEditor && takeoffRef.current?.items?.some(i=>i.id===id))setOpeningEditor(prev=>prev?{...prev,itemId:id}:prev);
     setSelectedIds(prev => {
       if (!additive) return new Set([id]);
@@ -1944,7 +1972,7 @@ export default function JobTakeoff({active=true,onExit}) {
           same corner is one arrow too many. The job is still reachable by name
           below. */}
       <div className="takeoff-header flex items-center gap-2 px-2 py-2 md:gap-3 md:px-4 md:py-3 border-b border-slate-200 bg-white">
-        {onExit && <button type="button" onClick={()=>{flushSave();onExit();}} aria-label="Back to measurements" className="takeoff-back flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 md:px-3 py-2 text-xs font-medium text-slate-600"><ChevronLeft size={15}/><span className="md:hidden">Back</span><span className="hidden md:inline">Back to measurements</span></button>}
+        {onExit && <button type="button" onClick={()=>{flushSave();onExit();}} aria-label={exitLabel} className="takeoff-back flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 md:px-3 py-2 text-xs font-medium text-slate-600"><ChevronLeft size={15}/><span className="md:hidden">Back</span><span className="hidden md:inline">{exitLabel}</span></button>}
         <div className="min-w-0 flex-1">
           <h1 className="font-semibold text-slate-900 text-sm truncate flex items-center gap-2">
             <Ruler size={15} className="text-amber-500" /> Plan Takeoff
@@ -2360,6 +2388,7 @@ export default function JobTakeoff({active=true,onExit}) {
               roomSuggestions={roomSuggestions}
               estimate={estimate}
               onReviewItem={id=>{flushSave();setOpeningEditor({itemId:id});}}
+              onAlignWidths={widthAlignment.size ? applyWidthAlignment : undefined}
             onUpdateItem={updateItem}
               onRemoveItem={removeItem}
               onUpdateMeasurement={updateMeasurement}
@@ -2437,6 +2466,7 @@ export default function JobTakeoff({active=true,onExit}) {
             roomSuggestions={roomSuggestions}
             estimate={estimate}
             onReviewItem={id=>{flushSave();setOpeningEditor({itemId:id});}}
+              onAlignWidths={widthAlignment.size ? applyWidthAlignment : undefined}
             onUpdateItem={updateItem}
             onRemoveItem={removeItem}
             onUpdateMeasurement={updateMeasurement}

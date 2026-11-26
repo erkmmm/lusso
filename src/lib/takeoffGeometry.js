@@ -118,14 +118,19 @@ export function resolveSnap(point, {
   // same at every zoom level instead of grabbing half a room when zoomed out.
   const toBase = (screenPx) => screenPx / Math.max(viewScale, 0.0001);
   let out = { ...point, snapped: null };
+  const onAxis = candidate => Math.abs(point.x-anchor.x) >= Math.abs(point.y-anchor.y)
+    ? { x:candidate.x, y:anchor.y, snapped:'ortho' }
+    : { x:anchor.x, y:candidate.y, snapped:'ortho' };
 
   if (snapEnabled) {
     const ep = snapToEndpoint(point, measurements, toBase(12), { excludeId });
-    if (ep) return { x: ep.x, y: ep.y, snapped: 'endpoint' };
+    if (ep) return anchor && forceOrtho
+      ? onAxis(ep)
+      : { x: ep.x, y: ep.y, snapped: 'endpoint' };
   }
 
   if (anchor && (forceOrtho || snapEnabled)) {
-    const o = orthoConstrain(anchor, out, { threshold: forceOrtho ? Infinity : 2.5 });
+    const o = forceOrtho ? onAxis(out) : orthoConstrain(anchor, out, { threshold:2.5 });
     if (o.snapped) out = { ...o };
   }
 
@@ -134,14 +139,43 @@ export function resolveSnap(point, {
     if (ink) {
       // Re-apply ortho after the ink snap so a wall-face grab can't reintroduce
       // the skew the ortho lock just removed.
-      if (anchor && forceOrtho) {
-        const o = orthoConstrain(anchor, ink, { threshold: Infinity });
-        return { x: o.x, y: o.y, snapped: 'ortho' };
-      }
+      if (anchor && forceOrtho) return onAxis(ink);
       return ink;
     }
   }
   return out;
+}
+
+/** Straighten width runs and share the centreline of neighbouring marks. */
+export function alignWidthMarks(measurements) {
+  const runs = measurements.flatMap(mark => {
+    const points = pointsOf(mark);
+    if (mark.tag !== 'Width' || (mark.kind && mark.kind !== 'line') || points.length !== 2) return [];
+    const [a, b] = points;
+    const axis = Math.abs(a.x - b.x) >= Math.abs(a.y - b.y) ? 'y' : 'x';
+    const along = axis === 'y' ? 'x' : 'y';
+    const span = Math.abs(a[along] - b[along]);
+    return span ? [{ id: mark.id, axis, span, centre: (a[axis] + b[axis]) / 2, points }] : [];
+  });
+  const aligned = new Map();
+  for (const axis of ['x', 'y']) {
+    const sorted = runs.filter(run => run.axis === axis).sort((a, b) => a.centre - b.centre);
+    const groups = [];
+    for (const run of sorted) {
+      const group = groups.at(-1);
+      if (group && run.centre - group[0].centre <= Math.min(run.span, group[0].span) * 0.18) group.push(run);
+      else groups.push([run]);
+    }
+    for (const group of groups) {
+      const centre = group.reduce((total, run) => total + run.centre, 0) / group.length;
+      for (const run of group) {
+        if (run.points.some(point => point[axis] !== centre)) {
+          aligned.set(run.id, run.points.map(point => ({ ...point, [axis]: centre })));
+        }
+      }
+    }
+  }
+  return aligned;
 }
 
 /** Distance from a point to a line segment — used for hit-testing a measurement. */

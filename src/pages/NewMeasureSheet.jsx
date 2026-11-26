@@ -954,10 +954,13 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
     items[idx] = { ...items[idx], ...markLinePlanEstimate(items[idx]) };
     return { ...s, lineItems: items };
   }), []);
-  const confirmAllMeasured = useCallback(() => setSheet(s => ({
-    ...s,
-    lineItems: s.lineItems.map(li => isPlanEstimate(li) ? markLineCheckMeasured(li, { by: displayName }) : li),
-  })), [displayName]);
+  const confirmAllMeasured = useCallback(() => {
+    if (!window.confirm('Confirm all plan estimates on this sheet were measured on site?')) return;
+    setSheet(s => ({
+      ...s,
+      lineItems: s.lineItems.map(li => isPlanEstimate(li) ? markLineCheckMeasured(li, { by: displayName }) : li),
+    }));
+  }, [displayName]);
 
   // A new line inherits the product and specs of the one above it — see
   // STICKY_FIELDS. The id is minted out here so the caller can expand the new

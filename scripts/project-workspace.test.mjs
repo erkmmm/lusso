@@ -10,6 +10,7 @@ test('old editors return to the same project, while customer preview links stay 
  ['/measure-sheets/s/purchase-order','delivery','order','new'],['/purchase-orders/o','delivery','order','o']]){
  const url=new URL(mapProjectDestination('j',path),'https://example.com');assert.equal(url.pathname,'/jobs/j');assert.equal(url.searchParams.get('section'),section);assert.equal(url.searchParams.get(key),value);
  }
+ assert.match(mapProjectDestination('j','/jobs/j?section=measurements&view=plan&planReturnSection=quote'),/view=plan.*planReturnSection=quote/);
  assert.equal(mapProjectDestination('j','/quotes/sent/preview'),'/quotes/sent/preview');
  assert.equal(mapProjectDestination('j','/jobs/other'),'/jobs/other');
  const plan=new URL(mapProjectDestination('j','/jobs/j/takeoff?page=4&opening=a'),'https://example.com');assert.equal(plan.searchParams.get('page'),'4');assert.equal(plan.searchParams.get('opening'),'a');

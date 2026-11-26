@@ -1,6 +1,6 @@
 import {OPERATION_REQUESTS,CURTAIN_SETUPS,CURTAIN_SETUP_LABELS,curtainSetupForLine,openingOperation} from '../lib/openingWorkflow';
-import {useState} from 'react';
-import {Plus,Trash2,ChevronDown,ChevronUp,Copy,Tag,GitBranch,Check} from 'lucide-react';
+import {useRef,useState} from 'react';
+import {Plus,Trash2,ChevronDown,ChevronUp,Copy,Tag,GitBranch,Check,Camera} from 'lucide-react';
 import {getMsOptions,MS_SPEC_FIELDS,getVisibleSpecKeys,makeProductSelectHandlers,isPlanEstimate} from '../store/data';
 import {OPTION_FAMILIES,familyOfLine,hasBuiltInFamilies} from '../lib/optionFamilies';
 import {isRollerBlindItem} from '../lib/buzExport';
@@ -131,7 +131,7 @@ function OptionFamilyPicker({ item, productType, onAdd }) {
   );
 }
 
-function LineSummary({ item, idx, open, issues, onToggle,dragHandle }) {
+function LineSummary({ item, idx, open, issues, onToggle, onEvidence,dragHandle }) {
   const size = item.widthMm && item.dropMm
     ? `${item.widthMm} × ${item.dropMm}`
     : item.widthMm || item.dropMm
@@ -214,7 +214,11 @@ function LineSummary({ item, idx, open, issues, onToggle,dragHandle }) {
       {open
         ? <ChevronUp size={15} className="text-slate-400 flex-shrink-0" />
         : <ChevronDown size={15} className="text-slate-300 flex-shrink-0" />}
-    </button></div>
+    </button>{!open && Boolean(item.photoPaths?.length || item.notes?.trim()) && <button type="button"
+      onClick={onEvidence} aria-label={`Open notes and photos for ${item.location || 'this opening'}`}
+      className="shrink-0 min-h-11 flex items-center gap-1 rounded-md px-3 text-xs text-amber-700 hover:bg-amber-50">
+      <Camera size={15} aria-hidden="true"/>{item.photoPaths?.length || 'Notes'}
+    </button>}</div>
   );
 }
 
@@ -336,6 +340,13 @@ function specSummary(item, productType) {
 
 
 export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,specActions,dragHandle,showExtras=true,children}) {
+  const [evidenceOpen,setEvidenceOpen]=useState(false);
+  const evidenceRef=useRef(null);
+  const openEvidence=()=>{
+    setEvidenceOpen(true);
+    toggleCard(item.id);
+    requestAnimationFrame(()=>evidenceRef.current?.scrollIntoView({block:'nearest'}));
+  };
   const setLineItem=(index,key,value)=>{
     writeLineItem(index,key,value);
     if(key==='curtainLayers') {
@@ -362,7 +373,7 @@ return (
                   {/* Collapsed: the whole card is this one row. */}
                   {!cardOpen && (
                     <LineSummary item={item} idx={idx} open={false}
-                      dragHandle={dragHandle} issues={limitIssues[item.id]} onToggle={() => toggleCard(item.id)} />
+                      dragHandle={dragHandle} issues={limitIssues[item.id]} onToggle={() => toggleCard(item.id)} onEvidence={openEvidence} />
                   )}
 
                   {cardOpen && <div className="opening-content-enter">
@@ -573,6 +584,28 @@ return (
                     {specActions}
                   </div>
 
+                  <details ref={evidenceRef} open={evidenceOpen} onToggle={event=>setEvidenceOpen(event.currentTarget.open)}
+                    className="mx-4 mb-3 scroll-mt-36 rounded-lg border border-slate-200">
+                    <summary className="cursor-pointer px-3 py-2.5 text-xs font-medium text-slate-700">
+                      Notes &amp; photos{item.photoPaths?.length ? ` · ${item.photoPaths.length} photo${item.photoPaths.length === 1 ? '' : 's'}` : ''}
+                    </summary>
+                    {evidenceOpen && <div className="space-y-3 px-3 pb-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-500 mb-1">Notes</label>
+                        <textarea aria-label="Notes" value={item.notes || ''}
+                          onChange={e => setLineItem(idx,'notes',e.target.value)}
+                          rows={2} placeholder="Additional notes…" className={inp() + ' resize-none'} />
+                      </div>
+
+                      {/* A photo of the opening beats any description of it */}
+                      <LinePhotos
+                        sheetId={sheetId}
+                        item={item}
+                        onChange={(paths) => setLinePhotos(item.id, paths)}
+                      />
+                    </div>}
+                  </details>
+
                   {/* Expanded specs — only the specs this product type uses.
                       Any spec that already holds a value stays visible too, so
                       changing the product type never hides entered data. */}
@@ -627,19 +660,6 @@ return (
                         </div>
                       )}
 
-                      <div>
-                        <label className="block text-xs font-medium text-slate-500 mb-1">Notes</label>
-                        <textarea aria-label="Notes" value={item.notes || ''}
-                          onChange={e => setLineItem(idx,'notes',e.target.value)}
-                          rows={2} placeholder="Additional notes…" className={inp() + ' resize-none'} />
-                      </div>
-
-                      {/* A photo of the opening beats any description of it */}
-                      <LinePhotos
-                        sheetId={sheetId}
-                        item={item}
-                        onChange={(paths) => setLinePhotos(item.id, paths)}
-                      />
                     </div>
                   )}
 

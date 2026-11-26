@@ -201,6 +201,7 @@ export async function captureQuotePlan(takeoff, quoteId, { showSizes = true, cap
       number: e.number,
       label: e.label,
       quoteLocation: e.quoteLocation || e.label,
+      sheetOpeningIds: e.sheetOpeningIds,
       product: e.product,
       quantity: e.quantity,
       widthMm: e.totalWidthMm,

@@ -1,8 +1,17 @@
+import {manualOperationFields} from './openingWorkflow.js';
+
 // Quote edits remain snapshots. Only the explicit library action creates a
 // reusable product; it always gets a new id and never updates the source item.
 export const hasQuoteLineCosts=line=>[line.unitCostPrice,line.labourCost].some(v=>v!==''&&v!=null&&Number.isFinite(Number(v))&&Number(v)>=0);
 export function quoteLineFieldChange(line,field,value){
+  if(field==='supplierMaterialCost') {
+    const {list,discount}=value;
+    const net=Math.round(Number(list)*(100-Number(discount)))/100;
+    return {...line,unitCostPrice:net,supplierMaterialCost:{list:Number(list),discount:Number(discount)}};
+  }
   const next={...line,[field]:value};
+  if(field==='unitCostPrice' && value!==line.unitCostPrice) delete next.supplierMaterialCost;
+  if(field==='operationRequest' && value==='Manual') Object.assign(next,manualOperationFields(line));
   if(field==='marginPercent' && value!=='' && Number.isFinite(Number(value)) && Number(value)>=0 && Number(value)<100){
     if(hasQuoteLineCosts(line)){next.manualSellPrice='';next.pricePerSqm=null;}
   }

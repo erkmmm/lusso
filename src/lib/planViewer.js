@@ -1,4 +1,8 @@
 export const planPageLabel = page => page?.label?.trim() || `Page ${page?.pageNumber}`;
+export function planPageDescription(page) {
+  const label=planPageLabel(page);
+  return /\bplan$/i.test(label) ? label : `${label} plan`;
+}
 export const planEntryKey = e => `${e.pageNumber}:${e.number}`;
 export const clampZoom = z => Math.max(1, Math.min(8, z));
 

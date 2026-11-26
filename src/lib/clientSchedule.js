@@ -81,6 +81,7 @@ export function buildClientSchedule(takeoff, { pageNumber = null } = {}) {
       // A bay counts as measured only when every facet of it has been.
       const line = sheetLines.get(row.key);
       if (!line || isPlanEstimate(line)) first.measured = false;
+      if (line?.id) first.sheetOpeningIds.push(line.id);
       continue;
     }
     const item = row.itemId ? items.find(i => i.id === row.itemId) : null;
@@ -92,6 +93,7 @@ export function buildClientSchedule(takeoff, { pageNumber = null } = {}) {
     const entry = {
       key: row.key,
       quoteLocation: sheetLines.get(row.key)?.location?.trim() || row.label || '',
+      sheetOpeningIds: [sheetLines.get(row.key)?.id || row.sheetLineId].filter(Boolean),
       itemId: row.itemId,
       // Strip the "— 1 of 3" suffix the sheet needs but a client doesn't.
       label: (item?.label || row.label || '').replace(/\s+—\s+\d+ of \d+$/, '') || 'Unnamed',

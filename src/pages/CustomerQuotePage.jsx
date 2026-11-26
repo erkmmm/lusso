@@ -6,7 +6,8 @@ import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import QuotePlanViewer from '../components/QuotePlanViewer';
 import { ClientPins } from '../components/takeoff/ClientView';
 import { quoteChoiceDraftKey, readQuoteChoiceDraft, saveQuoteChoiceDraft } from '../lib/quoteChoiceDraft';
-import { planEntryKey, planPageLabel, planPreviewCrop } from '../lib/planViewer';
+import { planEntryKey, planPageLabel, planPageDescription, planPreviewCrop } from '../lib/planViewer';
+import { indexQuotePlanItems, quotePlanItems } from '../lib/quotePlanLinks';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isPast, differenceInCalendarDays } from 'date-fns';
@@ -169,20 +170,6 @@ const fieldLabel = { fontSize: 9.5, fontWeight: 500, letterSpacing: '0.12em', te
 const hairline = { height: '0.5px', background: T.mist, margin: '16px 0', border: 0 };
 
 /**
- * A location string, reduced to what two of them have to share to be the same
- * window.
- *
- * This is the join between the plan and the quote. A takeoff row's label is
- * copied onto the measure-sheet line as its `location`, and from there onto the
- * quote line, so the two sides already agree — they just disagree about
- * whitespace, case, and the "— 1 of 3" suffix a bay carries on the sheet and
- * never shows a customer.
- */
-const normLoc = (s) => String(s || '')
-  .replace(/\s+—\s+\d+\s+of\s+\d+$/, '')
-  .trim().replace(/\s+/g, ' ').toLowerCase();
-
-/**
  * The interactive layer over one rendered plan page.
  *
  * The runs are already painted into the image by captureQuotePlan; this draws
@@ -205,7 +192,7 @@ function PlanOverlay({ page, entries, resolve, activeKey, onActivate, onActivate
       viewBox={`0 0 ${W} ${H}`}
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 1 }}
       role="group"
-      aria-label={`Coverings marked on ${planPageLabel(page)} plan`}
+      aria-label={`Coverings marked on ${planPageDescription(page)}`}
     >
       {entries.map(e => {
         const g = e.geometry;
@@ -363,7 +350,7 @@ function PlanCard({ entry, info, interactive, onJump, crop }) {
  * back to exactly what this section used to be: the images, and the list under
  * them, permanently open.
  */
-export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTotal }) {
+export function PlanSection({ snapshot, resolve, onJump, highlightGroup, quoteTotal }) {
   const h3 = { margin: 0, fontWeight: 300, fontSize: 20, letterSpacing: '-0.3px', color: T.ink };
   const [zoomed, setZoomed] = useState(null);
   const [hovered, setHovered] = useState(null);   // mouse / keyboard focus
@@ -382,7 +369,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
 
   // A covering lit up from the other direction, by touching its line on the
   // quote rather than its run on the plan.
-  const highlightedEntry = highlightLoc ? schedule.find(e => (normLoc(e.quoteLocation || e.label) === highlightLoc)) : null;
+  const highlightedEntry = highlightGroup ? schedule.find(e => resolve(e).targetKey === highlightGroup) : null;
   const highlighted = highlightedEntry ? planEntryKey(highlightedEntry) : null;
   const activeKey = hovered ?? pinned ?? highlighted;
   const activeEntry = schedule.find(e => planEntryKey(e) === activeKey) || null;
@@ -444,7 +431,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
                   left: `${-100 * crop.u / crop.width}%`,
                   top: `${-100 * crop.v / crop.height}%`,
                 } : { position: 'relative' }}>
-                  <img src={pg.cleanUrl || pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageLabel(pg)} plan`}
+                  <img src={pg.cleanUrl || pg.url} loading="lazy" decoding="async" width={pg.width} height={pg.height} alt={`${planPageDescription(pg)}`}
                        style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 12 }} />
                   {pg.cleanUrl && <QuoteThumbnailPins page={pg} entries={pageEntries} />}
                   {interactive && pageEntries.length > 0 && (
@@ -475,7 +462,7 @@ export function PlanSection({ snapshot, resolve, onJump, highlightLoc, quoteTota
               <button
                 type="button"
                 onClick={() => setZoomed(pg)}
-                aria-label={`Enlarge ${planPageLabel(pg)} plan`}
+                aria-label={`Enlarge ${planPageDescription(pg)}`}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 7,
                   padding: '8px 13px', borderRadius: 999, cursor: 'pointer',
@@ -1029,17 +1016,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   const rooms = quoteSections(items);
 
   // ── Plan ↔ quote wiring ──────────────────────────────────────────────────
-  // The plan's runs and the quote's lines are two views of the same windows,
-  // joined on the location string the takeoff wrote into both. A run that finds
-  // no line stays readable but isn't clickable: a plan that jumps you to the
-  // wrong window is worse than one that doesn't jump at all.
-  const itemsByLoc = new Map();
-  items.forEach(li => {
-    const k = normLoc(li.location);
-    if (!k) return;
-    if (!itemsByLoc.has(k)) itemsByLoc.set(k, []);
-    itemsByLoc.get(k).push(li);
-  });
+  const planItemIndex = indexQuotePlanItems(items);
   // Which on-screen window group each line belongs to, so a jump lands on the
   // whole window rather than on one line inside it.
   //
@@ -1052,7 +1029,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   rooms.forEach(r => r.entries.forEach(e => (e.items || []).forEach(li => groupKeyByItemId.set(li.id, groupId(r.room, e)))));
 
   const resolvePlanEntry = (entry) => {
-    const matched = itemsByLoc.get(normLoc(entry.quoteLocation)) || itemsByLoc.get(normLoc(entry.label)) || [];
+    const matched = quotePlanItems(entry, planItemIndex);
     const active = matched.filter(isSelected);
     const target = active[0] || matched[0] || null;
     // Price follows the live selection, exactly like every other figure on this
@@ -1090,14 +1067,10 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
   // Everything quoted that the drawing doesn't show: remotes, handsets, taking
   // the old blinds away. Without saying so, a plan missing them reads as a plan
   // missing something.
-  const planLocs = new Set((quote.planSnapshot?.schedule || []).map(e => normLoc(e.quoteLocation || e.label)).filter(Boolean));
-  // Only worth saying once the join is actually working. On a snapshot captured
-  // before the labels and the locations were the same string — every one taken
-  // before today — nothing matches, and an ungated version of this would tell
-  // the customer their entire quote is missing from the plan.
-  const planJoined = items.some(li => planLocs.has(normLoc(li.location)));
-  const offPlanNames = !planJoined ? [] : [...new Set(
-    items.filter(li => isSelected(li) && !planLocs.has(normLoc(li.location)))
+  const onPlanIds = new Set((quote.planSnapshot?.schedule || [])
+    .flatMap(entry => quotePlanItems(entry, planItemIndex).map(line => line.id)));
+  const offPlanNames = onPlanIds.size === 0 ? [] : [...new Set(
+    items.filter(li => isSelected(li) && !onPlanIds.has(li.id))
       .map(li => li.displayName || li.productNameSnapshot)
       .filter(Boolean),
   )];
@@ -1842,9 +1815,9 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
                     ref={node => { const gid = groupId(room, entry); if (node) groupNodes.current.set(gid, node); else groupNodes.current.delete(gid); }}
                     // Lights up briefly when the plan sends someone here, and
                     // lights the matching run on the plan on the way back.
-                    onMouseEnter={() => setPlanHighlight(normLoc(entry.items?.[0]?.location))}
+                    onMouseEnter={() => setPlanHighlight(groupId(room, entry))}
                     onMouseLeave={() => setPlanHighlight(null)}
-                    onFocus={() => setPlanHighlight(normLoc(entry.items?.[0]?.location))}
+                    onFocus={() => setPlanHighlight(groupId(room, entry))}
                     onBlur={() => setPlanHighlight(null)}
                     style={{
                       display: 'flex', alignItems: 'flex-start', gap: 14,
@@ -1951,7 +1924,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
               resolve={resolvePlanEntry}
               quoteTotal={`${figures.total}${figures.gstSuffix}`}
               onJump={jumpToGroup}
-              highlightLoc={planHighlight}
+              highlightGroup={planHighlight}
             />
             {offPlanNames.length > 0 && (
               <p style={{ margin: '14px 0 0', fontSize: 12.5, lineHeight: 1.7, color: T.stone, maxWidth: '60ch' }}>

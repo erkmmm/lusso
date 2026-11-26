@@ -7,6 +7,7 @@ import {uploadQuoteDoc,ACCEPT_ATTR} from '../lib/quoteDocs';
 import {quoteContentRows,moveQuoteContent,reorderQuoteContent,addQuoteAttachments} from '../lib/quoteContent';
 import StickyQuoteRoomHeading from '../components/StickyQuoteRoomHeading';
 import {quoteLineFieldChange,hasQuoteLineCosts} from '../lib/quoteBuilderItems';
+import {retainQuotePlanLinks} from '../lib/quotePlanLinks';
 import {changeQuoteOption,quoteOptionValue,updateAlternativeField,removeQuoteAlternative} from '../lib/quoteAlternatives';
 import QuoteSupplementEditor from '../components/QuoteSupplementEditor';
 import {useAuth} from '../contexts/AuthContext';
@@ -26,7 +27,7 @@ import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
 import { expandOperationAlternatives, openingQuoteSnapshot } from '../lib/openingWorkflow';
 import { useDataRefresh } from '../hooks/useDataRefresh';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { useActiveSalespeople } from '../hooks/useActiveSalespeople';
 
 import { v4 as uuidv4 } from 'uuid';
@@ -268,18 +269,20 @@ function msItemToQuoteLine(msLi, sortOrder, rates, pricedItems) {
 }
 
 function SpecSelect({ label, value, onChange, options }) {
+  const id=useId();
   const hasOther = options.includes('Other');
   const nonOther = options.filter(o => o !== 'Other');
   // Show the text input when "Other" is the sentinel OR when the value isn't in the preset list
-  const showInput = hasOther && (value === 'Other' || (value !== '' && !nonOther.includes(value)));
+  const showInput = hasOther && Boolean(value) && (value === 'Other' || !nonOther.includes(value));
   const selectVal  = showInput ? 'Other' : (value || '');
   // The text box shows empty when sentinel is set, otherwise shows the typed value
   const inputVal   = value === 'Other' ? '' : (showInput ? value : '');
 
   return (
     <div>
-      <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
+      <label htmlFor={id} className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
       <select
+        id={id}
         value={selectVal}
         onChange={e => onChange(e.target.value === 'Other' ? 'Other' : e.target.value)}
         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white"
@@ -290,6 +293,7 @@ function SpecSelect({ label, value, onChange, options }) {
       {showInput && (
         <input
           autoFocus
+          aria-label={`Custom ${label}`}
           value={inputVal}
           onChange={e => onChange(e.target.value)}
           placeholder="Type custom value…"
@@ -309,13 +313,15 @@ function SpecSelect({ label, value, onChange, options }) {
  * own value while focused and hand it over on blur or Enter.
  */
 function DeferredInput({ label, value, onCommit, placeholder, className }) {
+  const id=useId();
   const [draft, setDraft] = useState(null);
   const shown = draft ?? (value || '');
   const commit = () => { if (draft !== null) { onCommit(draft); setDraft(null); } };
   return (
     <div>
-      {label && <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>}
+      {label && <label htmlFor={id} className="block text-xs font-medium text-slate-500 mb-1">{label}</label>}
       <input
+        id={id}
         value={shown}
         onChange={e => setDraft(e.target.value)}
         onBlur={commit}
@@ -328,14 +334,16 @@ function DeferredInput({ label, value, onCommit, placeholder, className }) {
 }
 
 function FieldInput({ label, value, onChange, placeholder, type = 'text', prefix }) {
+  const id=useId();
   return (
     <div>
-      <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
+      <label htmlFor={id} className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
       <div className="relative">
         {prefix && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">{prefix}</span>}
         <input
+          id={id}
           type={type}
-          value={value}
+          value={value ?? ''}
           onChange={e => onChange(e.target.value)}
           placeholder={placeholder}
           className={`w-full ${prefix ? 'pl-7' : 'px-3'} pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400`}
@@ -427,7 +435,7 @@ function BulkPricing({ items, labelFor, onApply }) {
   </div>;
 }
 
-function PlanAttachment({ takeoff, snapshot, busy, onAttach, onDetach, onToggleSizes, onRenamePage }) {
+function PlanAttachment({ takeoff, snapshot, busy, onAttach, onDetach, onToggleSizes, onRenamePage, onEditMark }) {
   const stale = snapshotIsStale(snapshot, takeoff);
 
   if (!takeoff?.filePath && !snapshot) {
@@ -522,6 +530,16 @@ function PlanAttachment({ takeoff, snapshot, busy, onAttach, onDetach, onToggleS
         </label>
       </div>
 
+      {takeoff?.id === snapshot.takeoffId && onEditMark && <label className="block border-t border-slate-100 px-4 py-3">
+        <span className="mb-1 block text-xs font-medium text-slate-600">Edit a mark in takeoff</span>
+        <select className="quote-field" value="" onChange={event => {
+          const entry = snapshot.schedule[Number(event.target.value)];
+          if (event.target.value && entry) onEditMark(entry);
+        }}>
+          <option value="">Choose a marked opening…</option>
+          {snapshot.schedule.map((entry,index) => entry.geometry && <option key={index} value={index}>{entry.label}</option>)}
+        </select>
+      </label>}
       <div className="grid gap-3 border-t border-slate-100 px-4 py-3">
         {snapshot.pages.map(page => (
           <label key={page.path} className="flex items-center gap-3">
@@ -588,9 +606,33 @@ function ItemDiscount({ item, set }) {
   </span></label>;
 }
 
+function SupplierCostFields({ item, set }) {
+  const [list,setList]=useState(String(item.supplierMaterialCost?.list ?? ''));
+  const [discount,setDiscount]=useState(String(item.supplierMaterialCost?.discount ?? ''));
+  const valid=list.trim()!=='' && Number.isFinite(Number(list)) && Number(list)>=0 &&
+    discount.trim()!=='' && Number.isFinite(Number(discount)) && Number(discount)>=0 && Number(discount)<=100;
+  return <fieldset className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3">
+    <legend className="px-1 text-sm font-medium">Supplier material cost</legend>
+    <div className="grid grid-cols-2 gap-3">
+      <FieldInput label="Supplier list cost / each" type="number" value={list} onChange={setList}/>
+      <FieldInput label="Supplier discount %" type="number" value={discount} onChange={setDiscount}/>
+    </div>
+    {valid && <p className="text-xs">Net material cost {fmt(Math.round(Number(list)*(100-Number(discount)))/100)} per item</p>}
+    <button type="button" className="editor-tool-button" disabled={!valid}
+      onClick={()=>set('supplierMaterialCost',{list,discount})}>Use net material cost</button>
+  </fieldset>;
+}
+
 function ItemCostBreakdown({ item, pricing }) {
   const quantity=Number(item.quantity)||1;
+  const material=Number(item.unitCostPrice)||0, labour=Number(item.labourCost)||0;
+  const labourContribution=pricing.totalCost>0?pricing.calcSell*labour/pricing.totalCost:0;
+  const calculatedMode=(item.manualSellPrice==='' || item.manualSellPrice==null) && !Number(item.pricePerSqm);
   return <div className="grid grid-cols-2 gap-3 text-sm" aria-label="Cost breakdown">
+    <div>Net material cost / each<strong className="block">{fmt(material)}</strong>
+      {item.supplierMaterialCost && <span className="text-xs text-slate-500">{fmt(item.supplierMaterialCost.list)} less {item.supplierMaterialCost.discount}% supplier discount</span>}</div>
+    <div>Labour cost / each<strong className="block">{fmt(labour)}</strong>
+      {calculatedMode && labour>0 && <span className="text-xs text-slate-500">{fmt(labourContribution)} of the calculated unit price before customer discounts</span>}</div>
     <div>Total cost<strong className="block">{fmt(pricing.totalCost*quantity)}</strong></div>
     <div>Gross profit<strong className="block">{fmt(pricing.grossProfit*quantity)} · {pricing.gpPercent.toFixed(1)}%</strong></div>
     <div>Calculated price / each<strong className="block">{fmt(pricing.calcSell)}</strong></div>
@@ -989,6 +1031,7 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
         {(isCurtain || item.pricePerSqm) && <button type="button" onClick={()=>setCostToolsOpen(true)}>{isCurtain?'Curtain calculator':'Area pricing'}</button>}
         {item.type !== 'Required' && !inBlock && <span className="text-slate-500">{item.type}</span>}
       </div>
+      {item.operationRequest==='Manual' && isMotorisedCovering(item) && <p className="mt-2 rounded bg-amber-50 p-2 text-xs text-amber-800">Manual operation selected. Review the motor wording in the item name or description and check accessories.</p>}
       {blockers.length > 0 && <div className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"><span className="font-medium">{costed?.labourPriced ? 'Material pricing needs attention: ' : 'Pricing needs attention: '}</span>{blockers.map(b => b.what + (b.detail ? ` ${b.detail}` : '')).join(' · ')}{blockers.filter(b => b.href).map(b => <button key={b.code} type="button" onClick={() => navigate(b.href)} className="ml-2 underline">{b.fixLabel}</button>)}</div>}
       <AnimatePresence initial={false}>
       {isExpanded && <motion.div key="item-details" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} transition={{duration:reducedMotion?0:.22,ease:[.22,1,.36,1]}} inert={!isExpanded || undefined} onAnimationStart={()=>setDetailsAnimating(true)} onAnimationComplete={()=>setDetailsAnimating(false)} style={{overflow:detailsAnimating?'hidden':'visible'}}>
@@ -1073,6 +1116,7 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Product specifications">
+          <SpecSelect label="Operation requested" value={item.operationRequest} onChange={v=>set('operationRequest',v)} options={['Manual','Automated']}/>
           {specFields.map(([label,field,options])=><SpecSelect key={field} label={label} value={item[field]} onChange={v=>set(field,v)} options={options}/>)}
         </div>
         </>}
@@ -1150,6 +1194,7 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
       </AnimatePresence>
       <EditorDrawer open={costToolsOpen} title="Cost breakdown & calculators" onClose={()=>setCostToolsOpen(false)}>
         <ItemCostBreakdown item={item} pricing={pricing}/>
+        <SupplierCostFields item={item} set={set}/>
             {isCurtain && <CurtainCostPanel item={item} set={set} />}
 
             {/* $/m² calculator — shown when item has a per-sqm rate and dimensions are set */}
@@ -1272,7 +1317,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, onSend, onClo
 
 // ─── Main QuoteBuilder ────────────────────────────────────────────────────────
 
-export default function QuoteBuilder({embedded=false}) {
+export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
   useDataRefresh();
   const { user } = useAuth();
   const { id }      = useProjectParams();
@@ -1406,6 +1451,7 @@ export default function QuoteBuilder({embedded=false}) {
   // Collapsed line items — start all collapsed on edit, start the first item
   // expanded on a brand-new quote (so the user sees the form immediately).
   const [expandedItems, setExpandedItems] = useState(() => {
+    if(returnItem?.expanded)return new Set([returnItem.id]);
     const initial = initForm();
     if (!initial) return new Set();
     // New quote with 1 empty item → expand it. Edit → all collapsed.
@@ -1424,6 +1470,11 @@ export default function QuoteBuilder({embedded=false}) {
 
   const editorRef = useRef(null);
   const saveButtonRef = useRef(null);
+  useEffect(()=>{
+    if(!returnItem?.id)return;
+    const frame=requestAnimationFrame(()=>scrollToEditorItem(editorRef.current,'data-quote-item',returnItem.id,'auto'));
+    return ()=>cancelAnimationFrame(frame);
+  },[returnItem]);
   useQuoteSaveShortcut(editorRef, saveButtonRef, Boolean(form) && !nakedNewQuote && !sendPreview && !libraryLine);
 
   useEffect(()=>{if(pendingJump.current){const {attribute,id}=pendingJump.current;pendingJump.current=null;requestAnimationFrame(()=>scrollToEditorItem(editorRef.current,attribute,id));}},[expandedItems]);
@@ -1836,6 +1887,7 @@ export default function QuoteBuilder({embedded=false}) {
       const saveForm = { ...reconciled, ...(existingQuote?{id:existingQuote.id,quoteNumber:existingQuote.quoteNumber,revisionInfo:existingQuote.revisionInfo}:{}), lineItems: reconciled.lineItems.map(li => ({
         ...li, displayName: describeLine(li, productTypes, wording),
       })) };
+      if (saveForm.planSnapshot) saveForm.planSnapshot = retainQuotePlanLinks(saveForm.planSnapshot, saveForm.lineItems, existingQuote);
       if (existingQuote) {
         const now = new Date().toISOString();
         saveQuote({ ...saveForm, updatedAt: now });
@@ -1902,6 +1954,17 @@ export default function QuoteBuilder({embedded=false}) {
     } else {
       showToast('error', 'Could not save. See the message above for the reason.');
     }
+  };
+
+  const reviewDraft = async () => {
+    const bottom = editorRef.current?.querySelector('.quote-toolbar')?.getBoundingClientRect().bottom || 0;
+    const items = [...(editorRef.current?.querySelectorAll('[data-quote-item]') || [])];
+    const item = items.find(node => node.getBoundingClientRect().top >= bottom-8)
+      || items.find(node => node.getBoundingClientRect().bottom > bottom);
+    const id = item?.dataset.quoteItem;
+    const quote = workspaceDraft.conflict || errors.save || JSON.stringify(form) !== savedForm
+      ? await doSave(false) : getQuote(form.id);
+    if (quote) onReview(quote.id,id ? {id,expanded:expandedItems.has(id)} : null);
   };
 
   const handleSaveAndSend = async () => {
@@ -2060,6 +2123,7 @@ export default function QuoteBuilder({embedded=false}) {
           <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
         </EditorActionMenu>
         <button type="button" className="quote-secondary" onClick={()=>setQuotePanel('plan')}><Map size={14}/> Plan attachment</button>
+        {onReview && <button type="button" className="quote-secondary" disabled={saving} onClick={reviewDraft}>Staff review</button>}
         <EditorActionMenu label="More">
           <button type="button" onClick={()=>setQuotePanel('details')}>Quote details</button>
           {form.lineItems.length > 1 && <button type="button" onClick={()=>setQuotePanel('bulk-pricing')}>Bulk pricing</button>}
@@ -2327,6 +2391,13 @@ export default function QuoteBuilder({embedded=false}) {
                 busy={planBusy}
                 onAttach={attachPlan}
                 onDetach={detachPlan}
+                onEditMark={embedded ? entry => {
+                  const itemId = entry.key?.match(/^item:([^#]+)/)?.[1];
+                  const path = new URLSearchParams({section:'measurements',view:'plan',page:String(entry.pageNumber),
+                    opening:itemId || '',planReturnSection:'quote',mode:'edit',quote:form.id});
+                  setQuotePanel(null);
+                  navigate(`/jobs/${form.jobId}?${path}`);
+                } : undefined}
                 onToggleSizes={(v) => set('planSnapshot', { ...form.planSnapshot, showSizes: v })}
                 onRenamePage={(pageNumber, label) => setForm(value => ({
                   ...value,
