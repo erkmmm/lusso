@@ -15,6 +15,12 @@ test('old editors return to the same project, while customer preview links stay 
  assert.equal(mapProjectDestination('j','/jobs/other'),'/jobs/other');
  const plan=new URL(mapProjectDestination('j','/jobs/j/takeoff?page=4&opening=a'),'https://example.com');assert.equal(plan.searchParams.get('page'),'4');assert.equal(plan.searchParams.get('opening'),'a');
 });
+test('returning from an order explicitly clears the selected order without changing projects',()=>{
+ const url=new URL(mapProjectDestination('j','/jobs/j?section=delivery&order='),'https://example.com');
+ assert.equal(url.pathname,'/jobs/j');
+ assert.deepEqual({...{delivery:'orders',order:'old'},...Object.fromEntries(url.searchParams)},
+   {section:'delivery',delivery:'orders',order:''});
+});
 test('revision keeps prices and remaps the customer selection without changing the original',()=>{
  let i=0;const overrides=quoteRevisionOverrides(sent,()=>`new-${++i}`);
  assert.equal(overrides.version,2);assert.equal(overrides.title,'Curtains');assert.equal(overrides.revisionInfo.reference,'QT-1');assert.equal(overrides.quoteNumber,'QT-1-R2');assert.deepEqual(overrides.selectedLineItemIds,['new-2']);assert.equal(overrides.lineItems[0].unitCostPrice,100);

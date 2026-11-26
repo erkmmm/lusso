@@ -33,7 +33,7 @@ import { useActiveSalespeople } from '../hooks/useActiveSalespeople';
 import { v4 as uuidv4 } from 'uuid';
 import {
   Plus, Trash2, ChevronDown, ChevronUp, Eye, Send, Save,
-  FileText, DollarSign,
+  FileText, DollarSign, Paperclip,
   Package, ClipboardList, Sparkles, Check, Copy,
   AlertCircle, CheckCircle2, X, Loader2, Map, RefreshCw, Ruler,
 } from 'lucide-react';
@@ -1447,6 +1447,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
   const [msSelection, setMsSelection] = useState(new Set());
   const [showMsImport, setShowMsImport] = useState(false);
   const [planBusy, setPlanBusy]     = useState(false);
+  const quoteWorkPending = saving || uploadingAttachment || planBusy;
 
   // Collapsed line items — start all collapsed on edit, start the first item
   // expanded on a brand-new quote (so the user sees the form immediately).
@@ -2030,7 +2031,10 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
   const uploadContentAttachments=async files=>{
     const target=attachmentTarget.current;setUploadingAttachment(true);const added=[];
     for(const file of Array.from(files || [])){try{added.push(await uploadQuoteDoc(form.id,file));}catch(error){showToast('error',error.message);}}
-    if(added.length)setForm(value=>({...value,...addQuoteAttachments(value,added,target)}));
+    if(added.length){
+      setForm(value=>({...value,...addQuoteAttachments(value,added,target)}));
+      if(added.length===files.length)showToast('success','Attached to the draft. Save to keep it.');
+    }
     setUploadingAttachment(false);if(attachmentInput.current)attachmentInput.current.value='';
   };
   const renderSupplement=row=>{
@@ -2111,19 +2115,21 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
       </div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
       <div data-quote-sticky-offset className="quote-toolbar editor-toolbar" aria-label="Quote tools">
-        <button type="button" className="quote-primary" disabled={saving} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} Preview</button>
-        <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={saving} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
+        <button type="button" className="quote-primary" disabled={quoteWorkPending} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} Preview</button>
+        <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
         <EditorActionMenu label="Add item" icon={Plus}>
           <button type="button" onClick={addLineItem}>Priced item</button>
           <button type="button" onClick={()=>{setShowSavedItems(true);setItemLibSearch('');}}>From item library</button>
           <button type="button" onClick={()=>{setShowMsImport(true);setQuotePanel('measurements');}}>From measure sheet</button>
           <hr/>
           <button type="button" onClick={addTextItem}>Text item</button>
-          <button type="button" disabled={uploadingAttachment} onClick={()=>attachTo(null)}>{uploadingAttachment?'Uploading…':'Attachment'}</button>
           <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
         </EditorActionMenu>
         <button type="button" className="quote-secondary" onClick={()=>setQuotePanel('plan')}><Map size={14}/> Plan attachment</button>
-        {onReview && <button type="button" className="quote-secondary" disabled={saving} onClick={reviewDraft}>Staff review</button>}
+        <button type="button" className="quote-secondary" disabled={quoteWorkPending} title="Attach a customer-facing file to this quote" onClick={()=>attachTo(null)}>
+          {uploadingAttachment?<Loader2 size={14} className="animate-spin"/>:<Paperclip size={14}/>} {uploadingAttachment?'Attaching…':'Attach file'}
+        </button>
+        {onReview && <button type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={reviewDraft}>Staff review</button>}
         <EditorActionMenu label="More">
           <button type="button" onClick={()=>setQuotePanel('details')}>Quote details</button>
           {form.lineItems.length > 1 && <button type="button" onClick={()=>setQuotePanel('bulk-pricing')}>Bulk pricing</button>}
@@ -2147,7 +2153,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
             setQuotePanel(null);
           }} />
       </EditorDrawer>
-      <EditorDrawer open={quotePanel==='details'} title="Quote details" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving} className="quote-builder">
+      <EditorDrawer open={quotePanel==='details'} title="Quote details" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={quoteWorkPending} className="quote-builder">
         <div className="quote-tabs" aria-label="Quote detail sections">{['Customer','Pricing','Terms','Activity'].map(tab=><button key={tab} type="button" aria-pressed={overviewTab===tab} onClick={()=>setOverviewTab(tab)}>{tab}</button>)}</div>
         <p className="mb-4 text-xs text-slate-500">{quoteReference(form) || 'New quote'} · v{quoteVersion(form).revision} · {form.status || 'Draft'}</p>
         {overviewTab==='Customer' && <div>        <div><p className="text-xs font-semibold mb-3">For</p><div className="quote-overview-card"><div className="space-y-4">
@@ -2374,7 +2380,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
 
 </div>}
       </EditorDrawer>
-      <EditorDrawer open={quotePanel==='introduction'} title="Introduction message" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving} className="quote-builder">        <div className="space-y-4 mb-6">              <div>
+      <EditorDrawer open={quotePanel==='introduction'} title="Introduction message" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={quoteWorkPending} className="quote-builder">        <div className="space-y-4 mb-6">              <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1.5">Introduction Message (customer-facing)</label>
                 <textarea
                   value={form.introMessage ?? ''}
@@ -2385,7 +2391,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem}) {
               </div>
 
 </div></EditorDrawer>
-      <EditorDrawer open={quotePanel==='plan'} title="Plan attachment" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={saving || planBusy} className="quote-builder">              <PlanAttachment
+      <EditorDrawer open={quotePanel==='plan'} title="Plan attachment" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={quoteWorkPending} className="quote-builder">              <PlanAttachment
                 takeoff={jobTakeoff}
                 snapshot={form.planSnapshot}
                 busy={planBusy}

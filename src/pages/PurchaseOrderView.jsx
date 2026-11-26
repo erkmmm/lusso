@@ -79,7 +79,7 @@ export default function PurchaseOrderView() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="min-w-0">
             <button onClick={goBack} className="flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 mb-2">
-              <ArrowLeft size={13} /> Back
+              <ArrowLeft size={13} /> {workspace ? 'Back to supplier orders' : 'Back'}
             </button>
             <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
               <FileText size={18} /> {po.poNumber || 'Purchase order'}

@@ -24,7 +24,7 @@ const sections=[['overview','Overview',Briefcase],['measurements','Measurements'
 const tools=[['customer','Customer',User],['notes','Notes',StickyNote],['comms','Messages',MessageSquare],['documents','Documents',Files],['consults','Consultations',Mic]];
 function rememberedWorkspaceState(state) {
  const retained={...state,panel:''};
- for(const key of ['planReturnSection','planReturnView','opening','page','place','dimension'])delete retained[key];
+ for(const key of ['planReturnSection','planReturnView','opening','page','place','dimension','order'])delete retained[key];
  return retained;
 }
 function readState(key){try{return rememberedWorkspaceState(JSON.parse(localStorage.getItem(key)) || {});}catch{return {};}}

@@ -47,7 +47,7 @@ export function projectWorkspaceUrl(jobId,patch={}){const p=new URLSearchParams(
 export function mapProjectDestination(jobId,to){
  if(typeof to!=='string')return to;
  const u=new URL(to,'https://app.lusso.com.au'),p=u.pathname;let match;
- if(p===`/jobs/${jobId}`)return projectWorkspaceUrl(jobId,{section:'overview',...Object.fromEntries(u.searchParams)});
+ if(p===`/jobs/${jobId}`)return `/jobs/${jobId}?${new URLSearchParams({section:'overview',...Object.fromEntries(u.searchParams)})}`;
  if(p===`/jobs/${jobId}/takeoff`)return projectWorkspaceUrl(jobId,{section:'measurements',view:'plan',...Object.fromEntries(u.searchParams)});
  if(p===`/jobs/${jobId}/quote-assistant`)return projectWorkspaceUrl(jobId,{section:'quote',ai:'1'});
  if(p===`/jobs/${jobId}/install`)return projectWorkspaceUrl(jobId,{section:'delivery',delivery:'install'});
