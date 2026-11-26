@@ -63,6 +63,16 @@ export function prioritiseToday(sections) {
     .sort((a,b) => a.rank-b.rank || a.index-b.index);
 }
 
+export function groupTodayByJob(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = item.jobId ? `job:${item.jobId}` : `item:${item.key}`;
+    if (!groups.has(key)) groups.set(key, { key, jobId: item.jobId, items: [] });
+    groups.get(key).items.push(item);
+  }
+  return [...groups.values()];
+}
+
 export function readStartPage(userId) {
   try { return localStorage.getItem(`lusso.start-page:${userId}`) === 'today' ? 'today' : 'dashboard'; } catch { return 'dashboard'; }
 }

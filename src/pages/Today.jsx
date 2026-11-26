@@ -1,6 +1,5 @@
 import {reportingQuotes} from '../lib/quoteVersions';
-import {projectReminderFilter} from '../lib/workflowOverview';
-import {prioritiseToday,readStartPage} from '../lib/workflowOverview';
+import {groupTodayByJob, prioritiseToday, projectReminderFilter, readStartPage} from '../lib/workflowOverview';
 import {useAuth} from '../contexts/AuthContext';
 /**
  * Today — the "what needs doing" list the morning brief points at.
@@ -42,7 +41,7 @@ export default function Today() {
 
   const {
     installsToday, tasksDue, awaitingInstaller, needsBooking, quotesToChase, reviewReady,
-    rework, notOrdered, notInvoiced, toQuote,
+    rework, notOrdered, notInvoiced, toQuote, jobLabels,
   } = useMemo(() => {
     const now       = new Date();
     const todayStr  = format(now, 'yyyy-MM-dd');
@@ -58,8 +57,11 @@ export default function Today() {
     const events    = getCalendarEvents().filter(eligible).filter(e => e.eventType === 'install');
 
     const custOf  = (id) => customers.find(c => c.id === id);
-    const jobOf   = (id) => jobs.find(j => j.id === id);
+    const jobsById = new Map(jobs.map(job => [job.id, job]));
+    const jobOf   = (id) => jobsById.get(id);
+    const sheetJobIds = new Map(sheets.map(sheet => [sheet.id, sheet.jobId]));
     const nameFor = (job) => custOf(job?.customerId)?.name || 'Customer';
+    const jobLabels = new Map(jobs.map(job => [job.id, {name: nameFor(job), number: job.jobNumber}]));
     const live    = (r) => !['Declined', 'Cancelled'].includes(r.status);
 
     // Booked = an install request that's still alive, or an install on the
@@ -74,6 +76,7 @@ export default function Today() {
           const job = jobOf(e.jobId);
           return {
             id: `ev-${e.id}`,
+            jobId: e.jobId,
             title: e.title || (job ? nameFor(job) : 'Installation'),
             meta: [job?.jobNumber, e.startAt && format(parseISO(e.startAt), 'h:mma'), e.location]
               .filter(Boolean).join(' · '),
@@ -86,6 +89,7 @@ export default function Today() {
           const job = jobOf(r.jobId);
           return {
             id: `rq-${r.id}`,
+            jobId: r.jobId,
             title: job ? nameFor(job) : 'Installation',
             meta: [job?.jobNumber, installers.find(i => i.id === r.installerId)?.name, r.status]
               .filter(Boolean).join(' · '),
@@ -103,6 +107,7 @@ export default function Today() {
       .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
       .map(t => ({
         id: t.id,
+        jobId: t.jobId || sheetJobIds.get(t.measureSheetId),
         title: t.title || 'Task',
         meta: [t.dueDate < todayStr ? `overdue · due ${dayLabel(t.dueDate)}` : 'due today', t.priority]
           .filter(Boolean).join(' · '),
@@ -123,6 +128,7 @@ export default function Today() {
         const job = jobOf(r.jobId);
         return {
           id: r.id,
+          jobId: r.jobId,
           title: installers.find(i => i.id === r.installerId)?.name || 'Installer',
           meta: [job && nameFor(job), job?.jobNumber, `sent ${dayLabel(r.sentAt)} — no reply`]
             .filter(Boolean).join(' · '),
@@ -135,6 +141,7 @@ export default function Today() {
         && !dismissed.has(j.id) && !isBooked(j.id))
       .map(j => ({
         id: j.id,
+        jobId: j.id,
         title: nameFor(j),
         meta: [j.jobNumber, j.status, j.updatedAt && `since ${dayLabel(j.updatedAt)}`]
           .filter(Boolean).join(' · '),
@@ -147,6 +154,7 @@ export default function Today() {
       .sort((a, b) => new Date(a.sentAt || a.createdAt) - new Date(b.sentAt || b.createdAt))
       .map(q => ({
         id: q.id,
+        jobId: q.jobId,
         title: custOf(q.customerId)?.name || 'Customer',
         meta: [q.quoteNumber, q.status,
           `${differenceInDays(now, parseISO(q.sentAt || q.createdAt))} days`,
@@ -183,6 +191,7 @@ export default function Today() {
         const waited = on ? differenceInDays(now, parseISO(on)) : null;
         return {
           id: j.id,
+        jobId: j.id,
           title: nameFor(j),
           meta: [j.jobNumber, on && `measured ${dayLabel(on)}`,
             waited >= 1 ? `${waited} day${waited === 1 ? '' : 's'} ago` : null,
@@ -205,6 +214,7 @@ export default function Today() {
       .sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt))
       .map(({ job: j, finishedAt }) => ({
         id: j.id,
+        jobId: j.id,
         title: nameFor(j),
         meta: [j.jobNumber, j.status, `finished ${dayLabel(finishedAt)}`].filter(Boolean).join(' · '),
         to: '/reviews',
@@ -215,6 +225,7 @@ export default function Today() {
       .filter(j => j.status === 'Rework')
       .map(j => ({
         id: j.id,
+        jobId: j.id,
         title: nameFor(j),
         meta: [j.jobNumber, j.updatedAt && `in rework since ${dayLabel(j.updatedAt)}`]
           .filter(Boolean).join(' · '),
@@ -229,6 +240,7 @@ export default function Today() {
         && differenceInDays(now, parseISO(j.updatedAt)) >= 7)
       .map(j => ({
         id: j.id,
+        jobId: j.id,
         title: nameFor(j),
         meta: [j.jobNumber, `approved ${differenceInDays(now, parseISO(j.updatedAt))} days ago`, 'not ordered']
           .filter(Boolean).join(' · '),
@@ -243,6 +255,7 @@ export default function Today() {
       .sort((a, b) => new Date(a.acceptedAt) - new Date(b.acceptedAt))
       .map(q => ({
         id: q.id,
+        jobId: q.jobId,
         title: custOf(q.customerId)?.name || 'Customer',
         meta: [q.quoteNumber, `accepted ${dayLabel(q.acceptedAt)}`,
           q.grandTotal ? `$${Number(q.grandTotal).toLocaleString()}` : null].filter(Boolean).join(' · '),
@@ -250,7 +263,7 @@ export default function Today() {
       }));
 
     return { installsToday, tasksDue, awaitingInstaller, needsBooking, quotesToChase, reviewReady,
-             rework, notOrdered, notInvoiced, toQuote };
+             rework, notOrdered, notInvoiced, toQuote, jobLabels };
   // `tick` looks unused to the linter because every list is read straight out
   // of localStorage rather than from a prop — but it is the whole point: it
   // changes on 'lusso:data-changed', and without it this memo runs once at
@@ -299,7 +312,7 @@ export default function Today() {
     { key: 'reviews',   label: 'Review asks ready',   hint: 'Finished jobs worth asking',              icon: Star,         tone: 'text-yellow-500', items: reviewReady },
   ].filter(s => s.items.length > 0);
 
-  const priorityItems=prioritiseToday(sections);
+  const priorityGroups = groupTodayByJob(prioritiseToday(sections));
   const total = sections.reduce((n, s) => n + s.items.length, 0);
 
   // Section keys are already stable, so they double as the persistence ids.
@@ -341,7 +354,45 @@ export default function Today() {
         </Card>
       ) : (
         <>
-          {listView==='priority' && <Card className="overflow-hidden"><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-slate-900">What needs doing first</h2><p className="text-xs text-slate-500 mt-1">Today’s installations, customer fixes and due to-dos come first.</p></div>{priorityItems.slice(0,visibleCount).map(item=><button key={item.key} onClick={()=>navigate(item.to)} className="w-full flex items-center gap-3 px-5 py-4 text-left border-b border-slate-100 hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">{item.category}</span><span className="block text-sm font-medium text-slate-900 mt-1">{item.title}</span><span className={`block text-xs mt-1 ${item.urgent?'text-red-600':'text-slate-500'}`}>{item.meta}</span></span><span className="text-xs font-medium text-amber-700 text-right shrink-0 max-w-28">{item.action}</span><ChevronRight size={14} className="text-slate-400 shrink-0"/></button>)}{priorityItems.length>visibleCount && <button onClick={()=>setVisibleCount(n=>n+20)} className="w-full py-3 text-sm font-medium text-amber-700">Show more ({priorityItems.length-visibleCount} remaining)</button>}</Card>}
+          {listView==='priority' && (
+            <Card className="overflow-hidden">
+              <div className="border-b border-slate-100 px-5 py-4">
+                <h2 className="font-semibold text-slate-900">What needs doing first</h2>
+                <p className="mt-1 text-xs text-slate-500">Today’s installations, customer fixes and due to-dos come first.</p>
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {priorityGroups.slice(0, visibleCount).map(group => {
+                  const job = jobLabels.get(group.jobId);
+                  return <li key={group.key} className="px-3 py-2 sm:px-5">
+                    {job && <div id={`today-${group.key}`} className="flex flex-wrap items-baseline gap-x-2 px-2 pt-2">
+                      <h3 className="text-sm font-semibold text-slate-900">{job.name}</h3>
+                      {job.number && <span className="text-xs text-slate-500">{job.number}</span>}
+                    </div>}
+                    {group.items.map(item => {
+                      const details = job?.number ? item.meta.split(' · ').filter(part => part !== job.number).join(' · ') : item.meta;
+                      return <button key={item.key} type="button" onClick={() => navigate(item.to)}
+                        aria-describedby={job ? `today-${group.key}` : undefined}
+                        className="flex min-h-11 w-full items-center gap-2 rounded-md p-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500">
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium text-slate-700">{item.category}</span>
+                          {item.title !== job?.name && <span className="mt-0.5 block text-sm font-medium text-slate-900">{item.title}</span>}
+                          {details && <span className={`mt-0.5 block text-xs ${item.urgent ? 'text-red-600' : 'text-slate-500'}`}>{details}</span>}
+                        </span>
+                        <span className="max-w-28 shrink-0 text-right text-xs font-medium text-amber-700">{item.action}</span>
+                        <ChevronRight size={14} className="shrink-0 text-slate-400" aria-hidden="true"/>
+                      </button>;
+                    })}
+                  </li>;
+                })}
+              </ul>
+              {priorityGroups.length > visibleCount && (
+                <button type="button" onClick={() => setVisibleCount(n => n + 20)}
+                  className="w-full border-t border-slate-100 py-3 text-sm font-medium text-amber-700">
+                  Show more ({priorityGroups.length - visibleCount} remaining)
+                </button>
+              )}
+            </Card>
+          )}
           {listView==='categories' && <>
           {/* Jump strip — the same counts the 7am push quoted. */}
           <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">

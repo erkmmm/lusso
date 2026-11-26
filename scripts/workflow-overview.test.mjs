@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchesProjectView,hasInstallation,deliveryOverview,approvedOrderSelection,prioritiseToday} from '../src/lib/workflowOverview.js';
+import {matchesProjectView,hasInstallation,deliveryOverview,approvedOrderSelection,prioritiseToday,groupTodayByJob} from '../src/lib/workflowOverview.js';
 import {searchAppRecords} from '../src/lib/appSearch.js';
 
 const job={id:'j',customerId:'c',jobNumber:'LUS-12',status:'Measured',siteAddress:'45 Coastal Road'};
@@ -62,4 +62,21 @@ test('global search finds names, addresses and quote numbers within accessible p
   assert.equal(searchAppRecords(records,'unknown').length,0);
   assert.equal(searchAppRecords(records,'').length,0);
   assert.equal(searchAppRecords({...records,jobs:[{...job,deletedAt:'today'}]},'LUS-12').length,0);
+});
+
+test('Today groups by job identity and keeps each action at the highest-priority position for the job',()=>{
+  const groups=groupTodayByJob(prioritiseToday([
+    {key:'booking',label:'Ready to book',items:[
+      {id:'one',jobId:'one',title:'Same name',to:'/jobs/one?delivery=install'},
+      {id:'two',jobId:'two',title:'Same name',to:'/jobs/two?delivery=install'},
+    ]},
+    {key:'ordering',label:'Not ordered yet',items:[{id:'one',jobId:'one',to:'/jobs/one?delivery=orders'}]},
+    {key:'leads',label:'Leads',items:[{id:'one',title:'Same name'},{id:'two',title:'Same name'}]},
+    {key:'tasks',label:'To-dos',items:[{id:'a',jobId:'two',urgent:true},{id:'b',jobId:'two'}]},
+  ]));
+  assert.deepEqual(groups.map(group=>group.key),['job:two','item:leads:one','item:leads:two','job:one']);
+  assert.deepEqual(groups[0].items.map(item=>item.key),['tasks:a','tasks:b','booking:two']);
+  assert.deepEqual(groups[3].items.map(item=>[item.action,item.to]),[
+    ['Review orders','/jobs/one?delivery=orders'],['Book installation','/jobs/one?delivery=install'],
+  ]);
 });
