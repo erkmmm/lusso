@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
@@ -74,10 +75,7 @@ export default function InstallResponse() {
   if (loading) {
     return (
       <ResponseShell>
-        <div className="text-center py-16">
-          <Loader size={32} className="text-amber-500 mx-auto mb-4 animate-spin" />
-          <p className="text-slate-500 text-sm">Loading your installation request…</p>
-        </div>
+        <ScreenLoading label="Loading your installation request…" />
       </ResponseShell>
     );
   }

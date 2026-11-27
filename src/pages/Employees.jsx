@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 // Team page — merged Users + Employees into one place.
 // Route: /employees (Users.jsx redirect also points here)
 import { DashboardViews } from '../components/WorkspaceDashboard';
@@ -440,7 +441,7 @@ export default function Employees() {
       </>}
       views={<DashboardViews fixed label="Team views" value={tab} onChange={setTab}
         views={[[ 'pending', `Pending (${pendingList.length})`, Clock ], [ 'team', `Active (${activeTeam.length})`, UserCheck ]]} />}>
-      {loading && <div className="text-center py-12 text-slate-400 text-sm">Loading…</div>}
+      {loading && <ScreenLoading label="Loading the team…" />}
 
       {/* Pending */}
       {!loading && tab === 'pending' && (

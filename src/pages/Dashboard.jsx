@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -66,7 +67,8 @@ const PIPELINE_STATUSES = ['Draft', 'Sent', 'Viewed', 'Waiting'];
 function DashboardActivity() {
   const { user } = useAuth();
   const { rows, loading } = useActivityFeed({ limit: 8, compact: true, userId: user?.id });
-  if (!rows.length) return <p className="px-5 py-7 text-center text-sm text-slate-500">{loading ? 'Loading activity…' : 'No activity yet.'}</p>;
+  if (!rows.length) return loading ? <ScreenLoading compact label="Loading activity…" className="py-6" />
+    : <p className="px-5 py-7 text-center text-sm text-slate-500">No activity yet.</p>;
   return <ul className="space-y-2 px-3 py-3">{rows.filter(row => !row.routine).slice(0, 6).map(row => <ActivityRow key={row.id} row={row} compact />)}</ul>;
 }
 

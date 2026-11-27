@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import WorkspaceList from '../components/WorkspaceList';
 /**
  * Recover a measure sheet from the local version journal.
@@ -112,7 +113,7 @@ export default function SheetRecovery() {
       </Card>
 
       {sheets === null ? (
-        <p className="text-sm text-slate-400 px-1">Loading…</p>
+        <ScreenLoading label="Loading saved measure sheets…" />
       ) : sheets.length === 0 ? (
         <Card className="px-5 py-12 text-center">
           <History size={26} className="text-slate-200 mx-auto mb-3" />

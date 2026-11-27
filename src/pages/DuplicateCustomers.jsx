@@ -17,6 +17,7 @@
  * where they were rather than guessing. See migrations/customer_merge.sql.
  */
 
+import ScreenLoading from '../components/ScreenLoading';
 import WorkspaceList from '../components/WorkspaceList';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -420,9 +421,7 @@ export default function DuplicateCustomers() {
       )}
 
       {groups === null && (
-        <div className="flex items-center gap-2 text-sm text-slate-500 py-8 justify-center">
-          <Loader size={16} className="animate-spin" /> Looking for duplicates…
-        </div>
+        <ScreenLoading label="Looking for duplicates…" />
       )}
 
       {groups !== null && !remaining.length && !error && (

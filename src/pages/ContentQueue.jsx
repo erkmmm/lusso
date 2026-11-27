@@ -11,6 +11,7 @@
  * Hence one button, not two: publish now. Everything else is a readout.
  */
 
+import ScreenLoading from '../components/ScreenLoading';
 import { DashboardHeader } from '../components/WorkspaceDashboard';
 import { useEffect, useState } from 'react';
 import { FileStack, AlertTriangle, RefreshCw, Send, Info, PenLine, Loader2, Clock, Plus, X, Eye, Wand2, ImageOff } from 'lucide-react';
@@ -201,7 +202,7 @@ export default function ContentQueue() {
           <h2 className="text-sm font-semibold text-slate-800">Queue depth</h2>
         </div>
 
-        {loading && <p className="mt-2 text-sm text-slate-400">Checking…</p>}
+        {loading && <ScreenLoading compact label="Checking the queue…" />}
 
         {!loading && configured === false && (
           <p className="mt-2 text-sm text-slate-500">Not connected — the repo token isn’t set.</p>
@@ -419,7 +420,7 @@ export default function ContentQueue() {
             </div>
 
             {preview.loading ? (
-              <div className="flex flex-1 items-center justify-center text-sm text-slate-400">Loading…</div>
+              <ScreenLoading label="Loading preview…" className="flex-1" />
             ) : (
               <>
                 <iframe

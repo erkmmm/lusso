@@ -1,0 +1,25 @@
+.lusso-loading { display:flex; align-items:center; justify-content:center; gap:.55rem; padding:.45rem .85rem; font-size:.875rem; color:var(--muted-foreground,#506480); }
+.lusso-loading-art { color:var(--brand-bright,var(--workspace-accent,#70583f)); flex:none; }
+.lusso-load-curtain,.lusso-load-roller { opacity:0; }
+[data-route-pending="true"] { color:var(--brand-bright,#70583f); background:var(--workspace-pale,#f7f2eb); }
+.app-sidebar [data-route-pending="true"] { color:#fff; background:var(--sb-active); }
+@media (prefers-reduced-motion: no-preference) {
+  .lusso-load-blinds { animation:lusso-blind-scene 3.6s linear infinite; }
+  .lusso-load-curtain { animation:lusso-curtain-scene 3.6s linear infinite; }
+  .lusso-load-roller { animation:lusso-roller-scene 3.6s linear infinite; }
+  .lusso-load-blinds rect { transform-box:fill-box; transform-origin:center; animation:lusso-slat-tilt 1.2s ease-in-out infinite; }
+  .lusso-load-blinds rect:nth-of-type(2) { animation-delay:120ms; }
+  .lusso-load-blinds rect:nth-of-type(3) { animation-delay:240ms; }
+  .lusso-load-curtain-left,.lusso-load-curtain-right { transform-box:fill-box; animation:lusso-curtain-part 3.6s ease-in-out infinite; }
+  .lusso-load-curtain-left { transform-origin:left; }
+  .lusso-load-curtain-right { transform-origin:right; }
+  .lusso-load-roller-fabric { transform-origin:16px 9px; animation:lusso-roller-rise 3.6s ease-in-out infinite; }
+}
+@keyframes lusso-blind-scene { 0%,29% { opacity:1; } 33.333%,96% { opacity:0; } 100% { opacity:1; } }
+@keyframes lusso-curtain-scene { 0%,30%,67%,100% { opacity:0; } 34%,63% { opacity:1; } }
+@keyframes lusso-roller-scene { 0%,64%,100% { opacity:0; } 68%,96% { opacity:1; } }
+@keyframes lusso-slat-tilt { 0%,78%,100% { transform:scaleY(1); } 38% { transform:scaleY(.22); } }
+@keyframes lusso-curtain-part { 0%,35%,66%,100% { transform:scaleX(1); } 56% { transform:scaleX(.28); } }
+@keyframes lusso-roller-rise { 0%,69%,100% { transform:scaleY(1); } 92% { transform:scaleY(.12); } }
+.app-sidebar a:active { background:var(--sb-active); color:#fff; }
+.app-bottom-nav a:active { background:var(--workspace-pale,#f7f2eb); color:var(--brand-bright,#70583f); }

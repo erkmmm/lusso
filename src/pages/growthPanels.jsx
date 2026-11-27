@@ -8,6 +8,7 @@
 // three extra round trips to render a table nobody looked at is how a page
 // gets a reputation for being slow.
 
+import ScreenLoading from '../components/ScreenLoading';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -38,9 +39,7 @@ function useRpc(fn) {
 
 function Spinner() {
   return (
-    <div className="p-8 flex items-center gap-2 text-slate-500 text-sm">
-      <Loader2 size={15} className="animate-spin" /> Loading…
-    </div>
+    <ScreenLoading />
   );
 }
 

@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 /**
  * Content — the whole pipeline on one page.
@@ -369,7 +370,7 @@ function Stat({ label, value, hint, warn }) {
 
 function QueueTab({ posts, drafts, failed, live, onOpen, onApprove, onReschedule, onPostNow, onDelete, busy, waiting }) {
   const collapse = useCollapsedSections('content');
-  if (posts === null) return <p className="text-sm text-slate-400">Loading…</p>;
+  if (posts === null) return <ScreenLoading label="Loading content…" />;
   return (
     <div className="space-y-4">
       {/* The pipeline that is live today still runs on its own branch. Linking

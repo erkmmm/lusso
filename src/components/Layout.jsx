@@ -396,6 +396,13 @@ function UserMenu({ variant = 'full', user, signOut, displayName, profile, isAM 
   );
 }
 
+// A URL can commit while its Suspense fallback is still on screen. Clear
+// the acknowledgement only when the new outlet can actually mount.
+function RouteReady({ routeKey, onReady }) {
+  useEffect(() => { onReady(routeKey); }, [routeKey, onReady]);
+  return null;
+}
+
 export default function Layout() {
   useWarmFieldScreens();
   const [searchOpen,setSearchOpen]=useState(false);
@@ -420,6 +427,25 @@ export default function Layout() {
   const mobileSheetRef = useRef(null); // mobile action sheet
   const navigate      = useNavigate();
   const location      = useLocation();
+  const [pendingTarget, setTarget] = useState(null);
+  const [visibleTarget, setVisibleTarget] = useState(null);
+  const onRouteReady = useCallback(key => {
+    setTarget(current => current && current.fromKey !== key ? null : current);
+  }, []);
+  useEffect(() => {
+    if (!pendingTarget) return;
+    const timer = window.setTimeout(() => setVisibleTarget(pendingTarget), 200);
+    return () => window.clearTimeout(timer);
+  }, [pendingTarget]);
+  const acknowledgeNav = (event, to, label) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+    setSidebarOpen(false);
+    if (to === location.pathname && !location.search && !location.hash) return;
+    event.preventDefault();
+    setTarget({ to, label, fromKey: location.key });
+    navigate(to);
+  };
+
   const { user, signOut } = useAuth();
 
   // Shell Back is the fallback when the current view does not own its own.
@@ -722,7 +748,8 @@ export default function Layout() {
                       key={to}
                       to={to}
                       end={exact}
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={event => acknowledgeNav(event, to, label)}
+                      data-route-pending={pendingTarget?.to === to || undefined}
                       title={rail ? label : undefined}
                       aria-label={rail ? label : undefined}
                       className={({ isActive }) =>
@@ -856,9 +883,12 @@ export default function Layout() {
               a background, padding or an animation — a real box here breaks
               both `h-full` pages and the cards' backdrop-filter. */}
           <div className="app-page-stage glass-stage" key={location.pathname}>
-            <RouteErrorBoundary>
+            <RouteErrorBoundary onError={() => onRouteReady(location.key)}>
               <BackNavigationContext.Provider value={claimBack}>
-                <Suspense fallback={<ScreenLoading />}><Outlet /></Suspense>
+                <Suspense fallback={<ScreenLoading label={pendingTarget ? `Opening ${pendingTarget.label}…` : undefined} />}>
+                  <Outlet />
+                  <RouteReady routeKey={location.key} onReady={onRouteReady} />
+                </Suspense>
               </BackNavigationContext.Provider>
               {searchOpen && <GlobalSearch open onClose={()=>setSearchOpen(false)}/>}
             </RouteErrorBoundary>
@@ -870,20 +900,20 @@ export default function Layout() {
       {/* h-16 plus the home-indicator inset. On a phone that inset is ~34px of
           untouchable screen; without it the tab row's own labels sit under the
           indicator and every bottom clearance in the app is short by that much. */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-100 flex items-stretch h-16 pb-[env(safe-area-inset-bottom)] box-content shadow-[0_-4px_12px_rgba(0,0,0,0.06)] no-print">
+      <nav className="app-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-100 flex items-stretch h-16 pb-[env(safe-area-inset-bottom)] box-content shadow-[0_-4px_12px_rgba(0,0,0,0.06)] no-print">
         {/* The four places work actually happens, in the order you move
             through a day: what's on, what's due, who's asking, what's live.
             Calendar and Contacts came off the bar and stay in the menu —
             they were destinations you visit, not ones you check. */}
         {/* Home */}
-        <NavLink to="/" end className={({ isActive }) =>
+        <NavLink to="/" onClick={event => acknowledgeNav(event, "/", "Home")} data-route-pending={pendingTarget?.to === "/" || undefined} end className={({ isActive }) =>
           `flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${isActive ? 'text-amber-600' : 'text-slate-400 hover:text-slate-700'}`}>
           <Home size={20} />
           <span>Home</span>
         </NavLink>
 
         {/* Today */}
-        <NavLink to="/today" className={({ isActive }) =>
+        <NavLink to="/today" onClick={event => acknowledgeNav(event, "/today", "Today")} data-route-pending={pendingTarget?.to === "/today" || undefined} className={({ isActive }) =>
           `flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${isActive ? 'text-amber-600' : 'text-slate-400 hover:text-slate-700'}`}>
           <ListChecks size={20} />
           <span>Today</span>
@@ -903,7 +933,7 @@ export default function Layout() {
         {/* Inbox — the one tab whose number means something has to happen.
             "3702 projects" was a fact about the database; three unread
             messages is a thing waiting on you. */}
-        <NavLink to="/inbox" className={({ isActive }) =>
+        <NavLink to="/inbox" onClick={event => acknowledgeNav(event, "/inbox", "Inbox")} data-route-pending={pendingTarget?.to === "/inbox" || undefined} className={({ isActive }) =>
           `flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors relative ${isActive ? 'text-amber-600' : 'text-slate-400 hover:text-slate-700'}`}>
           {({ isActive }) => (
             <>
@@ -921,7 +951,7 @@ export default function Layout() {
         </NavLink>
 
         {/* Projects */}
-        <NavLink to="/jobs" className={({ isActive }) =>
+        <NavLink to="/jobs" onClick={event => acknowledgeNav(event, "/jobs", "Projects")} data-route-pending={pendingTarget?.to === "/jobs" || undefined} className={({ isActive }) =>
           `flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${isActive ? 'text-amber-600' : 'text-slate-400 hover:text-slate-700'}`}>
           <Briefcase size={20} />
           <span>Projects</span>
@@ -965,6 +995,11 @@ export default function Layout() {
         </>
       )}
 
+      {pendingTarget?.fromKey === location.key && visibleTarget === pendingTarget && (
+        <ScreenLoading compact label={`Opening ${pendingTarget.label}…`}
+          className="app-nav-status fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-5 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap rounded-full border border-slate-200 bg-white shadow-lg"
+          />
+      )}
       <PushPrompt />
 
     </div>

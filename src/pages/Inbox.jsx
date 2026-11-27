@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import MessageAttachments from '../components/MessageAttachments';
 import { WorkspaceFilters, WorkspaceFilterOption } from '../components/WorkspaceFilters';
 import '../styles/activity.css';
@@ -1853,11 +1854,7 @@ export default function Inbox() {
     if (newComm) setComms(prev => prev ? [newComm, ...prev] : [newComm]);
   };
 
-  if (comms === null) return (
-    <div className="flex items-center justify-center h-64">
-      <Loader size={20} className="animate-spin text-slate-400" />
-    </div>
-  );
+  if (comms === null) return <ScreenLoading label="Loading Inbox…" />;
 
   return (
     // h-full, not a viewport calculation. This used to be

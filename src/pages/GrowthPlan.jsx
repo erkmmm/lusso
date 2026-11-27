@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 // The growth plan, as a working page rather than a document.
 //
 // The argument it carries is simple enough to state in one line: one person
@@ -358,13 +359,7 @@ export default function GrowthPlan() {
     toast('Recalculated', 'success');
   };
 
-  if (loading) {
-    return (
-      <div className="p-6 flex items-center gap-2 text-slate-500">
-        <Loader2 size={16} className="animate-spin" /> Loading the plan…
-      </div>
-    );
-  }
+  if (loading) return <ScreenLoading label="Loading Growth Plan…" />;
 
   const m = sb?.measures;
   const done = sb?.tasks?.done ?? 0;

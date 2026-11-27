@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Check, CheckCheck, Pin, RefreshCw, Search, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -252,7 +253,7 @@ function ActivityFeed({ user }) {
       {missingPins.map(key => <div key={key} className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">
         This pinned update is no longer available. <button type="button" className={button} onClick={() => togglePin(key)}>Remove pin</button>
       </div>)}
-      {loading && !visible.length && !pinned.length ? <p className="p-8 text-center text-sm text-slate-500">Loading activity…</p>
+      {loading && !visible.length && !pinned.length ? <ScreenLoading label="Loading activity…" />
         : !visible.length && !pinned.length && !missingPins.length
         ? <div className="px-5 py-9 text-center"><Bell size={22} className="mx-auto mb-3 text-slate-400" aria-hidden="true" />
           <p className="font-semibold text-slate-900">{tab === 'pinned' ? 'No pinned updates here' : tab === 'unread' && !query ? 'You’re caught up' : tab === 'action' && !query ? 'Nothing to handle in these results' : 'No matching activity'}</p>

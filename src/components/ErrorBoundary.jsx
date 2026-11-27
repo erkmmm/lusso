@@ -34,6 +34,7 @@ class Boundary extends Component {
   componentDidCatch(error, info) {
     // Surface it for debugging; the app keeps working.
     console.error('[app] page render error caught by boundary:', error, info?.componentStack);
+    this.props.onError?.();
   }
 
   render() {
@@ -66,7 +67,7 @@ class Boundary extends Component {
   }
 }
 
-export default function RouteErrorBoundary({ children }) {
+export default function RouteErrorBoundary({ children, onError }) {
   const { pathname } = useLocation();
-  return <Boundary resetKey={pathname}>{children}</Boundary>;
+  return <Boundary resetKey={pathname} onError={onError}>{children}</Boundary>;
 }

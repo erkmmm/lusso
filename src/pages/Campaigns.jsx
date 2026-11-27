@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import { DashboardHeader } from '../components/WorkspaceDashboard';
 import { useState, useEffect, useCallback } from 'react';
 import {
@@ -138,11 +139,7 @@ export default function Campaigns() {
     finally { setBusy(null); }
   };
 
-  if (loading) {
-    return <div className="p-4 sm:p-6 max-w-4xl mx-auto flex items-center gap-2 text-slate-400 text-sm">
-      <Loader2 size={16} className="animate-spin" /> Loading campaigns…
-    </div>;
-  }
+  if (loading) return <ScreenLoading label="Loading campaigns…" />;
 
   const segments  = data?.segments ?? [];
   const campaigns = data?.campaigns ?? [];

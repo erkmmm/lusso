@@ -1,3 +1,4 @@
+import ScreenLoading from '../components/ScreenLoading';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -108,7 +109,7 @@ export default function EmployeeProfile() {
 
   useEffect(() => { load(); }, [load]);
 
-  if (loading) return <div className="p-6 text-center text-slate-400 text-sm animate-pulse">Loading…</div>;
+  if (loading) return <ScreenLoading label="Loading team member…" />;
 
   if (!emp) {
     return (

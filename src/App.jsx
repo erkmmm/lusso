@@ -305,9 +305,7 @@ function AppRoutes() {
       <div className="loading-screen min-h-screen flex flex-col items-center justify-center gap-3">
         <img src="/brand/lusso-black.png" alt="Lusso" className="loading-logo-light h-9 w-auto animate-pulse" />
         <img src="/brand/lusso-white.png" alt="Lusso" className="loading-logo-dark h-9 w-auto animate-pulse" />
-        {hydrating && (
-          <p className="text-slate-500 text-sm font-medium animate-pulse">Syncing from cloud…</p>
-        )}
+        <ScreenLoading compact label={hydrating ? 'Syncing from cloud…' : 'Opening Lusso…'} />
         {/* Escape hatch — if loading hangs (e.g. a stale cached build), let the
             user force a fresh reload instead of being stranded here. */}
         <SlowLoadRetry />
