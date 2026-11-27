@@ -1,6 +1,8 @@
+import ScreenLoading from './ScreenLoading';
+import { useWarmFieldScreens } from '../hooks/useWarmFieldScreens';
 import '../styles/app-popup-layers.css';
 import GlobalSearch from './GlobalSearch';
-import { useState, useEffect, useRef, useCallback, useId } from 'react';
+import { useState, useEffect, useRef, useCallback, useId, Suspense } from 'react';
 import { NavLink, Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import {
   Search, LayoutDashboard, Briefcase, Users,
@@ -394,6 +396,7 @@ function UserMenu({ variant = 'full', user, signOut, displayName, profile, isAM 
 }
 
 export default function Layout() {
+  useWarmFieldScreens();
   const [searchOpen,setSearchOpen]=useState(false);
   useEffect(()=>{
     const onKey=e=>{
@@ -853,7 +856,9 @@ export default function Layout() {
               both `h-full` pages and the cards' backdrop-filter. */}
           <div className="glass-stage" key={location.pathname}>
             <RouteErrorBoundary>
-              <BackNavigationContext.Provider value={claimBack}><Outlet /></BackNavigationContext.Provider>
+              <BackNavigationContext.Provider value={claimBack}>
+                <Suspense fallback={<ScreenLoading />}><Outlet /></Suspense>
+              </BackNavigationContext.Provider>
               {searchOpen && <GlobalSearch open onClose={()=>setSearchOpen(false)}/>}
             </RouteErrorBoundary>
           </div>

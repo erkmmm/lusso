@@ -1,8 +1,7 @@
 import {readStartPage} from './lib/workflowOverview';
-import ProjectWorkspace from './pages/ProjectWorkspace';
 import ProjectRouteRedirect from './components/project/ProjectRouteRedirect';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useEffect, useState, useRef } from 'react';
+import { Suspense, useEffect, useState, useRef } from 'react';
 import { initStore } from './store/data';
 import { hydrateFromSupabase, flushPending, dedupeLocalCaches } from './store/db';
 import { initDurableStore } from './store/storage';
@@ -14,47 +13,26 @@ import { RealtimeProvider } from './contexts/RealtimeContext';
 import { SidebarProvider } from './contexts/SidebarContext';
 import { useVersionCheck } from './hooks/useVersionCheck';
 import ToastContainer from './components/ToastContainer';
-// Users page merged into Employees (Team) — import kept for redirect only
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Layout from './components/Layout';
 import ThemeBackground from './components/ThemeBackground';
 import Dashboard from './pages/Dashboard';
-import Activity from './pages/Activity';
 import Today from './pages/Today';
-import Jobs from './pages/Jobs';
-import JobTakeoff from './pages/JobTakeoff';
-import ContentQueue from './pages/ContentQueue';
-import Content from './pages/Content';
-import Campaigns from './pages/Campaigns';
-import GrowthPlan from './pages/GrowthPlan';
-import InstallView from './pages/InstallView';
-import Customers from './pages/Customers';
-import MissingContactDetails from './pages/MissingContactDetails';
-import DuplicateCustomers from './pages/DuplicateCustomers';
-import CustomerProfile from './pages/CustomerProfile';
-import MeasureSheets from './pages/MeasureSheets';
-import NewMeasureSheet from './pages/NewMeasureSheet';
-import MeasureSheetView from './pages/MeasureSheetView';
-import PurchaseOrder from './pages/PurchaseOrder';
-import PurchaseOrderView from './pages/PurchaseOrderView';
-import PurchaseOrders from './pages/PurchaseOrders';
-import ImportMeasureSheet from './pages/ImportMeasureSheet';
-import Installers from './pages/Installers';
-import InstallerProfile from './pages/InstallerProfile';
-import InstallationCalendar from './pages/InstallationCalendar';
-import InstallResponse from './pages/InstallResponse';
-import Settings from './pages/Settings';
-import ImportQuotes from './pages/ImportQuotes';
-import QuoteBuilder from './pages/QuoteBuilder';
-import QuoteView from './pages/QuoteView';
-import CustomerQuotePage from './pages/CustomerQuotePage';
-import ImportContacts from './pages/ImportContacts';
-import ImportHistory from './pages/ImportHistory';
-import PricedItems from './pages/PricedItems';
-import ProductDocs from './pages/ProductDocs';
-import SheetRecovery from './pages/SheetRecovery';
+
+import RouteErrorBoundary from './components/ErrorBoundary';
+import ScreenLoading from './components/ScreenLoading';
+import {
+  ProjectWorkspace, Activity, Jobs, JobTakeoff, ContentQueue, Content,
+  Campaigns, GrowthPlan, InstallView, Customers, MissingContactDetails, DuplicateCustomers,
+  CustomerProfile, MeasureSheets, NewMeasureSheet, MeasureSheetView, PurchaseOrder, PurchaseOrderView,
+  PurchaseOrders, ImportMeasureSheet, Installers, InstallerProfile, InstallationCalendar, InstallResponse,
+  Settings, ImportQuotes, QuoteBuilder, QuoteView, CustomerQuotePage, ImportContacts,
+  ImportHistory, PricedItems, ProductDocs, SheetRecovery, ImportSupplierPDF, ImportTrackPrices,
+  ImportHub, Employees, EmployeeProfile, QuoteFromJob, QuoteAssistant, OpeningReview,
+  NewJob, Inbox, Reviews,
+} from './screens';
 
 /**
  * `/measure-sheets/new` and `/measure-sheets/:id/edit` used to render the SAME
@@ -88,19 +66,8 @@ function NewMeasureSheetRoute() {
   return <NewMeasureSheet key={key} routeSheetId={sheetId} routeSearch={search} />;
 }
 
-import ImportSupplierPDF from './pages/ImportSupplierPDF';
-import ImportTrackPrices from './pages/ImportTrackPrices';
-import ImportHub from './pages/ImportHub';
-import Employees from './pages/Employees';
-import EmployeeProfile from './pages/EmployeeProfile';
-import QuoteFromJob from './pages/QuoteFromJob';
-import QuoteAssistant from './pages/QuoteAssistant';
-import OpeningReview from './pages/OpeningReview';
-import NewJob from './pages/NewJob';
 import PendingApproval from './pages/PendingApproval';
 import EmployeeOnboarding from './pages/EmployeeOnboarding';
-import Inbox from './pages/Inbox';
-import Reviews from './pages/Reviews';
 import { useProfile } from './contexts/UserProfileContext';
 
 // Data keys cleared on version change — excludes UI prefs like theme/schema.
@@ -544,7 +511,11 @@ export default function App() {
               {/* Above the routes so a page can ask for the nav rail as it
                   mounts, and the choice survives navigating between them. */}
               <SidebarProvider>
-                <AppRoutes />
+                <RouteErrorBoundary>
+                  <Suspense fallback={<ScreenLoading fullPage />}>
+                    <AppRoutes />
+                  </Suspense>
+                </RouteErrorBoundary>
                 <UpdateBanner />
                 <ToastContainer />
               </SidebarProvider>

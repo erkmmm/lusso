@@ -38,15 +38,19 @@ class Boundary extends Component {
 
   render() {
     if (this.state.error) {
+      const loadFailed = this.state.error.code === 'LUSSO_SCREEN_LOAD';
+      const offline = loadFailed && typeof navigator !== 'undefined' && navigator.onLine === false;
       return (
         <div className="flex flex-col items-center justify-center text-center px-6 py-20 gap-4">
           <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center">
             <AlertTriangle size={22} className="text-amber-600" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-800">This page hit a snag</h2>
+            <h2 className="text-base font-semibold text-slate-800">{loadFailed ? 'This page couldn’t load' : 'This page hit a snag'}</h2>
             <p className="text-sm text-slate-500 mt-1 max-w-xs">
-              Your data is safe. Tap another page in the menu, or reload to try again.
+              {offline ? 'Reconnect to the internet, then reload to open this page.'
+                : loadFailed ? 'The app may have updated, or your connection may have dropped. Reload to try again.'
+                : 'Your data is safe. Tap another page in the menu, or reload to try again.'}
             </p>
           </div>
           <button
