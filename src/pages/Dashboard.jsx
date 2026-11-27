@@ -63,7 +63,7 @@ function DashboardActivity() {
   const { user } = useAuth();
   const { rows, loading } = useActivityFeed({ limit: 8, compact: true, userId: user?.id });
   if (!rows.length) return <p className="px-5 py-7 text-center text-sm text-slate-500">{loading ? 'Loading activity…' : 'No activity yet.'}</p>;
-  return <ul className="divide-y divide-slate-100">{rows.slice(0, 6).map(row => <ActivityRow key={row.id} row={row} compact />)}</ul>;
+  return <ul className="space-y-2 px-3 py-3">{rows.filter(row => !row.routine).slice(0, 6).map(row => <ActivityRow key={row.id} row={row} compact />)}</ul>;
 }
 
 // ─── Date range helpers ────────────────────────────────────────────────────────

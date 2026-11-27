@@ -45,3 +45,14 @@ test('timezone day headings follow Brisbane, not the browser day', () => {
   assert.equal(activityDate('2026-11-27T14:01:00Z',Date.parse('2026-11-27T14:02:00Z')),'Today');
   assert.equal(activityDate('2026-11-27T13:59:00Z',Date.parse('2026-11-27T14:02:00Z')),'Yesterday');
 });
+test('only correlated Quote status updates and routine scale logs are marked quiet', () => {
+  const activity = [
+    {id:'a',type:'status_change',jobId:'j',message:'Status changed to Quoted',createdAt:at(1)},
+    {id:'b',type:'status_change',jobId:'j',message:'Status changed to Quoted',createdAt:at(5)},
+    {id:'c',type:'status_change',jobId:'j',message:'Status changed to Ordered',createdAt:at(6)},
+    {id:'d',type:'plan_update',jobId:'j',message:'Plan scale set to 1:100',createdAt:at(7)},
+  ];
+  const rows = buildActivityFeed({ quotes:[quote],jobs:[project],activity });
+  assert.deepEqual(rows.filter(x=>x.routine).map(x=>x.id),['job:d','job:a']);
+  assert.ok(rows.some(x=>x.kind==='quote_sent'));
+});

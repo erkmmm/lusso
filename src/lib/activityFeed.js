@@ -32,6 +32,7 @@ function item(kind, data) {
 }
 
 export function buildActivityFeed({ quotes = [], customers = [], jobs = [], activity = [], notifications = [], messages = [], leads = [] } = {}) {
+  const quotesById = new Map(quotes.map(x => [x.id, x]));
   const byCustomer = new Map(customers.map(x => [x.id, x]));
   const byJob = new Map(jobs.map(x => [x.id, x]));
   const byLead = new Map(leads.map(x => [String(x.id), x]));
@@ -133,11 +134,23 @@ export function buildActivityFeed({ quotes = [], customers = [], jobs = [], acti
     return [item(type, { id: `notification:${n.id}`, at: when, title: clean(n.title, 120) || 'Notification',
       body: clean(n.message), href, detail: byJob.get(project)?.jobNumber || '' })];
   });
+  const quoteJobsWithSentNear = new Map();
+  for (const row of quoteRows) {
+    if (!['quote_sent','quote_published'].includes(row.kind)) continue;
+    const jobId = quotesById.get(row.quoteId)?.jobId;
+    if (!jobId) continue;
+    const times = quoteJobsWithSentNear.get(jobId) || [];
+    times.push(ts(row.at));
+    quoteJobsWithSentNear.set(jobId, times);
+  }
   const jobRows = activity.flatMap(a => {
     const job = byJob.get(a.jobId);
     if (!job || outboundQuoteLogged.has(a.id) || a.type?.startsWith('activity_feed_')) return [];
+    const duplicateQuoteStatus = a.type === 'status_change' && /^status changed to quoted$/i.test(a.message || '')
+      && (quoteJobsWithSentNear.get(a.jobId) || []).some(at => Math.abs(at - ts(a.createdAt)) < 90000);
+    const routine = duplicateQuoteStatus || /^(plan scale set|takeoff plan scale set)\b/i.test(a.message || '');
     return [item(a.type, { category: a.type === 'quote_sent' ? 'Quotes' : 'Jobs',
-      id: `job:${a.id}`, at: a.createdAt, title: clean(a.message, 180) || 'Project updated',
+      id: `job:${a.id}`, at: a.createdAt, routine, title: clean(a.message, 180) || 'Project updated',
       titleSuffix: byCustomer.get(job.customerId)?.name, actor: a.user,
       detail: job.jobNumber, href: `/jobs/${encoded(job.id)}`, action: 'Open project' })];
   });

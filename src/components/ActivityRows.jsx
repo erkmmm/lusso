@@ -1,41 +1,53 @@
-import { Bell, Briefcase, Check, ChevronRight, CircleAlert, Eye, FileText, Inbox, Sparkles } from 'lucide-react';
+import { ArrowRight, Bell, Briefcase, Check, CircleAlert, Eye, FileText, Inbox, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { activityTime } from '../lib/activityFeed';
 
 const appearance = {
-  Quotes: [FileText, 'bg-amber-50 text-amber-700'],
-  Inbox: [Inbox, 'bg-violet-50 text-violet-700'],
-  Leads: [Sparkles, 'bg-sky-50 text-sky-700'],
+  Quotes: [FileText, 'bg-amber-50 text-amber-800'],
+  Inbox: [Inbox, 'bg-violet-50 text-violet-800'],
+  Leads: [Sparkles, 'bg-sky-50 text-sky-800'],
   Jobs: [Briefcase, 'bg-slate-100 text-slate-700'],
   System: [Bell, 'bg-slate-100 text-slate-700'],
 };
 const styles = {
-  quote_accepted: [Check, 'bg-emerald-50 text-emerald-700'],
-  quote_declined: [CircleAlert, 'bg-rose-50 text-rose-700'],
-  comms_undelivered: [CircleAlert, 'bg-rose-50 text-rose-700'],
-  quote_first_opened: [Eye, 'bg-sky-50 text-sky-700'],
+  quote_accepted: [Check, 'bg-emerald-50 text-emerald-800'],
+  quote_declined: [CircleAlert, 'bg-rose-50 text-rose-800'],
+  comms_undelivered: [CircleAlert, 'bg-rose-50 text-rose-800'],
+  quote_first_opened: [Eye, 'bg-sky-50 text-sky-800'],
 };
+
 export function ActivityRow({ row, unread, compact, onOpen, children }) {
   const [Icon, colors] = styles[row.kind] || appearance[row.category] || appearance.System;
-  return <li className="group">
-    <div className={`transition-colors hover:bg-slate-50 ${unread ? 'bg-amber-50/35' : ''}`}>
-      <Link to={row.href} onClick={onOpen} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 text-left ${compact ? 'px-5 py-3' : 'px-4 py-3.5 sm:px-5'} focus-visible:outline-2 focus-visible:outline-amber-600`}>
-        <span className={`mt-0.5 grid h-8 w-8 place-items-center rounded-lg ${colors}`}><Icon size={16} aria-hidden="true" /></span>
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
-            {unread && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" aria-label="Unread" />}
-            {row.title}{row.titleSuffix ? ` · ${row.titleSuffix}` : ''}
-          </span>
-          {(row.detail || row.actor) && <span className="mt-0.5 block text-xs text-slate-600">{[row.detail, row.actor].filter(Boolean).join(' · ')}</span>}
-          {!compact && row.body && <span className="mt-1 line-clamp-2 text-sm text-slate-600 [overflow-wrap:anywhere]">{row.body}</span>}
-          {!compact && row.details && <span className="mt-1 block text-xs text-slate-500">{row.details}</span>}
+  const person = row.titleSuffix;
+  const event = person ? row.title : row.label === 'Update' ? row.category === 'Jobs' ? 'Project update' : 'Notification' : row.label;
+  const headline = person || row.title;
+  const summary = person && row.label === 'Update' ? row.title : row.body;
+  const meta = [row.detail, row.actor].filter(Boolean).join(' · ');
+  return <li className="rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
+    <Link to={row.href} onClick={onOpen} className={`block rounded-xl ${compact ? 'p-2.5' : 'p-3 sm:px-4'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600`}>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <span className={`inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] leading-tight font-semibold ${colors}`}>
+          <Icon size={12} aria-hidden="true" className="shrink-0" />
+          <span className="line-clamp-2 [overflow-wrap:anywhere]">{person && row.label === 'Update' ? 'Project update' : event}</span>
         </span>
-        <span className="flex flex-col items-end gap-1 whitespace-nowrap text-xs text-slate-500">
+        <span className="flex shrink-0 items-center gap-1.5 pt-1 text-xs text-slate-600">
+          {unread && <span className="h-1.5 w-1.5 rounded-full bg-amber-600" role="img" aria-label="Unread" />}
           <time dateTime={row.at}>{activityTime.format(new Date(row.at))}</time>
-          <span className="flex items-center gap-0.5 text-slate-700">{!compact && row.action}<ChevronRight aria-hidden="true" size={14} /></span>
         </span>
-      </Link>
-      {children && <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pl-[3.75rem] text-xs sm:px-5 sm:pl-16">{children}</div>}
-    </div>
+      </div>
+      <div className="mt-1.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-[15px] font-semibold leading-snug text-slate-950 [overflow-wrap:anywhere]">{headline}</span>
+        {meta && <span className="text-xs text-slate-600 [overflow-wrap:anywhere]">{meta}</span>}
+      </div>
+      {summary && <p className={`mt-1 text-sm text-slate-600 [overflow-wrap:anywhere] ${row.kind === 'quote_declined' ? 'line-clamp-2' : 'line-clamp-1'}`}>{summary}</p>}
+      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-slate-800">
+        {row.action} <ArrowRight size={13} aria-hidden="true" />
+      </span>
+    </Link>
+    {!compact && row.details && <details className="mx-3 mb-2 text-xs text-slate-600 sm:mx-4">
+      <summary className="w-fit cursor-pointer py-1 font-medium">View details</summary>
+      <p className="pb-1">{row.details}</p>
+    </details>}
+    {children && <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 text-xs empty:hidden sm:px-4">{children}</div>}
   </li>;
 }
