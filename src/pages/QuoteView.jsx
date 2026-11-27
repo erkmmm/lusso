@@ -22,6 +22,8 @@ import {
   isQuoteLive, isQuoteOverdue, publicQuoteUrl,
 } from '../store/data';
 import Card from '../components/Card';
+import {EditorActionMenu} from '../components/EditorTools';
+import '../styles/quote-header.css';
 import { deliverQuote, resendQuote } from '../lib/quoteDelivery';
 import { supabase } from '../lib/supabase';
 import { xeroCreateInvoice, xeroSyncInvoice, xeroInvoiceStatusBadge } from '../lib/xero';
@@ -51,7 +53,7 @@ const ACTIVITY_META = {
 
 const TABS = ['Details', 'Activity', 'Comments'];
 
-export default function QuoteView({embedded=false,historical=false}) {
+export default function QuoteView({embedded=false,historical=false,versionPicker,editAction,menuActions,versionNotice}) {
   const { id }   = useProjectParams();
   const navigate = useProjectNavigate();
 
@@ -330,10 +332,15 @@ export default function QuoteView({embedded=false,historical=false}) {
     }
   };
 
+  const customerName = customer?.name || 'Unknown Customer';
+  const fullTitle = quote.title || '';
+  const titlePrefix = [customerName + ' — ', customerName + ' – ', customerName + ' | '].find(prefix => fullTitle.startsWith(prefix));
+  const displayTitle = titlePrefix ? fullTitle.slice(titlePrefix.length) : fullTitle;
+
   const locations = [...new Set(quote.lineItems.map(li => li.location || 'Unspecified'))];
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5 overflow-x-hidden">
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
       {/* Back */}
 
       {/* Send error / success banner */}
@@ -350,54 +357,43 @@ export default function QuoteView({embedded=false,historical=false}) {
         </div>
       )}
 
-      {/* Header card */}
-      <Card className="p-5">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <h1 className="text-xl font-bold text-slate-900">{customer?.name || 'Unknown Customer'}</h1>
-              <span className="text-sm text-slate-400 font-mono">{quoteReference(quote)} · v{quoteVersion(quote).revision}</span>
+      {/* One header owns quote identity, version selection and actions. */}
+      <Card className="quote-summary" aria-label="Quote summary">
+        <div className="quote-summary-top">
+          <div className="min-w-0">
+            <div className="quote-summary-identity">
+              <h1>{customerName}</h1>
+              {versionPicker || <span className="text-sm text-slate-500">{quoteReference(quote)} · v{quoteVersion(quote).revision}</span>}
               <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${colorClass}`}>{quote.status}</span>
-              {isLiveNow && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-green-100 text-green-700 animate-pulse">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
-                  Viewing now
-                </span>
-              )}
-              {isOverdue && (
-                <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-600 flex items-center gap-1">
-                  <AlertCircle size={10} /> Overdue
-                </span>
-              )}
+              {isLiveNow && <span className="text-xs font-semibold text-green-700">Viewing now</span>}
+              {isOverdue && <span className="text-xs font-semibold text-red-600">Overdue</span>}
             </div>
-            <p className="text-slate-700 font-medium mb-1">{quote.title}</p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-              {quote.siteAddress && <span className="flex items-center gap-1.5"><MapPin size={12} />{quote.siteAddress}</span>}
-              {quote.salesperson && <span className="flex items-center gap-1.5"><User size={12} />{quote.salesperson}</span>}
-            </div>
-            <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-400">
-              <span>Created {format(parseISO(quote.createdAt), 'd MMM yyyy')}</span>
-              {quote.sentAt && <span>Sent {format(parseISO(quote.sentAt), 'd MMM yyyy')}</span>}
-              {quote.viewedAt && <span>Viewed {format(parseISO(quote.viewedAt), 'd MMM yyyy')}</span>}
-              {quote.expiryDate && <span>Expires {format(new Date(quote.expiryDate), 'd MMM yyyy')}</span>}
-            </div>
+            {displayTitle && <p className="quote-summary-title">{displayTitle}</p>}
           </div>
-
-          <div className="flex flex-col items-start sm:items-end gap-3 sm:flex-shrink-0">
-            <div className="sm:text-right">
-              <p className="text-2xl sm:text-3xl font-bold text-slate-900">{fmt(totals.total)}</p>
-              <p className="text-xs text-slate-400">Total inc. GST</p>
-              {totals.deposit > 0 && (
-                <p className="text-xs text-amber-600 mt-0.5 font-medium">Deposit: {fmt(totals.deposit)}</p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 justify-start sm:justify-end">
+          <div className="quote-summary-total">
+            <p><strong>{fmt(totals.total)}</strong><span>Total inc. GST</span></p>
+            {totals.deposit > 0 && <p className="text-xs text-amber-600 font-medium">Deposit: {fmt(totals.deposit)}</p>}
+          </div>
+        </div>
+        <div className="quote-summary-actions">
+          {editAction}
+              {!historical && !embedded && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
+                <Edit3 size={13} /> Edit
+              </button>}
               {!historical && quote.status === 'Draft' && (
                 <button onClick={handleSend} disabled={sending || isTestQuote(quote)}
                   className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-white text-sm font-medium px-3 py-2 rounded-lg transition-colors">
                   <Send size={13} /> {sending ? 'Sending…' : 'Send Quote'}
                 </button>
               )}
+              <button onClick={() => window.open(publicQuoteUrl(quote, { preview: true }), '_blank')}
+                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
+                <Eye size={13} /> Preview
+              </button>
+          <EditorActionMenu label="More actions">
+            {menuActions}
+
               {!historical && canMakeLive && (
                 <button onClick={handleMakeLive} disabled={sending}
                   title="Put the customer link back up and restart the expiry timer, without emailing the customer"
@@ -412,14 +408,8 @@ export default function QuoteView({embedded=false,historical=false}) {
                   <Send size={13} /> {sending ? 'Sending…' : 'Resend'}
                 </button>
               )}
-              {!historical && !embedded && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-                <Edit3 size={13} /> Edit
-              </button>}
-              <button onClick={() => window.open(publicQuoteUrl(quote, { preview: true }), '_blank')}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-                <Eye size={13} /> Preview
-              </button>
+
+
               {!embedded && ['Sent', 'Viewed', 'Waiting'].includes(quote.status) && (
                 <button onClick={handleTakeOffline}
                   className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
@@ -437,9 +427,8 @@ export default function QuoteView({embedded=false,historical=false}) {
                 className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
                 <Copy size={13} /> Copy as new quote
               </button>
-            </div>
             {!historical && !isTestQuote(quote) && !['Accepted','Declined','Completed'].includes(quote.status) && (
-              <div className="flex flex-wrap gap-2">
+              <>
                 <button onClick={handleAccept}
                   className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-green-200 text-green-700 hover:bg-green-50">
                   <CheckCircle2 size={12} /> Mark Accepted
@@ -448,11 +437,22 @@ export default function QuoteView({embedded=false,historical=false}) {
                   className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50">
                   <XCircle size={12} /> Mark Declined
                 </button>
-              </div>
+              </>
             )}
-          </div>
+          </EditorActionMenu>
         </div>
-
+        {versionNotice}
+        <details className="quote-summary-details">
+          <summary>Quote details <ChevronDown size={13}/></summary>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500 pt-2">
+            {quote.siteAddress && <span className="inline-flex items-center gap-1.5"><MapPin size={12}/>{quote.siteAddress}</span>}
+            {quote.salesperson && <span className="inline-flex items-center gap-1.5"><User size={12}/>{quote.salesperson}</span>}
+            <span>Created {format(parseISO(quote.createdAt), 'd MMM yyyy')}</span>
+            {quote.sentAt && <span>Sent {format(parseISO(quote.sentAt), 'd MMM yyyy')}</span>}
+            {quote.viewedAt && <span>Viewed {format(parseISO(quote.viewedAt), 'd MMM yyyy')}</span>}
+            {quote.expiryDate && <span>Expires {format(new Date(quote.expiryDate), 'd MMM yyyy')}</span>}
+          </div>
+        </details>
         {/* Accepted banner */}
         {quote.status === 'Accepted' && quote.acceptedBy && (
           <div className="mt-4 p-3 bg-green-50 rounded-xl border border-green-100 flex items-center gap-3">
