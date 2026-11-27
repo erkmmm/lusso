@@ -17,13 +17,39 @@ const styles = {
   quote_first_opened: [Eye, 'bg-sky-50 text-sky-800'],
 };
 
-export function ActivityRow({ row, unread, compact, onOpen, pinned, onPin, children }) {
+export function ActivityRow({ row, unread, compact, onOpen, mailList, pinned, onPin, children }) {
   const [Icon, colors] = styles[row.kind] || appearance[row.category] || appearance.System;
   const person = row.titleSuffix;
   const event = person ? row.title : row.label === 'Update' ? row.category === 'Jobs' ? 'Project update' : 'Notification' : row.label;
   const headline = person || row.title;
   const summary = person && row.label === 'Update' ? row.title : row.body;
   const meta = [row.detail, row.actor].filter(Boolean).join(' · ');
+  if (mailList) return <li className="mail-activity-entry relative">
+    <Link to={row.href} onClick={onOpen} className={`flex items-start gap-3 px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-sky-700 sm:px-4 ${onPin ? 'pr-12 sm:pr-12' : ''}`}>
+      <span className={`relative mt-0.5 grid size-9 shrink-0 place-items-center rounded-full ${colors}`}>
+        <Icon size={17} aria-hidden="true" />
+        {unread && <span className="mail-inbox-unread" role="img" aria-label="Unread" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className={`min-w-0 flex-1 truncate text-sm text-slate-950 ${unread ? 'font-bold' : 'font-semibold'}`}>{headline}</span>
+          <time dateTime={row.at} className="shrink-0 whitespace-nowrap text-[11px] text-slate-600">{activityTime.format(new Date(row.at))}</time>
+        </span>
+        {person && <span className="mt-0.5 block truncate text-[13px] text-slate-800">{row.title}</span>}
+        {(meta || (row.body && row.body !== row.title)) && <span className="mt-0.5 line-clamp-1 text-xs leading-5 text-slate-600">{[meta, row.body && row.body !== row.title ? row.body : null].filter(Boolean).join(' · ')}</span>}
+        <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-800">{row.action} <ArrowRight size={12} aria-hidden="true" /></span>
+      </span>
+    </Link>
+    {onPin && <button type="button" onClick={onPin} aria-pressed={!!pinned} title={pinned ? 'Unpin activity' : 'Pin activity'}
+      aria-label={`${pinned ? 'Unpin' : 'Pin'} ${row.title}${person ? ` for ${person}` : ''}`}
+      className={`absolute right-1 top-1 grid size-10 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-sky-700 ${pinned ? 'text-sky-800' : 'text-slate-500 hover:bg-sky-50'}`}>
+      {pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+    </button>}
+    {row.details && <details className="ml-[3.75rem] mr-3 pb-1.5 text-xs text-slate-600 sm:ml-16">
+      <summary className="w-fit cursor-pointer font-medium">View details</summary><p className="pt-1">{row.details}</p>
+    </details>}
+    {children && <div className="ml-[3.75rem] mr-3 flex flex-wrap items-center gap-2 pb-2 text-xs empty:hidden sm:ml-16">{children}</div>}
+  </li>;
   return <li className="relative rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
     <Link to={row.href} onClick={onOpen} className={`block rounded-xl ${compact ? 'p-2.5' : 'p-3 sm:px-4'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600`}>
       <div className="flex min-w-0 items-start justify-between gap-2" style={onPin ? { paddingRight: 36 } : undefined}>

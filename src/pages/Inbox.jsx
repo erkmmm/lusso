@@ -1,4 +1,6 @@
 import MessageAttachments from '../components/MessageAttachments';
+import { WorkspaceFilters, WorkspaceFilterOption } from '../components/WorkspaceFilters';
+import '../styles/activity.css';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { replyTarget, mergeMessages } from '../lib/conversation';
 import { enquiryMessage, leadIdentityKey, leadOwners, replyScope } from '../lib/customerConversation';
@@ -9,7 +11,7 @@ import {
   MessageSquare, Mail, Inbox as InboxIcon, Loader, Search, X,
   Send, ArrowLeft, User, Trash2, Briefcase,
   Globe, Phone, MapPin, Clock, UserPlus, Archive, ArchiveRestore, Check,
-  ExternalLink, Compass, BarChart3, Sparkles, AlertTriangle, ChevronDown, PhoneCall,
+  ExternalLink, BarChart3, Sparkles, AlertTriangle, ChevronDown, PhoneCall, Paperclip, SquarePen,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import OptionsMenu from '../components/OptionsMenu';
@@ -55,7 +57,7 @@ function formatDateDivider(dateStr) {
 }
 
 function Avatar({ name, size = 'md' }) {
-  const letter = (name || '?')[0].toUpperCase();
+  const letter = String(name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0] || '?').join('').toUpperCase();
   const sz = size === 'lg' ? 'w-11 h-11 text-base' : 'w-10 h-10 text-sm';
   const colors = ['bg-violet-500','bg-amber-500','bg-teal-500','bg-rose-500','bg-blue-500','bg-emerald-500'];
   const color  = colors[(letter.charCodeAt(0) || 0) % colors.length];
@@ -227,86 +229,46 @@ function ChannelBadge({ channel }) {
   );
 }
 
-// ── Conversation List Item ────────────────────────────────────────────────────
+// ── Conversation list ───────────────────────────────────────────────────────
+const inboxFilterChoices = [
+  ['all', 'All messages', InboxIcon], ['unread', 'Unread', Mail], ['web', 'Web leads', Globe],
+  ['sms', 'SMS', MessageSquare], ['email', 'Email', Mail], ['files', 'Has files', Paperclip],
+];
+const hasFiles = conv => conv.messages.some(message => Array.isArray(message.attachments) && message.attachments.length > 0);
 function ConvRow({ conv, selected, onClick, onDelete }) {
-  const hasUnread = conv.unread > 0;
-  return (
-    /* The row is a button, so the delete control can't nest inside it — it sits
-       as a sibling in a relative wrapper instead. Kept permanently visible
-       rather than hover-revealed: it has to be findable on touch, and a
-       hover-only affordance is the kind that goes unnoticed. */
-    <div className={`group relative border-b border-slate-100 last:border-0 ${
-      selected
-        ? 'bg-violet-50 border-l-2 border-l-violet-500'
-        : hasUnread
-          ? 'bg-violet-50/30 hover:bg-slate-50'
-          : 'hover:bg-slate-50'
-    }`}>
-    <button
-      onClick={onClick}
-      className="w-full text-left px-4 py-3.5 pr-11 flex items-start gap-3 transition-colors"
-    >
-      {/* Avatar + channel badge */}
-      <div className="relative flex-shrink-0 mt-0.5">
+  const unread = conv.unread > 0;
+  const latest = conv.last;
+  const subject = (latest?.subject || '').trim();
+  const titleLine = subject || (latest?.channel === 'web' || conv.isWebLead ? 'Website enquiry' : CHANNEL_LABEL[latest?.channel] || '');
+  const preview = String(latest?.body || '').replace(/\s+/g, ' ').trim();
+  return <div className="mail-inbox-row group" data-selected={selected}>
+    <button type="button" onClick={onClick} aria-current={selected ? 'true' : undefined}
+      className="flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-700">
+      <span className="relative mt-0.5 shrink-0">
         <Avatar name={conv.customerName} />
-        <ChannelBadge channel={conv.last?.channel} />
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-1 mb-0.5">
-          <span className={`text-sm truncate ${hasUnread ? 'font-semibold text-slate-900' : 'font-medium text-slate-700'}`}>
-            {conv.customerName}
-          </span>
-          <span className="text-[11px] text-slate-400 flex-shrink-0">{formatTime(conv.lastAt)}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {/* "Web lead:" labels the enquiry itself. Once someone has answered
-              it, the preview is our own message, so it takes the same "You:"
-              every other outbound preview gets. */}
-          {conv.isWebLead && conv.last?.direction !== 'outbound' && (
-            <span className="text-[10px] font-medium text-teal-600 flex-shrink-0">Web lead:</span>
-          )}
-          {conv.last?.direction === 'outbound' && (
-            <span className="text-[10px] text-slate-400 flex-shrink-0">You:</span>
-          )}
-          <p className={`text-xs truncate ${hasUnread ? 'text-slate-700' : 'text-slate-400'}`}>
-            {conv.last?.body ?? '—'}
-          </p>
-        </div>
-        {/* Where the lead came from, at a glance — the question you ask
-            before opening it, not after. */}
-        {conv.isWebLead && conv.source && (
-          <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-400 truncate">
-            <Compass size={11} className="flex-shrink-0 text-slate-300" />
-            <span className="truncate">
-              {conv.source.sourceLabel}
-              {conv.source.firstTouchKnown && conv.source.entryLabel
-                ? ` → ${conv.source.entryLabel}`
-                : ''}
-            </span>
-          </p>
-        )}
-      </div>
-
-      {/* Unread badge */}
-      {hasUnread > 0 && (
-        <span className="flex-shrink-0 mt-1 min-w-[18px] h-[18px] bg-violet-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-          {conv.unread}
+        {unread && <i className="mail-inbox-unread" role="img" aria-label="Unread" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className={`min-w-0 flex-1 truncate text-sm text-slate-950 ${unread ? 'font-bold' : 'font-semibold'}`}>{conv.customerName || 'Unknown contact'}</span>
+          <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-600">{formatTime(conv.lastAt)}</span>
         </span>
-      )}
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-slate-800">{titleLine}</span>
+          {hasFiles(conv) && <Paperclip size={13} aria-label="Has files" className="shrink-0 text-slate-500" />}
+          {conv.messages.length > 1 && <span aria-label={`${conv.messages.length} messages`} className="shrink-0 rounded border border-slate-200 px-1 text-[10px] text-slate-600">{conv.messages.length}</span>}
+        </span>
+        {preview && <span className="mt-0.5 line-clamp-2 break-words text-xs leading-5 text-slate-600 sm:line-clamp-1">
+          {latest?.direction === 'outbound' ? 'You: ' : ''}{preview}
+        </span>}
+      </span>
     </button>
-
-    <button
-      onClick={(e) => { e.stopPropagation(); onDelete?.(conv); }}
-      title="Delete conversation"
-      aria-label={`Delete conversation with ${conv.customerName}`}
-      className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 group-hover:text-slate-500 hover:!text-white hover:!bg-red-500 transition-colors"
-    >
-      <Trash2 size={15} />
+    <button type="button" onClick={() => onDelete?.(conv)}
+      title="Delete conversation" aria-label={`Delete conversation with ${conv.customerName}`}
+      className="absolute bottom-1 right-2 hidden size-8 items-center justify-center rounded-md bg-white text-slate-500 opacity-0 shadow-sm transition-opacity focus:opacity-100 group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 sm:flex">
+      <Trash2 size={14} aria-hidden="true" />
     </button>
-    </div>
-  );
+  </div>;
 }
 
 // ── Lead sources report ───────────────────────────────────────────────────────
@@ -706,7 +668,7 @@ function Disclosure({ label, summary, defaultOpen = false, children }) {
   );
 }
 
-function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
+function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, focusId }) {
   const navigate = useNavigate();
   // `e` is the newest submission — freshest contact details, and the status
   // and actions that matter. `first` is where they came in, which is what the
@@ -941,6 +903,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
             status !== 'archived'
               ? { label: 'Archive', icon: Archive, onClick: () => act(() => onStatus(e, 'archived')) }
               : { label: 'Restore', icon: ArchiveRestore, onClick: () => act(() => onStatus(e, 'new')) },
+            onDeleteConversation && { label: 'Delete conversation', icon: Trash2, danger: true, onClick: () => onDeleteConversation(conv) },
           ].filter(Boolean)}
         />
         </div>
@@ -1393,6 +1356,9 @@ export default function Inbox() {
   );
   const [filter,   setFilter]   = useState('all');
   const [search,   setSearch]   = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef(null);
+  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
   const [selectedKey, setSelected] = useState(null);
   const [mobileView, setMobile]   = useState('list'); // 'list' | 'thread'
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -1801,7 +1767,6 @@ export default function Inbox() {
   const allConvs  = [...buildConversations(threadComms), ...leadConvs]
     .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   const unreadTotal = allConvs.reduce((s, c) => s + c.unread, 0);
-  const webCount    = allConvs.filter(c => c.isWebLead || c.channels.includes('web')).length;
 
   // Apply filter + search to conversation list
   const conversations = allConvs.filter(conv => {
@@ -1809,6 +1774,7 @@ export default function Inbox() {
     if (filter === 'sms')    return conv.channels.includes('sms');
     if (filter === 'email')  return conv.channels.includes('email');
     if (filter === 'unread') return conv.unread > 0;
+    if (filter === 'files')  return hasFiles(conv);
     return true;
   }).filter(conv => {
     // Every message body is part of the haystack, so "jane invoice" finds the
@@ -1891,86 +1857,56 @@ export default function Inbox() {
     // the nav and the last rows could not be reached. <main> already resolves
     // both cases (it is a flex child with pb-16 lg:pb-0), so filling it is both
     // correct and immune to either chrome changing height.
-    <div className="app-pane flex flex-col h-full">
+    <div className="mail-workspace app-pane flex flex-col h-full">
 
       {/* ── Two-pane layout ── */}
       <div className="flex flex-1 min-h-0">
 
         {/* ── LEFT: Conversation list ── */}
         <div className={`
-          flex flex-col border-r border-slate-200 bg-white
-          w-full sm:w-80 lg:w-96 flex-shrink-0
+          relative flex min-w-0 flex-col border-r border-slate-200 bg-white
+          w-full sm:w-80 xl:w-[25rem] flex-shrink-0
           ${mobileView === 'thread' ? 'hidden sm:flex' : 'flex'}
         `}>
-          {/* Header */}
-          <div className="px-4 pt-4 pb-3 border-b border-slate-100">
-            <div className="flex items-center justify-between mb-3">
-              <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <InboxIcon size={18} className="text-violet-500" />
-                Inbox
-                {unreadTotal > 0 && (
-                  <span className="text-[11px] font-semibold bg-violet-500 text-white px-1.5 py-0.5 rounded-full leading-none">
-                    {unreadTotal}
-                  </span>
-                )}
-              </h1>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                {leads.length > 0 && (
-                  <button
-                    onClick={() => { setSelected(null); setDraftConv(null); setMobile('thread'); }}
-                    title="Where your leads come from"
-                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-teal-700 border border-slate-200 hover:border-teal-300 px-2.5 py-1.5 rounded-lg transition-colors">
-                    <BarChart3 size={14} /> Sources
-                  </button>
-                )}
-                <button
-                  onClick={() => setPickerOpen(true)}
-                  title="New message"
-                  className="flex items-center gap-1.5 text-xs font-semibold bg-violet-500 hover:bg-violet-400 text-white px-3 py-1.5 rounded-lg transition-colors">
-                  <MessageSquare size={14} /> New
-                </button>
+          <header className="mail-workspace-header shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="mail-header-title">
+                <span className="mail-title-icon"><InboxIcon size={17} aria-hidden="true" /></span>
+                <h1 className="text-2xl font-bold">Inbox</h1>
+                {unreadTotal > 0 && <span className="shrink-0 rounded-full bg-white/20 px-1.5 text-[11px] font-semibold">{unreadTotal}</span>}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button type="button" onClick={() => setSearchOpen(v => !v)} className="mail-header-button"
+                  aria-label={searchOpen ? 'Hide search' : 'Search messages'} aria-expanded={searchOpen}><Search size={16} aria-hidden="true" /></button>
+                {leads.length > 0 && <button type="button" onClick={() => { setSelected(null); setDraftConv(null); setMobile('thread'); }}
+                  title="Lead sources" aria-label="Lead sources" className="mail-header-button"><BarChart3 size={16} aria-hidden="true" /></button>}
+                <button type="button" onClick={() => setPickerOpen(true)} aria-label="New message" title="New message"
+                  className="mail-header-button" data-desktop-only><SquarePen size={15} aria-hidden="true" /></button>
               </div>
             </div>
-
-            {/* Search */}
-            <div className="relative mb-2.5">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search messages…"
-                className="w-full pl-8 pr-8 py-2 text-sm bg-slate-100 rounded-xl border-none focus:outline-none focus:ring-2 focus:ring-violet-400"
-              />
-              {search && (
-                <button onClick={() => setSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                  <X size={13} />
-                </button>
-              )}
+            {(searchOpen || search) && <label className="mail-header-search mt-3 flex min-h-9 items-center gap-2 rounded-xl px-3">
+              <Search size={15} aria-hidden="true" />
+              <input ref={searchInput} value={search} onChange={e => setSearch(e.target.value)}
+                aria-label="Search messages" placeholder="Search messages…" className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none" />
+              {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search"><X size={15} aria-hidden="true" /></button>}
+            </label>}
+            <div className="mt-3 flex min-w-0 items-center justify-between gap-2">
+              <div className="activity-filter-rail mail-segments" role="group" aria-label="Inbox views">
+                <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
+                <button type="button" aria-pressed={filter === 'unread'} onClick={() => setFilter('unread')}>Unread</button>
+              </div>
+              <WorkspaceFilters active={filter !== 'all'}>{close => inboxFilterChoices.map(([id, label, Icon]) => <WorkspaceFilterOption
+                key={id} icon={Icon} label={label} selected={filter === id} onClick={() => {setFilter(id);close();}} />)}</WorkspaceFilters>
             </div>
-
-            {/* Filters */}
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-              {[
-                { id: 'all',    label: 'All' },
-                { id: 'unread', label: 'Unread' },
-                { id: 'web',    label: webCount > 0 ? `Web (${webCount})` : 'Web' },
-                { id: 'sms',    label: 'SMS' },
-                { id: 'email',  label: 'Email' },
-              ].map(f => (
-                <button key={f.id} onClick={() => setFilter(f.id)}
-                  className={`text-xs font-medium px-3 py-1 rounded-full border whitespace-nowrap transition-colors flex-shrink-0 ${
-                    filter === f.id
-                      ? 'bg-violet-500 text-white border-violet-500'
-                      : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
-                  }`}>
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          </header>
+          {!['all','unread'].includes(filter) && <div className="border-b border-slate-100 px-4 py-2">
+            <button type="button" onClick={() => setFilter('all')} title="Clear Inbox filter" aria-label="Clear Inbox filter" className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">
+              {inboxFilterChoices.find(([id]) => id === filter)?.[1]}<X size={12} aria-hidden="true" />
+            </button>
+          </div>}
 
           {/* Conversation list */}
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 overflow-y-auto pb-16 sm:pb-0">
             {conversations.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-48 text-center px-6">
                 <InboxIcon size={28} className="text-slate-300 mb-2" />
@@ -1987,12 +1923,16 @@ export default function Inbox() {
               <ConvRow
                 key={conv.key}
                 conv={conv}
-                selected={conv.key === selectedKey}
+                selected={conv.key === resolvedSelectedKey}
                 onClick={() => handleSelect(conv)}
                 onDelete={setConvToDelete}
               />
             ))}
           </div>
+          <button type="button" aria-label="New message" onClick={() => setPickerOpen(true)}
+            className="absolute bottom-3 right-4 z-10 grid size-12 place-items-center rounded-full border border-white bg-sky-700 text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:hidden">
+            <SquarePen size={20} aria-hidden="true" />
+          </button>
         </div>
 
         {/* ── RIGHT: Thread / lead view ── */}
@@ -2010,6 +1950,7 @@ export default function Inbox() {
                 onBack={handleBack}
                 onStatus={setLeadStatus}
                 onConvert={convertLead}
+                onDeleteConversation={setConvToDelete}
               />
             ) : (
               <ThreadView

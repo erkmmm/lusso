@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Check, CheckCheck, Pin, RefreshCw, Search } from 'lucide-react';
+import { Bell, Check, CheckCheck, Pin, RefreshCw, Search, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useProfile } from '../contexts/UserProfileContext';
@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { activityDate, categories } from '../lib/activityFeed';
 import { useActivityFeed } from '../hooks/useActivityFeed';
 import { ActivityRow } from '../components/ActivityRows';
+import { WorkspaceFilters, WorkspaceFilterOption } from '../components/WorkspaceFilters';
 import '../styles/activity.css';
 import { activitySubfilters, activitySubtype, isActivityUnread, READ_ALL_EVENT, splitPinned } from '../lib/activityPreferences';
 import { activityViewIcons, categoryIcons } from '../lib/activityIcons';
@@ -37,6 +38,9 @@ function ActivityFeed({ user }) {
   const [limit, setLimit] = useState(80);
   const [shown, setShown] = useState(40);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef(null);
+  useEffect(() => { if (searchOpen) searchRef.current?.focus(); }, [searchOpen]);
   const includeRoutine = params.get('routine') === '1' || category === 'Jobs';
   const [optimisticReads, setReads] = useState(() => new Set(deviceValue('reads', user?.id, [])));
   const [localReadThrough, setLocalReadThrough] = useState(() => Number(deviceValue('readThrough', user?.id, 0)) || 0);
@@ -158,7 +162,7 @@ function ActivityFeed({ user }) {
   };
   const showRow = row => {
     const state = actions[row.id];
-    return <ActivityRow key={row.id} row={row} unread={isUnread(row)}
+    return <ActivityRow key={row.id} row={row} unread={isUnread(row)} mailList
       onOpen={() => { if (isUnread(row)) void read([row.id]); }}
       pinned={pinnedSet.has(row.id)} onPin={() => togglePin(row.id)}>
       {stateReady && tab === 'action' && row.required && !state?.handled_at && <>
@@ -173,50 +177,60 @@ function ActivityFeed({ user }) {
       </span>}
     </ActivityRow>;
   };
-  return <div ref={ref} className="mx-auto w-full max-w-4xl px-3 py-5 sm:px-6 sm:py-8">
-    <header className="mb-4 flex items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Activity</h1>
-
+  return <div ref={ref} className="mail-workspace mx-auto w-full max-w-4xl px-0 pb-6 sm:px-5 sm:py-5">
+    <header className="mail-workspace-header rounded-none sm:rounded-xl">
+      <div className="flex items-center justify-between gap-2">
+        <div className="mail-header-title">
+          <span className="mail-title-icon"><Bell size={18} aria-hidden="true" /></span>
+          <h1 className="truncate text-2xl font-bold">Activity</h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" className="mail-header-button" onClick={() => setSearchOpen(v => !v)} aria-label={searchOpen ? 'Hide search' : 'Search activity'} aria-expanded={searchOpen}>
+            <Search size={17} aria-hidden="true" />
+          </button>
+          <button type="button" className="mail-header-button" disabled={loading} onClick={() => void markAllRead()} aria-label="Mark all as read" title="Mark all as read">
+            <CheckCheck size={17} aria-hidden="true" /><span className="hidden sm:inline">Mark all read</span>
+          </button>
+          <button type="button" className="mail-header-button" data-desktop-only onClick={refresh} aria-label="Refresh activity"><RefreshCw size={15} aria-hidden="true" /></button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <button type="button" className={`${button} flex items-center gap-1.5 text-xs`} disabled={loading} onClick={() => void markAllRead()}>
-          <CheckCheck size={15} aria-hidden="true" />Mark all as read
-        </button>
-      <button type="button" className={`${button} flex shrink-0 items-center gap-1.5 text-xs`} onClick={refresh} aria-label="Refresh activity"><RefreshCw size={14} aria-hidden="true" /><span className="hidden sm:inline">Refresh</span></button>
-      </div>
-    </header>
-    <div>
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-3">
-        <nav className="activity-filter-rail gap-1.5" aria-label="Activity views">
+      {(searchOpen || query) && <label className="mail-header-search mt-3 flex min-h-9 items-center gap-2 rounded-xl px-3">
+        <Search size={15} aria-hidden="true" />
+        <input ref={searchRef} value={query} onChange={e => {setQuery(e.target.value);setShown(40);}} aria-label="Search loaded activity" placeholder="Search activity…" className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none" />
+        {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><X size={15} aria-hidden="true" /></button>}
+      </label>}
+      <div className="mt-3 flex min-w-0 items-center gap-2">
+        <nav className="activity-filter-rail mail-segments min-w-0 flex-1 sm:flex-none" aria-label="Activity views">
           {Object.entries(tabNames).map(([k, label]) => {
             const Icon = activityViewIcons[k];
-            return <button type="button" key={k} aria-pressed={tab === k} onClick={() => change('tab', k)}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold ${tab === k ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              <Icon size={14} aria-hidden="true" />{label}
+            return <button type="button" key={k} aria-pressed={tab === k} onClick={() => change('tab', k)}>
+              <Icon size={14} aria-hidden="true" />{k === 'all' ? 'All' : label}
             </button>;
           })}
         </nav>
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="activity-filter-rail flex-1 gap-1.5" role="group" aria-label="Activity categories">
-            {['All', ...categories].map(c => {
-              const Icon = categoryIcons[c];
-              return <button type="button" key={c} aria-pressed={category === c} onClick={() => change('category', c)}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${category === c ? 'bg-amber-100 text-amber-900' : 'text-slate-600 hover:bg-slate-100'}`}>
-                <Icon size={13} aria-hidden="true" />{c}
-              </button>;
-            })}
-          </div>
-          <label className="flex min-h-9 w-full items-center gap-2 rounded-lg border border-slate-200 px-2.5 text-slate-500 sm:w-auto sm:shrink-0"><Search size={15} aria-hidden="true" /><input value={query} onChange={e => {setQuery(e.target.value);setShown(40);}} aria-label="Search loaded activity" placeholder="Search loaded activity" className="w-full bg-transparent py-1 text-sm text-slate-800 sm:w-40" /></label>
+        <div className="ml-auto">
+          <WorkspaceFilters active={category !== 'All'}>{close => <>
+            <p className="px-2 py-1.5 text-xs font-semibold text-slate-500">Activity type</p>
+            {['All', ...categories].map(c => <WorkspaceFilterOption key={c} icon={categoryIcons[c]}
+              label={c === 'All' ? 'All types' : c} selected={category === c}
+              onClick={() => { change('category', c); if (c === 'All') close(); }} />)}
+            {subfilters.length > 0 && <div role="group" aria-label={`${category} subfilters`} className="mt-1 border-t border-slate-200 pt-1">
+              <p className="px-2 py-1.5 text-xs font-semibold text-slate-500">{category}</p>
+              {[['', `All ${category.toLowerCase()}`], ...subfilters].map(([id, label]) => <WorkspaceFilterOption
+                key={label} label={label} selected={subtype === id} onClick={() => {change('kind', id); close();}} />)}
+            </div>}
+            <button type="button" className="mail-filter-option sm:hidden" onClick={() => {refresh();close();}}><RefreshCw size={16} aria-hidden="true" />Refresh activity</button>
+          </>}</WorkspaceFilters>
         </div>
-        {subfilters.length > 0 && <div key={category} className="activity-filter-rail gap-1 border-t border-slate-100 pt-2" role="group" aria-label={`${category} subfilters`}>
-          {[['', `All ${category.toLowerCase()}`], ...subfilters].map(([id, label]) =>
-            <button type="button" key={label} aria-pressed={subtype === id} onClick={() => change('kind', id)}
-              className={`min-h-8 rounded-md border px-2 text-xs font-medium ${subtype === id ? 'border-slate-300 bg-slate-100 text-slate-900' : 'border-transparent text-slate-600 hover:bg-slate-50'}`}>
-              {label}
-            </button>)}
-        </div>}
       </div>
+    </header>
+    <div className="px-2.5 sm:px-0">
+      {category !== 'All' && <div className="mt-2 flex items-center gap-2">
+        <button type="button" className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900"
+          onClick={() => change('category', 'All')} title="Clear activity type filter" aria-label="Clear activity type filter">
+          {category}{subtype && ` · ${subfilters.find(([id]) => id === subtype)?.[1] || ''}`}<X size={13} aria-hidden="true" />
+        </button>
+      </div>}
       {tab === 'all' && category === 'All' && <div className="mt-2 flex justify-end">
         <button type="button" aria-pressed={includeRoutine} onClick={() => change('routine', includeRoutine ? 'All' : '1')}
           className="min-h-9 rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-100">
@@ -231,9 +245,9 @@ function ActivityFeed({ user }) {
       {hidden > 0 && <div className="sticky top-0 z-10 flex justify-center py-2">
         <button type="button" onClick={showNew} className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow">{hidden} new {hidden === 1 ? 'update' : 'updates'}</button>
       </div>}
-      {pinned.length > 0 && <section aria-label="Pinned activity" className="mt-4">
-        <h2 className="mb-2 flex items-center gap-1.5 px-0.5 text-xs font-semibold text-amber-800"><Pin size={13} aria-hidden="true" />Pinned</h2>
-        <ul className="flex flex-col gap-2.5">{pinned.map(showRow)}</ul>
+      {pinned.length > 0 && <section aria-label="Pinned activity" className="mail-activity-section mt-3">
+        <h2 className="mail-section-label flex items-center gap-1.5"><Pin size={13} aria-hidden="true" />Pinned</h2>
+        <ul>{pinned.map(showRow)}</ul>
       </section>}
       {missingPins.map(key => <div key={key} className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">
         This pinned update is no longer available. <button type="button" className={button} onClick={() => togglePin(key)}>Remove pin</button>
@@ -244,9 +258,9 @@ function ActivityFeed({ user }) {
           <p className="font-semibold text-slate-900">{tab === 'pinned' ? 'No pinned updates here' : tab === 'unread' && !query ? 'You’re caught up' : tab === 'action' && !query ? 'Nothing to handle in these results' : 'No matching activity'}</p>
           <p className="mt-1 text-sm text-slate-500">{tab === 'pinned' ? 'Use the pin icon on an update to keep it handy.' : tab === 'unread' && !query ? 'New updates will appear here.' : 'Try a different filter or load older activity.'}</p>
         </div>
-        : [...grouped].map(([label, entries]) => <section key={label} aria-label={label} className="mt-4">
-          <h2 className="mb-2 px-0.5 text-xs font-semibold tracking-wide text-slate-600">{label}</h2>
-          <ul className="flex flex-col gap-2.5">{entries.map(showRow)}</ul>
+        : [...grouped].map(([label, entries]) => <section key={label} aria-label={label} className="mail-activity-section mt-3">
+          <h2 className="mail-section-label">{label}</h2>
+          <ul>{entries.map(showRow)}</ul>
         </section>)}
       {tab !== 'pinned' && !(tab === 'unread' && cutoff && !visible.length) && (shown < list.length - hidden || more) && <div className="mt-4 p-2 text-center">
         <button type="button" className={`${button} text-sm`} onClick={() => { if (shown >= list.length - hidden) setLimit(n => Math.min(n + 80, 1000)); setShown(n => n + 40); }}>Load older activity</button>
