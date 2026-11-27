@@ -1,3 +1,4 @@
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import {projectTitle} from '../lib/projectLifecycle';
 /**
  * NewJob — 2-step job creation wizard.
@@ -77,6 +78,7 @@ export default function NewJob() {
   // ── Step management ────────────────────────────────────────────────────────
   // If customerId is pre-set, jump straight to Step 2
   const [step, setStep] = useState(preCustomerId ? 1 : 0);
+  useOwnBackControl(step === 1 && !preCustomerId ? 'all' : null);
 
   // ── Customer state ────────────────────────────────────────────────────────
   const [customerId,     setCustomerId]     = useState(preCustomerId);

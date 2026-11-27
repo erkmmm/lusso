@@ -19,6 +19,8 @@ import DeliveryStatus from '../components/DeliveryStatus';
 import { deleteCustomer, restoreCustomer, saveCustomer, getCustomer, getCustomers, getJob, getJobs, findCustomerByIdentity, searchMatchAnywhere } from '../store/data';
 import { leadSourceFromWebEnquiry } from '../lib/leadSources';
 import { useProfile } from '../contexts/UserProfileContext';
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
+import { inboxBackScope } from '../lib/backControl';
 import { toast } from '../components/ToastContainer';
 import { format, parseISO, isToday, isYesterday, isThisWeek } from 'date-fns';
 import { leadSource, sourceStyle, summariseLeadSources } from '../lib/leadSource';
@@ -350,6 +352,7 @@ function LeadSourceReport({ leads, onBack }) {
         <div>
           <button
             onClick={onBack}
+            aria-label="Back to Inbox"
             className="sm:hidden flex items-center gap-1 text-xs text-slate-400 hover:text-slate-700 mb-2 -ml-1"
           >
             <ArrowLeft size={14} /> Inbox
@@ -860,7 +863,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
           composer: on a narrow window three stacked rows of chrome under the
           thread was most of the screen. */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 bg-white flex-shrink-0">
-        <button onClick={onBack} className="sm:hidden text-slate-400 hover:text-slate-700 -ml-1 p-1">
+        <button onClick={onBack} aria-label="Back to Inbox" className="sm:hidden text-slate-400 hover:text-slate-700 -ml-1 p-1">
           <ArrowLeft size={18} />
         </button>
         <div className="relative">
@@ -1145,7 +1148,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
       {/* Thread header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 bg-white flex-shrink-0">
         {/* Mobile back button */}
-        <button onClick={onBack} className="sm:hidden text-slate-400 hover:text-slate-700 -ml-1 p-1">
+        <button onClick={onBack} aria-label="Back to Inbox" className="sm:hidden text-slate-400 hover:text-slate-700 -ml-1 p-1">
           <ArrowLeft size={18} />
         </button>
         <Avatar name={conv.customerName} size="lg" />
@@ -1341,7 +1344,7 @@ function ConfirmDeleteConvModal({ conv, busy, onCancel, onConfirm }) {
 }
 
 export default function Inbox() {
-  const [messageParams] = useSearchParams();
+  const [messageParams, setMessageParams] = useSearchParams();
   const focusId = messageParams.get('message');
   const focusLead = messageParams.get('lead');
   const [linkError, setLinkError] = useState('');
@@ -1798,6 +1801,7 @@ export default function Inbox() {
   const selectedConv = recentConv && fullThread?.rows
     ? { ...recentConv, messages: mergeMessages(recentConv.messages, fullThread.rows) }
     : recentConv;
+  useOwnBackControl(inboxBackScope(mobileView, !!selectedConv || leads.length > 0));
 
   const handleSelect = (conv) => {
     setSelected(conv.key);
@@ -1836,6 +1840,13 @@ export default function Inbox() {
 
   const handleBack = () => {
     setMobile('list');
+    setLinkError('');
+    if (focusId || focusLead) {
+      const next = new URLSearchParams(messageParams);
+      next.delete('message');
+      next.delete('lead');
+      setMessageParams(next, { replace: true });
+    }
   };
 
   const handleSent = (newComm) => {

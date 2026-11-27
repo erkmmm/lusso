@@ -1,3 +1,4 @@
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
@@ -256,6 +257,7 @@ export default function ImportContacts() {
 
   // Wizard state
   const [step, setStep]           = useState('upload');
+  useOwnBackControl((step === 'map' || step === 'preview') ? 'all' : null);
   const [fileName, setFileName]   = useState('');
   const [headers, setHeaders]     = useState([]);
   const [rawRows, setRawRows]     = useState([]);
@@ -545,7 +547,6 @@ export default function ImportContacts() {
               <Card>
                 <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                   <h2 className="font-semibold text-slate-800 text-sm">{previewRows.length} rows</h2>
-                  <button onClick={() => setStep('map')} className="text-xs text-slate-400 hover:text-slate-600">← Back to mapping</button>
                 </div>
                 <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                   <table className="w-full text-sm min-w-[700px]">
@@ -610,7 +611,7 @@ export default function ImportContacts() {
 
               {/* Import button */}
               <div className="flex items-center gap-3">
-                <button onClick={() => setStep('map')} className="px-4 py-2 text-sm text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">Back</button>
+                <button onClick={() => setStep('map')} className="px-4 py-2 text-sm text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">Back to mapping</button>
                 <button
                   onClick={runImport}
                   disabled={importing || (counts.willImport + counts.willUpdate) === 0}

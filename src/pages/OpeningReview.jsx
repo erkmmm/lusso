@@ -1,3 +1,4 @@
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import {useEffect,useState} from 'react';
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import {getMeasureSheet,getTakeoffByJob} from '../store/data';
@@ -9,6 +10,7 @@ export default function OpeningReview() {
   const {id}=useParams(),navigate=useNavigate();
   useDataRefresh();
   const sheet=getMeasureSheet(id),takeoff=sheet?getTakeoffByJob(sheet.jobId):null;
+  useOwnBackControl(sheet ? 'all' : null);
   const [pdf,setPdf]=useState(null),[planError,setPlanError]=useState('');
   useEffect(()=>{
     let active=true,doc;

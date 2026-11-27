@@ -1,3 +1,4 @@
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import {useProjectWorkspace,useProjectParams} from '../contexts/ProjectWorkspaceContext';
 import {useAuth} from '../contexts/AuthContext';
 import useQuoteSession from '../hooks/useQuoteSession';
@@ -88,6 +89,7 @@ function QuoteAssistantForJob({jobId,userId,embedded,onActivityChange}) {
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
+  useOwnBackControl(!embedded && !!job ? 'all' : null);
   if (!job) return <div className="p-6">Project not found.</div>;
   return <div className={embedded?'space-y-4':'mx-auto max-w-4xl space-y-5 p-4 pb-20 sm:p-6'}>
     {!embedded && <>

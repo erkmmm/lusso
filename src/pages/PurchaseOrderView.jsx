@@ -1,3 +1,4 @@
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import {useProjectWorkspace,useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
 /**
@@ -29,7 +30,7 @@ const when = (iso) => {
   try { return format(parseISO(iso), 'd MMM yyyy, h:mma'); } catch { return ''; }
 };
 
-export default function PurchaseOrderView() {
+export default function PurchaseOrderView({ active = true }) {
   const { id } = useProjectParams();
   const navigate = useProjectNavigate();
   const legacyGoBack=useGoBack('/purchase-orders');
@@ -39,6 +40,7 @@ export default function PurchaseOrderView() {
   const [busy, setBusy] = useState(false);
 
   const po = getPurchaseOrder(id);
+  useOwnBackControl(active ? 'all' : null);
   if (!po) {
     return (
       <div className="p-6 max-w-5xl mx-auto">

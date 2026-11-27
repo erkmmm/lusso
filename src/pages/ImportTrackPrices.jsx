@@ -1,3 +1,4 @@
+import { useOwnBackControl } from '../contexts/BackNavigationContext';
 /**
  * Import track pricing from a supplier price book into the curtain rate card.
  *
@@ -43,6 +44,7 @@ export default function ImportTrackPrices() {
   const [tables, setTables]     = useState(null);   // detected series tables
   const [mapping, setMapping]   = useState({});     // table index → rate-card track name
   const [applied, setApplied]   = useState(null);
+  useOwnBackControl(!applied ? 'all' : null);
 
   const pick = async (f) => {
     if (!f) return;

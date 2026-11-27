@@ -1,5 +1,5 @@
 import GlobalSearch from './GlobalSearch';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { NavLink, Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import {
   Search, LayoutDashboard, Briefcase, Users,
@@ -20,6 +20,8 @@ import PushPrompt from './PushPrompt';
 import { useAuth } from '../contexts/AuthContext';
 import { useProfile } from '../contexts/UserProfileContext';
 import { useSidebar } from '../contexts/SidebarContext';
+import { BackNavigationContext } from '../contexts/BackNavigationContext';
+import { shellBackVisibility } from '../lib/backControl';
 import { LogOut } from 'lucide-react';
 import { formatDistanceToNow, parseISO, isSameDay } from 'date-fns';
 
@@ -401,11 +403,17 @@ export default function Layout() {
   const location      = useLocation();
   const { user, signOut } = useAuth();
 
-  // Global back — shown on every page except the dashboard. Goes to the page
-  // that was open last; the dashboard only when there genuinely isn't one.
-  // See src/lib/navTrail.js for why window.history.length can't decide this.
+  // Shell Back is the fallback when the current view does not own its own.
+  // See navTrail for the history behavior when the shell is responsible.
+  const [backClaims, setBackClaims] = useState([]);
+  const claimBack = useCallback(scope => {
+    const claim = { scope };
+    setBackClaims(current => [...current, claim]);
+    return () => setBackClaims(current => current.filter(item => item !== claim));
+  }, []);
   const isDashboard = ['/', '/dashboard'].includes(location.pathname);
   const goBack = useGoBack('/');
+  const shellBack = shellBackVisibility(isDashboard, backClaims.map(claim => claim.scope));
 
   // Content scrolls inside <main>, not the window, so React Router can't reset
   // it. Scroll the page to the top on every route change (incl. back/forward)
@@ -612,7 +620,7 @@ export default function Layout() {
         </div>
 
         {/* Back — desktop only; the mobile bar still carries its own. */}
-        {!isDashboard && (
+        {shellBack.desktop && (
           <div className={`hidden lg:block ${rail ? 'px-2 pt-3' : 'px-4 pt-4'}`}>
             <button
               onClick={goBack}
@@ -794,9 +802,9 @@ export default function Layout() {
           <button aria-label="Open navigation" className="lg:hidden text-slate-500 hover:text-slate-800" onClick={() => setSidebarOpen(true)}>
             <Menu size={20} />
           </button>
-          {!isDashboard && (
+          {shellBack.tablet && (
             <button aria-label="Back" onClick={goBack}
-              className="flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg px-2 py-1.5 transition-colors flex-shrink-0">
+              className={`${shellBack.phone ? 'flex' : 'hidden sm:flex'} items-center gap-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg px-2 py-1.5 transition-colors flex-shrink-0`}>
               <ArrowLeft size={18} />
               <span className="hidden sm:inline text-sm font-medium">Back</span>
             </button>
@@ -830,7 +838,7 @@ export default function Layout() {
               both `h-full` pages and the cards' backdrop-filter. */}
           <div className="glass-stage" key={location.pathname}>
             <RouteErrorBoundary>
-              <Outlet />
+              <BackNavigationContext.Provider value={claimBack}><Outlet /></BackNavigationContext.Provider>
               {searchOpen && <GlobalSearch open onClose={()=>setSearchOpen(false)}/>}
             </RouteErrorBoundary>
           </div>
