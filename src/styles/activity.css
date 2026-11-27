@@ -1,0 +1,22 @@
+/* Activity filters stay in one line. Native overflow gives touch swiping,
+   keyboard focus scrolling and a desktop scrollbar only when needed. */
+.activity-filter-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-inline: 0.125rem;
+  padding-block-end: 0.125rem;
+  scrollbar-width: thin;
+  scroll-padding-inline: 0.125rem;
+  scroll-snap-type: x proximity;
+}
+
+.activity-filter-rail > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  scroll-margin-inline: 0.125rem;
+}

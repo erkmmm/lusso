@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { activityDate, categories } from '../lib/activityFeed';
 import { useActivityFeed } from '../hooks/useActivityFeed';
 import { ActivityRow } from '../components/ActivityRows';
+import '../styles/activity.css';
 import { activitySubfilters, activitySubtype, isActivityUnread, READ_ALL_EVENT, splitPinned } from '../lib/activityPreferences';
 import { activityViewIcons, categoryIcons } from '../lib/activityIcons';
 
@@ -187,7 +188,7 @@ function ActivityFeed({ user }) {
     </header>
     <div>
       <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-3">
-        <nav className="flex flex-wrap gap-1.5" aria-label="Activity views">
+        <nav className="activity-filter-rail gap-1.5" aria-label="Activity views">
           {Object.entries(tabNames).map(([k, label]) => {
             const Icon = activityViewIcons[k];
             return <button type="button" key={k} aria-pressed={tab === k} onClick={() => change('tab', k)}
@@ -196,8 +197,8 @@ function ActivityFeed({ user }) {
             </button>;
           })}
         </nav>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1.5" aria-label="Activity categories">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="activity-filter-rail flex-1 gap-1.5" role="group" aria-label="Activity categories">
             {['All', ...categories].map(c => {
               const Icon = categoryIcons[c];
               return <button type="button" key={c} aria-pressed={category === c} onClick={() => change('category', c)}
@@ -206,9 +207,9 @@ function ActivityFeed({ user }) {
               </button>;
             })}
           </div>
-          <label className="flex min-h-9 w-full items-center gap-2 rounded-lg border border-slate-200 px-2.5 text-slate-500 sm:w-auto"><Search size={15} aria-hidden="true" /><input value={query} onChange={e => {setQuery(e.target.value);setShown(40);}} aria-label="Search loaded activity" placeholder="Search loaded activity" className="w-full bg-transparent py-1 text-sm text-slate-800 sm:w-40" /></label>
+          <label className="flex min-h-9 w-full items-center gap-2 rounded-lg border border-slate-200 px-2.5 text-slate-500 sm:w-auto sm:shrink-0"><Search size={15} aria-hidden="true" /><input value={query} onChange={e => {setQuery(e.target.value);setShown(40);}} aria-label="Search loaded activity" placeholder="Search loaded activity" className="w-full bg-transparent py-1 text-sm text-slate-800 sm:w-40" /></label>
         </div>
-        {subfilters.length > 0 && <div className="flex flex-wrap gap-1 border-t border-slate-100 pt-2" role="group" aria-label={`${category} subfilters`}>
+        {subfilters.length > 0 && <div key={category} className="activity-filter-rail gap-1 border-t border-slate-100 pt-2" role="group" aria-label={`${category} subfilters`}>
           {[['', `All ${category.toLowerCase()}`], ...subfilters].map(([id, label]) =>
             <button type="button" key={label} aria-pressed={subtype === id} onClick={() => change('kind', id)}
               className={`min-h-8 rounded-md border px-2 text-xs font-medium ${subtype === id ? 'border-slate-300 bg-slate-100 text-slate-900' : 'border-transparent text-slate-600 hover:bg-slate-50'}`}>
