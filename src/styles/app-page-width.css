@@ -1,0 +1,11 @@
+/* The desktop sidebar owns its width; the route uses what's left. Override
+   only route roots, not the width of nested cards, dialogs or previews. The
+   quote editor can also be embedded in a project and still needs the canvas. */
+@media screen and (min-width: 64rem) {
+  .app-page-stage > :is([class*="max-w-"], .container):not(.fixed, [role="dialog"]),
+  .app-page-stage .quote-builder {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+  }
+}

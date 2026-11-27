@@ -1,3 +1,4 @@
+import '../styles/app-page-width.css';
 import ScreenLoading from './ScreenLoading';
 import { useWarmFieldScreens } from '../hooks/useWarmFieldScreens';
 import '../styles/app-popup-layers.css';
@@ -854,7 +855,7 @@ export default function Layout() {
               adds no box and cannot affect layout in any theme. Do not give it
               a background, padding or an animation — a real box here breaks
               both `h-full` pages and the cards' backdrop-filter. */}
-          <div className="glass-stage" key={location.pathname}>
+          <div className="app-page-stage glass-stage" key={location.pathname}>
             <RouteErrorBoundary>
               <BackNavigationContext.Provider value={claimBack}>
                 <Suspense fallback={<ScreenLoading />}><Outlet /></Suspense>
