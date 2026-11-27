@@ -51,3 +51,51 @@
 @media (prefers-reduced-motion:reduce) {
   .lusso-dashboard *, .lusso-dashboard *::before, .lusso-dashboard *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 }
+
+/* Outlook-inspired workspace structure attached to the dashboard only. */
+.lusso-dashboard.mail-workspace { margin-inline:auto; }
+.dash-mail-header { border-radius:0; }
+.dash-mail-date { font-size: .69rem; font-weight: 550; color: #d9eafa; }
+.dash-mail-header .mail-segments { margin-top:.7rem; }
+.dash-mail-body { padding: .7rem .85rem 1.5rem; }
+.dash-mail-body .dash-report-heading { align-items: baseline; gap:.45rem; }
+.dash-mail-body .dash-report-heading > div:first-child { min-width:0; width:auto; }
+.dash-mail-body .dash-report-heading p { margin-top: .1rem; }
+.dash-period-details { color:var(--muted-foreground); font-size:.72rem; }
+.dash-period-details summary { cursor:pointer; color:var(--card-foreground); min-height:1.6rem; }
+.dash-period-details p { font-variant-numeric:tabular-nums; }
+.dash-mail-stat-list { background:var(--card,#fff); border:1px solid var(--border,#e4edf4); border-radius:.9rem; }
+.dash-mail-stat {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center;
+  column-gap:.65rem; min-height:3.15rem; padding:.52rem .8rem; width:100%;
+  color:var(--card-foreground); transition:background .15s;
+}
+.dash-mail-stat + .dash-mail-stat { border-top:1px solid var(--border,#e4edf4); }
+.dash-mail-stat:first-child { border-radius:.85rem .85rem 0 0; }
+.dash-mail-stat:last-child { border-radius:0 0 .85rem .85rem; }
+.dash-mail-stat:hover, .dash-mail-stat:focus-visible { background:var(--muted,#f5f9fe); }
+.dash-mail-stat-icon { display:grid; place-items:center; width:1.8rem; height:1.8rem; border-radius:50%; background:#e6f2fb; color:#155b91; }
+.dash-mail-stat-label,.dash-mail-stat-number { display:flex; flex-direction:column; min-width:0; }
+.dash-mail-stat-title { font-size:.79rem; font-weight:680; line-height:1.15; }
+.dash-mail-stat-caption { margin-top:.2rem; font-size:.67rem; line-height:1.1; color:var(--muted-foreground); }
+.dash-mail-stat-number { align-items:flex-end; text-align:right; }
+.dash-mail-value { font-size:1.02rem; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.dash-mail-mask { color:var(--muted-foreground); letter-spacing:.15em; font-size:.86em; }
+.dash-mail-stat-delta { font-size:.64rem; }
+.dash-mail-stat-chevron { color:var(--muted-foreground); }
+.dash-mail-stat-extra { grid-column:2 / -1; margin-top:.25rem; }
+.dash-mail-today { display:inline-flex; align-items:center; gap:.4rem; min-height:2rem; color:var(--brand-700); font-size:.75rem; font-weight:650; }
+.dash-mail-today:hover { text-decoration:underline; }
+@media (min-width:640px) {
+  .lusso-dashboard.mail-workspace { padding:.9rem 1.25rem; }
+  .dash-mail-header { border-radius:.9rem; }
+  .dash-mail-body { padding:.8rem 0 1rem; }
+  .dash-mail-stat-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .dash-mail-stat { min-height:3.7rem; border-radius:0 !important; }
+  .dash-mail-stat:nth-child(2) { border-top:0; }
+  .dash-mail-stat:nth-child(even) { border-inline-start:1px solid var(--border,#e4edf4); }
+}
+@media (min-width:1100px) {
+  .dash-mail-stat-list { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .dash-mail-stat + .dash-mail-stat { border-top:0; border-inline-start:1px solid var(--border,#e4edf4); }
+}

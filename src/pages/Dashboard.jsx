@@ -4,6 +4,8 @@ import { useActivityFeed } from '../hooks/useActivityFeed';
 import { ActivityRow } from '../components/ActivityRows';
 import {reportingQuotes,quoteReference} from '../lib/quoteVersions';
 import '../styles/dashboard.css';
+import '../styles/activity.css';
+import { WorkspaceFilters } from '../components/WorkspaceFilters';
 import { activeWorkStages, upcomingWork } from '../lib/dashboardOverview';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import { useDataRefresh } from '../hooks/useDataRefresh';
@@ -16,12 +18,12 @@ import {
   format, startOfDay, addDays,
 } from 'date-fns';
 import {
-  Briefcase, ClipboardList, CheckCircle2, Clock,
-  AlertTriangle, TrendingUp, TrendingDown, Users, ArrowRight, Plus,
+  Briefcase, CheckCircle2, Clock,
+  AlertTriangle, TrendingUp, TrendingDown, Users, ArrowRight,
   DollarSign, ChevronDown, BarChart2, HardHat, Percent,
   SlidersHorizontal, Eye, EyeOff, FileText, X, Mail, Target, Package,
   Pencil, Trophy, CalendarDays, CalendarX, Timer, FileDown, UserX, Loader2,
-  Globe, MoreHorizontal,
+  Globe,
 } from 'lucide-react';
 import {
   getJobsFiltered, getCustomersFiltered,
@@ -35,8 +37,9 @@ import StatusBadge from '../components/StatusBadge';
 import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import useCollapsedSections from '../hooks/useCollapsedSections';
-import { DonutChart, AreaChart, Sparkline } from '../components/DashboardCharts';
-import { PrivacyCtx, Fig } from '../components/PrivacyFig';
+import DashboardStatCard from '../components/DashboardStatCard';
+import { DonutChart, AreaChart } from '../components/DashboardCharts';
+import { PrivacyCtx, Fig, useDashPrivacy } from '../components/PrivacyFig';
 import { PIPELINE_RAMP } from '../lib/chartColors';
 import { deliverQuoteFollowUp } from '../lib/quoteDelivery';
 import { categorizeProduct } from '../lib/productCategories';
@@ -213,7 +216,7 @@ function DateRangeSelect({ value, onChange, years = [] }) {
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
-        aria-label="Sales reporting period" className="appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2.5 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
+        aria-label="Sales reporting period" className="w-full appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2.5 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
       >
         {DATE_RANGE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
         {years.length > 0 && (
@@ -236,39 +239,6 @@ function DeltaBadge({ current, previous, points = false }) {
     <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${change === 0 ? 'text-slate-500' : isUp ? 'text-green-600' : 'text-red-500'}`}>
       <Icon size={12} /><Fig>{change > 0 ? '+' : change < 0 ? '−' : ''}{Math.abs(change).toFixed(1)}{points ? ' pp' : '%'}</Fig>
     </span>
-  );
-}
-
-// Stable figures keep the summary readable when filters or privacy change.
-function StatCard({ icon: Icon, label, value, raw, format, valueTitle, delta, caption, footer, spark, sparkColor = ACCENT, onClick, delay = 0 }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{ animationDelay: `${delay}ms` }}
-      className="dash-stat bg-white rounded-xl border border-slate-200 p-4 sm:p-5 text-left flex flex-col min-w-0"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm text-slate-500 font-medium truncate">{label}</span>
-        <span className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
-          <Icon size={15} className="text-slate-500" />
-        </span>
-      </div>
-      <div className="mt-2 text-2xl font-bold text-slate-900 truncate" title={valueTitle}>
-        <Fig>{raw !== undefined ? (format ? format(raw) : raw) : value}</Fig>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 min-w-0 text-xs">
-        {delta && <Fig>{delta}</Fig>}
-        <span className="text-slate-500"><Fig>{caption}</Fig></span>
-      </div>
-      {/* A breakdown that needs more room than the caption line — the split of
-          a total, or how it is distributed. Sits above the sparkline. */}
-      {footer && <div className="mt-2.5">{footer}</div>}
-      {spark && spark.length > 1 && (
-        /* mt-auto bottom-aligns the sparkline in every card, so a card whose
-           caption wraps to one line doesn't show a hole under the numbers */
-        <div className="mt-auto pt-3 -mb-1"><Sparkline values={spark} color={sparkColor} height={34} /></div>
-      )}
-    </button>
   );
 }
 
@@ -301,6 +271,7 @@ function StatCard({ icon: Icon, label, value, raw, format, valueTitle, delta, ca
 const SOLID_SURFACE = { backgroundColor: 'rgb(from var(--card) r g b / 1)' };
 
 function StatDetail({ card, onClose }) {
+  const privateMode = useDashPrivacy();
   const panelRef = useRef(null);
   useEffect(() => {
     if (!card) return;
@@ -355,15 +326,13 @@ function StatDetail({ card, onClose }) {
         <div className="p-6 space-y-6">
           <div>
             <div className="text-4xl sm:text-5xl font-bold text-slate-900 tracking-tight">
-              <Fig>{value}</Fig>
+              {privateMode ? <span aria-label="Figure hidden" className="dash-mail-mask">••••</span> : <Fig>{value}</Fig>}
             </div>
-            <div className="mt-1.5 flex items-center gap-2 text-sm">
-              {delta}
-              <span className="text-slate-400">{caption}</span>
-            </div>
+            {privateMode ? <p className="mt-2 text-sm text-slate-600">Figures are hidden. Use the eye button on Dashboard to reveal them.</p>
+              : <div className="mt-1.5 flex items-center gap-2 text-sm">{delta}<span className="text-slate-400">{caption}</span></div>}
           </div>
 
-          {series && series.values.length > 1 && (
+          {!privateMode && series && series.values.length > 1 && (
             <div>
               <p className="text-[11px] font-semibold tracking-wide uppercase text-slate-400 mb-2">
                 {series.label}
@@ -378,7 +347,7 @@ function StatDetail({ card, onClose }) {
             </div>
           )}
 
-          {rows?.length > 0 && (
+          {!privateMode && rows?.length > 0 && (
             <div>
               <p className="text-[11px] font-semibold tracking-wide uppercase text-slate-400 mb-2">
                 Breakdown
@@ -1279,7 +1248,7 @@ export default function Dashboard() {
   const collapse = useCollapsedSections('dashboard');
   useDataRefresh();
   const navigate  = useNavigate();
-  const { isAM = true, displayName = '', isSP } = useProfile() || {};
+  const { isAM = true, displayName = '' } = useProfile() || {};
   const [salesFilter, setSalesFilter] = useState('all');
   const [view, setView] = useState('overview');
   // Range selection persists across refreshes and navigation.
@@ -1956,7 +1925,7 @@ export default function Dashboard() {
   };
 
   const marginCard = (
-        <StatCard
+        <DashboardStatCard
           icon={TrendingUp} label="Gross profit" delay={60}
           {...(insights.marginPct !== null
             ? { raw: lM(insights.marginValue), format: fmtCompact }
@@ -1974,69 +1943,57 @@ export default function Dashboard() {
   return (
     <PrivacyCtx.Provider value={privacy}>
     <StatDetail card={detail} onClose={() => setDetail(null)} />
-    <div className="lusso-dashboard p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-6">
+    <div className="lusso-dashboard mail-workspace max-w-[1440px]">
 
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div className="min-w-0">
-          <p className="dash-eyebrow">{format(new Date(), 'EEEE, d MMMM')}</p>
-          <h1 className="text-[28px] sm:text-[32px] font-semibold tracking-tight text-slate-900">Dashboard</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            {isSP
-              ? `${displayName}, here’s your work and sales at a glance.`
-              : "Your work, your pipeline, and where to focus next."}
-          </p>
-        </div>
-        <div className="dash-header-tools flex items-center gap-2 flex-wrap flex-shrink-0">
-          {isAM && salespeople.length > 0 && (
-            <div className="relative">
-              <select
-                aria-label="Salesperson"
-                value={salesFilter}
-                onChange={e => setSalesFilter(e.target.value)}
-                className="appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
-              >
-                <option value="all">All salespeople</option>
-                {salespeople.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-              <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+      <header className="mail-workspace-header dash-mail-header">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="mail-header-title">
+            <span className="mail-title-icon"><BarChart2 size={18} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <p className="dash-mail-date">{format(new Date(), 'EEEE, d MMMM')}</p>
+              <h1 className="text-2xl font-bold">Dashboard</h1>
             </div>
-          )}
-          <button className="dash-primary" onClick={() => navigate('/today')}><CalendarDays size={15}/> Today’s work <ArrowRight size={14}/></button>
-          <button
-            onClick={() => updatePrivacy(!privacy)}
-            title={privacy ? 'Figures hidden — tap to show' : 'Hide figures (for when clients can see the screen)'}
-            aria-pressed={privacy}
-            className={`flex items-center justify-center gap-1.5 rounded-lg p-2 sm:px-3 border transition-colors ${
-              privacy ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {privacy ? <EyeOff size={15} /> : <Eye size={15} />}
-            <span className="hidden sm:inline text-xs font-medium">{privacy ? 'Hidden' : 'Hide figures'}</span>
-          </button>
-          <details className="dash-more"><summary aria-label="Dashboard options" title="Dashboard options"><MoreHorizontal size={16}/></summary><div className="dash-more-menu">
-          <button
-            onClick={handleExportPdf}
-            disabled={exporting}
-            title="Export PDF report"
-            className="flex items-center justify-center gap-1.5 rounded-lg p-2 sm:px-3 border bg-white text-slate-500 border-slate-200 hover:bg-slate-50 disabled:opacity-50 transition-colors"
-          >
-            <FileDown size={15} />
-            <span className="text-xs font-medium">{exporting ? 'Exporting…' : 'Report'}</span>
-          </button>
-          {isAM && (
-            <button
-              onClick={() => updateLarp(!larpMode)}
-              title="Presentation mode"
-              className={`flex items-center justify-center rounded-lg p-2 border transition-colors ${
-                larpMode ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <SlidersHorizontal size={15} /><span className="text-xs">Presentation mode</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" onClick={() => updatePrivacy(!privacy)} aria-pressed={privacy}
+              aria-label={privacy ? 'Show figures' : 'Hide figures'} title={privacy ? 'Show figures' : 'Hide figures'}
+              className="mail-header-button">
+              {privacy ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
             </button>
-          )}          </div></details>
+            <WorkspaceFilters active={salesFilter !== 'all'}>{close => <>
+              <div className="space-y-2 px-2 py-2">
+                <p className="text-xs font-semibold text-slate-700">Reporting period</p>
+                <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
+                {isAM && salespeople.length > 0 && <label className="block text-xs font-semibold text-slate-700">
+                  Salesperson
+                  <select aria-label="Salesperson" value={salesFilter} onChange={e => setSalesFilter(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 font-normal text-slate-800">
+                    <option value="all">All salespeople</option>
+                    {salespeople.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>}
+                <button type="button" className="mail-filter-option" onClick={close}>Done</button>
+              </div>
+              <div className="border-t border-slate-200 pt-1">
+                <button type="button" className="mail-filter-option" disabled={exporting} onClick={handleExportPdf}>
+                  <FileDown size={16} aria-hidden="true" />{exporting ? 'Exporting…' : 'Export PDF report'}
+                </button>
+                {isAM && <button type="button" className="mail-filter-option" aria-pressed={larpMode} onClick={() => updateLarp(!larpMode)}>
+                  <SlidersHorizontal size={16} aria-hidden="true" />Presentation mode
+                </button>}
+              </div>
+            </>}</WorkspaceFilters>
+          </div>
         </div>
-      </div>
+        <nav className="activity-filter-rail mail-segments mt-3 w-fit max-w-full" aria-label="Dashboard views">
+          {[['overview', 'Overview', Briefcase], ['performance', 'Sales performance', TrendingUp], ['customers', 'Customers & products', Users]].map(([id, label, Icon]) => (
+            <button type="button" key={id} aria-pressed={view === id} onClick={() => {setView(id);setDetail(null);}}>
+              <Icon size={14} aria-hidden="true" />{label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <div className="dash-mail-body space-y-4 sm:space-y-5">
 
       {/* ── Presentation-mode banner ─────────────────────────────────────────── */}
       {larpActive && (
@@ -2051,21 +2008,16 @@ export default function Dashboard() {
         </div>
       )}
 
-      <nav className="dash-tabs" aria-label="Dashboard views">
-        {[['overview', 'Overview'], ['performance', 'Sales performance'], ['customers', 'Customers & products']].map(([id, label]) => (
-          <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => {setView(id);setDetail(null);}}>{label}</button>
-        ))}
-      </nav>
-
       {view !== 'customers' && <>
         <div className="dash-report-heading">
-          <div><h2>{view === 'overview' ? 'Sales at a glance' : 'Sales performance'}</h2><p>{periodDates}<span className="block sm:inline"> · compared with {comparisonDates}</span></p></div>
-          <div className="flex items-center gap-2 flex-wrap">          <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
-</div>
+          <div><h2>{view === 'overview' ? 'Sales at a glance' : 'Sales performance'}</h2>
+            <p>{[rangeLabel, salesFilter !== 'all' ? salesFilter : null, privacy ? 'Figures hidden' : null].filter(Boolean).join(' · ')}</p></div>
+          <details className="dash-period-details">
+            <summary>Compare dates</summary><p>{periodDates}<br />vs {comparisonDates}</p>
+          </details>
         </div>
-      {/* ── Row 1 · KPI stat cards ───────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
+      <div className="dash-mail-stat-list">
+        <DashboardStatCard
           icon={DollarSign} label="Won revenue"
           raw={lM(analytics.acceptedValue)} format={fmtCompact}
           valueTitle={fmt$(lM(analytics.acceptedValue))}
@@ -2073,7 +2025,7 @@ export default function Dashboard() {
           caption={`${lI(analytics.acceptedCount)} accepted quotes`}
           onClick={() => setDetail(details.revenue)}
         />
-        <StatCard
+        <DashboardStatCard
           icon={BarChart2} label="Open quote value" delay={70}
           raw={lM(analytics.pipelineValue)} format={fmtCompact}
           valueTitle={fmt$(lM(analytics.pipelineValue))}
@@ -2088,7 +2040,7 @@ export default function Dashboard() {
           onClick={() => setDetail(details.pipeline)}
         />
         {view === 'performance' ? (
-        <StatCard
+        <DashboardStatCard
           icon={CheckCircle2} label="Quotes Won" delay={140}
           raw={lI(analytics.acceptedCount)} format={(v) => Math.round(v)}
           delta={<DeltaBadge current={analytics.acceptedCount} previous={analytics.acceptedCountPrev} />}
@@ -2097,7 +2049,7 @@ export default function Dashboard() {
           onClick={() => setDetail(details.won)}
         />
         ) : marginCard}
-        <StatCard
+        <DashboardStatCard
           icon={Percent} label="Win Rate" delay={210}
           {...(analytics.winRate !== null
             ? { raw: lW(analytics.winRate), format: (v) => `${v.toFixed(0)}%` }
@@ -2119,9 +2071,9 @@ export default function Dashboard() {
       </div>
 
       {/* ── Row 1b · Insight KPIs: margin, decision speed, repeat business ────── */}
-      {view === 'performance' && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {view === 'performance' && <div className="dash-mail-stat-list">
         {marginCard}
-        <StatCard
+        <DashboardStatCard
           icon={CalendarX} label="Lapsed" delay={100}
           raw={lM(analytics.lapsedValue)} format={fmtCompact}
           valueTitle={fmt$(lM(analytics.lapsedValue))}
@@ -2135,7 +2087,7 @@ export default function Dashboard() {
           // this card counted — not all 723 that have ever lapsed.
           onClick={() => setDetail(details.lapsed)}
         />
-        <StatCard
+        <DashboardStatCard
           icon={Timer} label="Days to Win" delay={120}
           {...(insights.medianDays !== null
             ? { raw: insights.medianDays, format: (v) => `${Math.round(v)}d` }
@@ -2154,7 +2106,7 @@ export default function Dashboard() {
             : 'no wins with dates in period'}
           onClick={() => setDetail(details.daysToWin)}
         />
-        <StatCard
+        <DashboardStatCard
           icon={Users} label="Repeat Revenue" delay={180}
           {...(insights.repeatPct !== null
             ? { raw: lW(insights.repeatPct), format: (v) => `${v.toFixed(0)}%` }
@@ -2168,7 +2120,12 @@ export default function Dashboard() {
 
       </>}
       {view === 'overview' && <>
-        <div className="dash-section-heading"><div><h2>Keep work moving</h2><p>Current open work · independent of the sales reporting period</p></div></div>
+        <div className="dash-section-heading flex flex-wrap items-center justify-between gap-2">
+          <div><h2>Keep work moving</h2><p>Current open work</p></div>
+          <button type="button" className="dash-mail-today" onClick={() => navigate('/today')}>
+            <CalendarDays size={15} aria-hidden="true" />Today’s work<ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </div>
         <div className="grid grid-cols-1 xl:grid-cols-[1.5fr_1fr] gap-5 items-start">
           <NeedsAttention jobs={jobs} quotes={quotes} customers={customers} navigate={navigate} infl={lI}/>
           <UpcomingAgenda items={agenda} jobs={jobs} customers={customers} navigate={navigate}/>
@@ -2328,8 +2285,8 @@ export default function Dashboard() {
 
       </>}
       {view === 'customers' && <>
-        <div className="dash-report-heading"><div><h2>Customers & products</h2><p>{periodDates} · customer ranking uses lifetime value</p></div><div className="flex gap-2 flex-wrap">          <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
-</div></div>
+        <div className="dash-report-heading"><div><h2>Customers &amp; products</h2>
+          <p>{rangeLabel} · customer ranking uses lifetime value</p></div></div>
       {/* ── Row 3 · Top products + Sales by category donut ───────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-up" style={{ animationDelay: '280ms' }}>
         <div className="lg:col-span-2 min-w-0">
@@ -2366,6 +2323,7 @@ export default function Dashboard() {
 
       </>}
 
+      </div>
     </div>
     </PrivacyCtx.Provider>
   );
