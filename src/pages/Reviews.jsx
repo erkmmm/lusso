@@ -1,3 +1,4 @@
+import { DashboardHeader } from '../components/WorkspaceDashboard';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -73,25 +74,20 @@ export default function Reviews() {
   const custName = (id) => customers.find(c => c.id === id)?.name || 'Customer';
 
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Google Reviews</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Ask happy customers at the right moment — one tap sends a personal SMS with your review link.
-        </p>
-      </div>
-
+    <div className="workspace-dashboard mail-workspace max-w-4xl">
+      <DashboardHeader title="Google Reviews" icon={Star} subtitle="Requests, reminders and reviews received" />
+      <div className="workspace-dashboard-body space-y-5">
       {/* Stats strip */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="workspace-kpi-list" style={{ '--kpi-columns': 3 }}>
         {[
           { label: 'Ready to ask', value: eligible.length, icon: Star },
           { label: 'Awaiting review', value: awaiting.length, icon: Clock },
           { label: 'Reviews received', value: requests.filter(r => r.reviewedAt).length, icon: CheckCircle2 },
         ].map(t => (
-          <Card key={t.label} className="p-4">
-            <t.icon size={15} className="text-amber-500" />
-            <div className="text-xl font-bold text-slate-900 mt-1.5">{t.value}</div>
-            <div className="text-xs text-slate-500 mt-0.5">{t.label}</div>
+          <Card key={t.label} className="workspace-kpi-row">
+            <span className="workspace-initial grid size-8 place-items-center"><t.icon size={15} aria-hidden="true" /></span>
+            <div className="min-w-0 flex-1 text-sm font-medium text-slate-800">{t.label}</div>
+            <div className="text-lg font-bold text-slate-900 tabular-nums">{t.value}</div>
           </Card>
         ))}
       </div>
@@ -198,6 +194,7 @@ export default function Reviews() {
           onClose={() => setDraft(null)}
         />
       )}
+      </div>
     </div>
   );
 }

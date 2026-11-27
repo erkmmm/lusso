@@ -1,0 +1,90 @@
+.workspace-dashboard {
+  --dash-link: #145c9b;
+  --dash-surface: #fff;
+  --dash-edge: #dce7f0;
+  --dash-tint: #f2f7fc;
+  --dash-canvas: #f4f7fb;
+  --dash-muted: #506480;
+  margin-inline: auto;
+  min-inline-size: 0;
+  background: var(--dash-canvas);
+}
+.dark .workspace-dashboard {
+  --dash-link: #9ed1ff;
+  --dash-surface: var(--surf-card, #1e2630);
+  --dash-edge: var(--bord-subtle, #364351);
+  --dash-tint: var(--muted, #273541);
+  --dash-canvas: transparent;
+  --dash-muted: var(--muted-foreground, #bdc7d2);
+}
+.workspace-dashboard-toolbar { display:flex; align-items:flex-start; justify-content:space-between; gap:.65rem; }
+.workspace-dashboard-header h1 { font-size:1.375rem; font-weight:700; line-height:1.15; margin:0; }
+.workspace-dashboard-subtitle { margin-top:.22rem; color:#e0edfa; font-size:.75rem; line-height:1.45; }
+.workspace-dashboard-actions { display:flex; align-items:center; gap:.35rem; flex:none; }
+.workspace-dashboard-views {
+  display:flex; width:fit-content; max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain;
+  margin-top:.75rem; scrollbar-width:thin; scrollbar-color:#92bbdd transparent;
+}
+.workspace-dashboard-views > button { flex:none; white-space:nowrap; }
+.workspace-dashboard-body { min-inline-size:0; padding:.9rem .85rem 1.5rem; }
+.workspace-dashboard-body .lusso-card {
+  background-color: var(--dash-surface);
+  border-color: var(--dash-edge);
+  box-shadow: none;
+  min-inline-size: 0;
+}
+.workspace-dashboard-body .lusso-card > :first-child.border-b:not(button) {
+  background-color: var(--dash-tint);
+  border-color: var(--dash-edge);
+  border-start-start-radius: inherit; border-start-end-radius: inherit;
+}
+.workspace-dashboard-body .lusso-card :is(h2,h3) > svg { color:var(--dash-link); }
+.workspace-dashboard-body .workspace-text-link { color:var(--dash-link); }
+.workspace-dashboard-body .workspace-text-link:hover { text-decoration:underline; }
+.workspace-dashboard-body .workspace-initial { border-radius:50%; background:var(--dash-tint); color:var(--dash-link); }
+.workspace-dashboard-body .workspace-initial > span { color:inherit; }
+.workspace-dashboard-body .workspace-meter { background:#247bbd; }
+.workspace-dashboard-body .workspace-meter:hover { background:#145c9b; }
+.workspace-dashboard-body .workspace-kpi-list {
+  display:grid; grid-template-columns:1fr; background:var(--dash-surface);
+  border:1px solid var(--dash-edge); border-radius:.8rem;
+}
+.workspace-dashboard-body .workspace-kpi-list > .lusso-card {
+  border:0; border-radius:0; background:transparent; box-shadow:none;
+}
+.workspace-dashboard-body .workspace-kpi-list > .lusso-card:not(:first-child) { border-top:1px solid var(--dash-edge); }
+.workspace-dashboard-control {
+  border:1px solid var(--dash-edge); border-radius:.65rem; background:var(--dash-surface); color:inherit;
+}
+.workspace-dashboard-control:focus-visible, .workspace-dashboard-body :is(button,a,select):focus-visible {
+  outline:2px solid var(--dash-link); outline-offset:2px;
+}
+.workspace-dashboard-header select:focus-visible { outline:2px solid #145c9b; outline-offset:1px; }
+.workspace-dashboard-body .workspace-dashboard-legend { display:flex; flex-wrap:wrap; gap:.6rem; }
+.workspace-dashboard-active { background:var(--dash-tint); color:var(--dash-link); font-weight:700; }
+
+@media (max-width: 359px) {
+  .workspace-dashboard-header { padding-inline:.75rem; }
+  .workspace-dashboard-actions .mail-header-button { padding-inline:.45rem; }
+}
+@media (min-width: 640px) {
+  .workspace-dashboard { padding:.9rem 1.25rem; border-radius:.9rem; }
+  .workspace-dashboard-header { border-radius:.9rem; }
+  .workspace-dashboard-body { padding-inline:0; }
+  .workspace-dashboard-body .workspace-kpi-list { grid-template-columns:repeat(var(--kpi-columns, 4), minmax(0,1fr)); }
+  .workspace-dashboard-body .workspace-kpi-list > .lusso-card:not(:first-child) { border-top:0; border-inline-start:1px solid var(--dash-edge); }
+}
+.workspace-dashboard-body .workspace-kpi-row {
+  display:flex; align-items:center; gap:.65rem; padding:.6rem .8rem;
+}
+.workspace-dashboard-views[data-fixed] { overflow:visible; }
+@media (max-width: 639px) {
+  .workspace-dashboard-views[data-fixed] { width:100%; }
+  .workspace-dashboard-views[data-fixed] > button { flex:1 1 auto; justify-content:center; padding-inline:.4rem; }
+}
+@media (max-width: 379px) {
+  .workspace-dashboard-views[data-fixed] > button > svg { display:none; }
+}
+@media (max-width: 379px) {
+  .lusso-dashboard .workspace-dashboard-toolbar .mail-title-icon { display:none; }
+}

@@ -1,3 +1,4 @@
+import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -177,61 +178,42 @@ export default function InstallationCalendar() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4">
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Calendar</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            {filteredInstalls.length} install{filteredInstalls.length !== 1 ? 's' : ''}
-            {calendarEvents.length > 0 && ` · ${calendarEvents.length} event${calendarEvents.length !== 1 ? 's' : ''}`}
-          </p>
-        </div>
-        <button
-          onClick={() => { setNewEventDate(new Date()); setShowNewEventModal(true); }}
-          className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
-        >
-          <Plus size={16} /> New Entry
-        </button>
-      </div>
-
+    <div className="workspace-dashboard mail-workspace max-w-7xl">
+      <DashboardHeader title="Calendar" icon={CalendarDays}
+        subtitle={`${filteredInstalls.length} install${filteredInstalls.length !== 1 ? 's' : ''}${calendarEvents.length ? ` · ${calendarEvents.length} event${calendarEvents.length !== 1 ? 's' : ''}` : ''}`}
+        actions={<button type="button" className="mail-header-button" onClick={() => { setNewEventDate(new Date()); setShowNewEventModal(true); }}>
+          <Plus size={16} aria-hidden="true" />New entry
+        </button>}>
+        <DashboardViews label="Calendar view" value={view} onChange={setView}
+          views={VIEW_MODES.map(mode => [mode, mode])} />
+      </DashboardHeader>
+      <div className="workspace-dashboard-body space-y-4">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         {/* Nav */}
         <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1">
-          <button onClick={() => nav(-1)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 transition-colors">
+          <button aria-label="Previous period" onClick={() => nav(-1)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 transition-colors">
             <ChevronLeft size={16} />
           </button>
           <span className="px-2 text-sm font-semibold text-slate-800 min-w-[160px] text-center">{title}</span>
-          <button onClick={() => nav(1)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 transition-colors">
+          <button aria-label="Next period" onClick={() => nav(1)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 transition-colors">
             <ChevronRight size={16} />
           </button>
         </div>
         <button onClick={() => setCurrent(new Date())}
-          className="text-xs font-medium px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50">
+          className="workspace-dashboard-control px-3 py-2 text-xs font-medium hover:bg-slate-50">
           Today
         </button>
 
-        {/* View mode */}
-        <div className="flex gap-1 bg-white border border-slate-200 rounded-lg p-1 ml-auto">
-          {VIEW_MODES.map(m => (
-            <button key={m} onClick={() => setView(m)}
-              className={`text-xs font-medium px-3 py-1.5 rounded-md transition-colors ${view === m ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-              {m}
-            </button>
-          ))}
-        </div>
-
         {/* Installer filter */}
-        <select value={filterInstaller} onChange={e => setFilterInstaller(e.target.value)}
-          className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
+        <select aria-label="Installer" value={filterInstaller} onChange={e => setFilterInstaller(e.target.value)}
+          className="workspace-dashboard-control max-w-full px-3 py-2 text-xs">
           <option value="">All installers</option>
           {installers.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
         </select>
 
-        <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-          className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
+        <select aria-label="Installation status" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
+          className="workspace-dashboard-control max-w-full px-3 py-2 text-xs">
           <option value="">All statuses</option>
           {['Draft','Sent','Accepted','Declined','Completed','Rescheduled','Cancelled'].map(s => (
             <option key={s} value={s}>{s}</option>
@@ -240,7 +222,7 @@ export default function InstallationCalendar() {
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap gap-3">
+      <div className="workspace-dashboard-legend">
         {Object.entries(STATUS_DOT).slice(0,5).map(([s, cls]) => (
           <div key={s} className="flex items-center gap-1.5 text-xs text-slate-500">
             <div className={`w-2.5 h-2.5 rounded-full ${cls}`} />
@@ -635,6 +617,7 @@ export default function InstallationCalendar() {
           onClose={() => { setShowNewEventModal(false); setNewEventDate(null); setNewEventJob(null); setEditingEvent(null); }}
         />
       )}
+      </div>
     </div>
   );
 }

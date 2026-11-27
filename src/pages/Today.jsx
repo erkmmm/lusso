@@ -1,3 +1,4 @@
+import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import {reportingQuotes} from '../lib/quoteVersions';
 import {groupTodayByJob, prioritiseToday, projectReminderFilter, readStartPage} from '../lib/workflowOverview';
 import {useAuth} from '../contexts/AuthContext';
@@ -328,21 +329,18 @@ export default function Today() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <ListChecks size={22} className="text-amber-500" /> Today
-        </h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          {format(new Date(), 'EEEE d MMMM')} · {total === 0 ? 'nothing waiting' :
-            `${total} thing${total === 1 ? '' : 's'} want${total === 1 ? 's' : ''} your attention`}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex rounded-lg border border-slate-200 bg-white p-1" aria-label="Today list view">{[['priority','Priority list'],['categories','By category']].map(([value,label])=><button key={value} aria-pressed={listView===value} onClick={()=>setListView(value)} className={`rounded-md px-3 py-2 text-xs font-medium ${listView===value?'bg-amber-50 text-amber-800':'text-slate-500'}`}>{label}</button>)}</div>
-        <label className="flex items-center gap-2 text-xs text-slate-500">Start the app on<select aria-label="App starting page" value={startPage} onChange={e=>{setStartPage(e.target.value);try{localStorage.setItem(`lusso.start-page:${user?.id}`,e.target.value);}catch{/* private mode */}}} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"><option value="dashboard">Dashboard</option><option value="today">Today</option></select></label>
-      </div>
+    <div className="workspace-dashboard mail-workspace max-w-4xl">
+      <DashboardHeader title="Today" icon={ListChecks}
+        subtitle={`${format(new Date(), 'EEEE d MMMM')} · ${total === 0 ? 'Nothing waiting' : `${total} item${total === 1 ? '' : 's'} to review`}`}>
+        <DashboardViews label="Today list view" value={listView} onChange={setListView}
+          views={[[ 'priority', 'Priority list' ], [ 'categories', 'By category' ]]} />
+      </DashboardHeader>
+      <div className="workspace-dashboard-body space-y-5">
+      <label className="flex items-center gap-2 text-xs text-slate-600">Start the app on
+        <select aria-label="App starting page" value={startPage} onChange={e=>{setStartPage(e.target.value);try{localStorage.setItem(`lusso.start-page:${user?.id}`,e.target.value);}catch{/* private mode */}}} className="workspace-dashboard-control px-2 py-1.5 text-sm">
+          <option value="dashboard">Dashboard</option><option value="today">Today</option>
+        </select>
+      </label>
 
       {sections.length === 0 ? (
         <Card className="px-5 py-12 text-center">
@@ -378,7 +376,7 @@ export default function Today() {
                           {item.title !== job?.name && <span className="mt-0.5 block text-sm font-medium text-slate-900">{item.title}</span>}
                           {details && <span className={`mt-0.5 block text-xs ${item.urgent ? 'text-red-600' : 'text-slate-500'}`}>{details}</span>}
                         </span>
-                        <span className="max-w-28 shrink-0 text-right text-xs font-medium text-amber-700">{item.action}</span>
+                        <span className="max-w-28 shrink-0 text-right text-xs font-medium workspace-text-link">{item.action}</span>
                         <ChevronRight size={14} className="shrink-0 text-slate-400" aria-hidden="true"/>
                       </button>;
                     })}
@@ -387,7 +385,7 @@ export default function Today() {
               </ul>
               {priorityGroups.length > visibleCount && (
                 <button type="button" onClick={() => setVisibleCount(n => n + 20)}
-                  className="w-full border-t border-slate-100 py-3 text-sm font-medium text-amber-700">
+                  className="w-full border-t border-slate-100 py-3 workspace-text-link text-sm font-medium">
                   Show more ({priorityGroups.length - visibleCount} remaining)
                 </button>
               )}
@@ -395,7 +393,7 @@ export default function Today() {
           )}
           {listView==='categories' && <>
           {/* Jump strip — the same counts the 7am push quoted. */}
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+          <div className="flex w-fit max-w-full gap-2 overflow-x-auto pb-1">
             {sections.map(s => (
               <button key={s.key} type="button" onClick={() => jumpTo(s.key)}
                 className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-full border border-slate-200 bg-white text-slate-600 whitespace-nowrap flex-shrink-0 hover:border-slate-300">
@@ -445,6 +443,7 @@ export default function Today() {
         <Sun size={11} className="text-amber-400" />
         This is what the 7am brief counts. Turn it off in Settings → Notifications.
       </p>
+      </div>
     </div>
   );
 }

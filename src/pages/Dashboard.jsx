@@ -1,3 +1,4 @@
+import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useActivityFeed } from '../hooks/useActivityFeed';
@@ -49,8 +50,8 @@ import { summariseLeadSources, sourceStyle } from '../lib/leadSource';
 import { useWebLeads } from '../hooks/useWebLeads';
 import { quoteSelectedIds } from '../lib/quoteSelection';
 
-// Chart accent follows the active colour theme (Apex emerald by default).
-const ACCENT = 'var(--brand-500)';
+// Report charts use the workspace blue; semantic series retain their own colours.
+const ACCENT = 'var(--dash-link, #247bbd)';
 const LARP_KEY = 'lusso_larp_mode';
 
 function loadLarp() {
@@ -216,7 +217,7 @@ function DateRangeSelect({ value, onChange, years = [] }) {
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
-        aria-label="Sales reporting period" className="w-full appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2.5 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
+        data-workspace-initial-focus aria-label="Sales reporting period" className="w-full appearance-none text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 rounded-lg pl-3 pr-7 py-2.5 border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
       >
         {DATE_RANGE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
         {years.length > 0 && (
@@ -633,7 +634,7 @@ function TopProducts({ products, lM, lI }) {
                 </div>
                 <div className="mt-1.5 flex items-center gap-2">
                   <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden flex-1">
-                    <div className="h-full rounded-full bg-amber-400" style={{ width: `${(p.revenue / maxRev) * 100}%` }} />
+                    <div className="h-full rounded-full workspace-meter" style={{ width: `${(p.revenue / maxRev) * 100}%` }} />
                   </div>
                   <span className="text-xs text-slate-400 tabular-nums flex-shrink-0">{lI(p.units)} unit{lI(p.units) !== 1 ? 's' : ''}</span>
                 </div>
@@ -686,7 +687,7 @@ function TopProducts({ products, lM, lI }) {
                     <td className="px-5 py-3 text-right font-medium text-slate-800 tabular-nums"><Fig>{fmtCompact(lM(p.revenue))}</Fig></td>
                     <td className="px-5 py-3">
                       <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden w-full min-w-16">
-                        <div className="h-full rounded-full bg-amber-400" style={{ width: `${(p.revenue / maxRev) * 100}%` }} />
+                        <div className="h-full rounded-full workspace-meter" style={{ width: `${(p.revenue / maxRev) * 100}%` }} />
                       </div>
                     </td>
                   </tr>
@@ -731,7 +732,7 @@ function RecentQuotes({ quotes, customers, navigate, lM }) {
         <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
           <FileText size={15} className="text-amber-500" /> Recent Quotes
         </h2>
-        <button onClick={() => navigate('/jobs')} className="text-xs text-amber-600 hover:underline flex items-center gap-1">
+        <button onClick={() => navigate('/jobs')} className="workspace-text-link text-xs hover:underline flex items-center gap-1">
           View all <ArrowRight size={12} />
         </button>
       </div>
@@ -823,7 +824,7 @@ function TopSalesReps({ reps, lM, lI, lW }) {
         {reps.map((r, i) => (
           <div key={r.name} className="flex items-center gap-3 px-5 py-3">
             <span className="w-5 text-xs font-semibold text-slate-400 tabular-nums">{i + 1}</span>
-            <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
+            <div className="workspace-initial w-8 h-8 flex items-center justify-center flex-shrink-0">
               <span className="text-amber-700 font-bold text-xs">
                 {r.name.split(' ').map(w => w[0]).slice(0, 2).join('')}
               </span>
@@ -1001,7 +1002,7 @@ function DecisionTime({ insights, lI }) {
             <div key={label} className="flex items-center gap-3">
               <span className="text-xs text-slate-500 w-20 flex-shrink-0">{label}</span>
               <div className="h-2 rounded-full bg-slate-100 overflow-hidden flex-1">
-                <div className="h-full rounded-full bg-amber-400" style={{ width: `${(n / maxBucket) * 100}%` }} />
+                <div className="h-full rounded-full workspace-meter" style={{ width: `${(n / maxBucket) * 100}%` }} />
               </div>
               <span className="text-xs text-slate-600 tabular-nums w-8 text-right">{lI(n)}</span>
             </div>
@@ -1037,7 +1038,7 @@ function Seasonality({ data, lM }) {
           {data.avg.map((v, i) => (
             <div key={i} className="flex-1 flex flex-col items-center gap-1 min-w-0" title={fmt$(lM(v))}>
               <div className="w-full flex items-end h-full">
-                <div className="w-full bg-amber-400 hover:bg-amber-500 rounded-t transition-colors" style={{ height: `${Math.max(2, (v / max) * 100)}%` }} />
+                <div className="w-full workspace-meter rounded-t transition-colors" style={{ height: `${Math.max(2, (v / max) * 100)}%` }} />
               </div>
               <span className="text-[10px] text-slate-400">{MONTHS[i]}</span>
             </div>
@@ -1114,7 +1115,7 @@ function LeadSources({ summary, loading, navigate, lI }) {
         </div>
         <button
           onClick={openInbox}
-          className="text-xs text-amber-600 hover:underline flex items-center gap-1 flex-shrink-0"
+          className="workspace-text-link text-xs hover:underline flex items-center gap-1 flex-shrink-0"
         >
           View leads <ArrowRight size={12} />
         </button>
@@ -1219,7 +1220,7 @@ function ActiveWork({ work, navigate, lI }) {
     <div className="dash-card-heading"><div><h2>Active projects</h2><p><Fig>{lI(work.total)}</Fig> in progress · completed work excluded</p></div><button className="dash-text-link" onClick={() => navigate('/jobs')}>View projects <ArrowRight size={13}/></button></div>
     <div className="px-5 py-3 space-y-1">
       {work.stages.map(s => <button key={s.key} aria-expanded={selected === s.key} onClick={() => setSelected(selected === s.key ? null : s.key)} className={`dash-stage ${selected === s.key ? 'is-selected' : ''}`}>
-        <span className="text-xs text-slate-600 w-28 shrink-0 text-left">{s.label}</span><span className="h-1.5 bg-slate-100 flex-1 rounded-full overflow-hidden"><span className="block h-full rounded-full bg-amber-600" style={{width:`${s.jobs.length/max*100}%`}}/></span><span className="text-sm font-semibold text-slate-800 w-7 text-right"><Fig>{lI(s.jobs.length)}</Fig></span>
+        <span className="text-xs text-slate-600 w-28 shrink-0 text-left">{s.label}</span><span className="h-1.5 bg-slate-100 flex-1 rounded-full overflow-hidden"><span className="block h-full rounded-full workspace-meter" style={{width:`${s.jobs.length/max*100}%`}}/></span><span className="text-sm font-semibold text-slate-800 w-7 text-right"><Fig>{lI(s.jobs.length)}</Fig></span>
       </button>)}
     </div>
     {stage && <div className="border-t border-slate-100 px-5 py-3"><p className="dash-eyebrow mb-2">{stage.label}</p>{stage.jobs.length ? <ul className="divide-y divide-slate-100">{stage.jobs.map(j => <li key={j.id}><button className="w-full text-left flex items-center gap-2 py-2 text-xs text-slate-700" onClick={() => navigate(`/jobs/${j.id}`)}><span className="flex-1 min-w-0 truncate">{j.jobNumber} · {j.title || 'Project'}</span><ArrowRight size={12}/></button></li>)}</ul> : <p className="text-xs text-slate-500 py-2">No projects at this stage.</p>}</div>}
@@ -1943,24 +1944,17 @@ export default function Dashboard() {
   return (
     <PrivacyCtx.Provider value={privacy}>
     <StatDetail card={detail} onClose={() => setDetail(null)} />
-    <div className="lusso-dashboard mail-workspace max-w-[1440px]">
+    <div className="lusso-dashboard workspace-dashboard mail-workspace max-w-[1440px]">
 
-      <header className="mail-workspace-header dash-mail-header">
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <div className="mail-header-title">
-            <span className="mail-title-icon"><BarChart2 size={18} aria-hidden="true" /></span>
-            <div className="min-w-0">
-              <p className="dash-mail-date">{format(new Date(), 'EEEE, d MMMM')}</p>
-              <h1 className="text-2xl font-bold">Dashboard</h1>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+      <DashboardHeader title="Dashboard" icon={BarChart2}
+        subtitle={format(new Date(), 'EEEE, d MMMM')}
+        actions={<>
             <button type="button" onClick={() => updatePrivacy(!privacy)} aria-pressed={privacy}
               aria-label={privacy ? 'Show figures' : 'Hide figures'} title={privacy ? 'Show figures' : 'Hide figures'}
               className="mail-header-button">
               {privacy ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
             </button>
-            <WorkspaceFilters active={salesFilter !== 'all'}>{close => <>
+            <WorkspaceFilters label="Report options" icon={SlidersHorizontal} activeLabel="Salesperson selected" active={salesFilter !== 'all'}>{close => <>
               <div className="space-y-2 px-2 py-2">
                 <p className="text-xs font-semibold text-slate-700">Reporting period</p>
                 <DateRangeSelect value={globalRange} onChange={setGlobalRange} years={quoteYears} />
@@ -1983,17 +1977,11 @@ export default function Dashboard() {
                 </button>}
               </div>
             </>}</WorkspaceFilters>
-          </div>
-        </div>
-        <nav className="activity-filter-rail mail-segments mt-3 w-fit max-w-full" aria-label="Dashboard views">
-          {[['overview', 'Overview', Briefcase], ['performance', 'Sales performance', TrendingUp], ['customers', 'Customers & products', Users]].map(([id, label, Icon]) => (
-            <button type="button" key={id} aria-pressed={view === id} onClick={() => {setView(id);setDetail(null);}}>
-              <Icon size={14} aria-hidden="true" />{label}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <div className="dash-mail-body space-y-4 sm:space-y-5">
+        </>}>
+        <DashboardViews fixed label="Dashboard views" value={view} onChange={id => { setView(id); setDetail(null); }}
+          views={[[ 'overview', 'Overview', Briefcase ], [ 'performance', 'Sales', TrendingUp ], [ 'customers', 'Customers & products', Users ]]} />
+      </DashboardHeader>
+      <div className="workspace-dashboard-body space-y-4 sm:space-y-5">
 
       {/* ── Presentation-mode banner ─────────────────────────────────────────── */}
       {larpActive && (
@@ -2122,7 +2110,7 @@ export default function Dashboard() {
       {view === 'overview' && <>
         <div className="dash-section-heading flex flex-wrap items-center justify-between gap-2">
           <div><h2>Keep work moving</h2><p>Current open work</p></div>
-          <button type="button" className="dash-mail-today" onClick={() => navigate('/today')}>
+          <button type="button" className="dash-mail-today workspace-text-link" onClick={() => navigate('/today')}>
             <CalendarDays size={15} aria-hidden="true" />Today’s work<ArrowRight size={14} aria-hidden="true" />
           </button>
         </div>
@@ -2188,7 +2176,7 @@ export default function Dashboard() {
           className="lg:col-span-2 min-w-0 overflow-hidden"
           bodyClass=""
           id="recentjobs" collapse={collapse} title="Recent projects" defaultOpen={false}
-          actions={<button onClick={() => navigate('/jobs')} className="text-xs text-amber-600 hover:underline flex items-center gap-1">View all <ArrowRight size={12} /></button>}
+          actions={<button onClick={() => navigate('/jobs')} className="workspace-text-link text-xs hover:underline flex items-center gap-1">View all <ArrowRight size={12} /></button>}
         >
           {/* Phone: stacked rows — no sideways scrolling */}
           <div className="sm:hidden divide-y divide-slate-50">
@@ -2200,7 +2188,7 @@ export default function Dashboard() {
                   onClick={() => navigate(`/jobs/${job.id}`)}
                   className="w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors flex items-center gap-3"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
+                  <div className="workspace-initial w-8 h-8 flex items-center justify-center flex-shrink-0">
                     <span className="text-amber-700 font-bold text-xs">{cust?.name?.charAt(0) || 'J'}</span>
                   </div>
                   <div className="flex-1 min-w-0">
@@ -2239,7 +2227,7 @@ export default function Dashboard() {
                     >
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
+                          <div className="workspace-initial w-8 h-8 flex items-center justify-center flex-shrink-0">
                             <span className="text-amber-700 font-bold text-xs">{cust?.name?.charAt(0) || 'J'}</span>
                           </div>
                           <span className="font-medium text-slate-800 truncate">{cust?.name || 'Customer'}</span>
@@ -2265,7 +2253,7 @@ export default function Dashboard() {
           className="min-w-0"
           bodyClass=""
           id="activity" collapse={collapse} title="Recent activity" defaultOpen
-          actions={<Link to="/activity" className="mr-4 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50">View all activity</Link>}
+          actions={<Link to="/activity" className="mr-4 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-semibold workspace-text-link hover:bg-slate-50">View all activity</Link>}
         >
           <DashboardActivity />
         </CollapsibleSection>

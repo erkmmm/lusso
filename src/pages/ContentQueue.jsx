@@ -11,6 +11,7 @@
  * Hence one button, not two: publish now. Everything else is a readout.
  */
 
+import { DashboardHeader } from '../components/WorkspaceDashboard';
 import { useEffect, useState } from 'react';
 import { FileStack, AlertTriangle, RefreshCw, Send, Info, PenLine, Loader2, Clock, Plus, X, Eye, Wand2, ImageOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -189,24 +190,15 @@ export default function ContentQueue() {
   const pendingEdit = editRequests?.find(e => e.file === preview?.filename);
 
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <FileStack size={22} className="text-amber-500" /> Content
-        </h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Pages waiting to go live on lusso.com.au
-        </p>
-      </div>
-
+    <div className="workspace-dashboard mail-workspace max-w-4xl">
+      <DashboardHeader title="Content queue" icon={FileStack} subtitle="Pages waiting to go live on lusso.com.au"
+        actions={<button type="button" onClick={refresh} disabled={loading} className="mail-header-button">
+          <RefreshCw size={15} aria-hidden="true" className={loading ? 'animate-spin' : ''} />Refresh
+        </button>} />
+      <div className="workspace-dashboard-body space-y-5">
       <Card className="px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-sm font-semibold text-slate-800">Queue depth</h2>
-          <button onClick={refresh} disabled={loading}
-            className="text-slate-400 hover:text-slate-600 disabled:opacity-40"
-            aria-label="Refresh">
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          </button>
         </div>
 
         {loading && <p className="mt-2 text-sm text-slate-400">Checking…</p>}
@@ -505,6 +497,7 @@ export default function ContentQueue() {
           drip sends it — which is why a week’s buffer is the target, not a month’s.
         </p>
       </Card>
+      </div>
     </div>
   );
 }

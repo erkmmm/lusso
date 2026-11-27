@@ -17,6 +17,7 @@
 //     were estimates; whoever tracks a real fortnight corrects them here and
 //     every number, headline included, moves with them.
 
+import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Gauge, CheckCircle2, Circle, Loader2, RefreshCw, ChevronDown, Sliders,
@@ -370,61 +371,23 @@ export default function GrowthPlan() {
   const total = done + (sb?.tasks?.open ?? 0);
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
-
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Growth plan</h1>
-          {/* The ceiling is read from the scoreboard, never written in prose.
-              It moves whenever the assumptions below are edited, and a headline
-              that disagrees with the gauge underneath it discredits both. */}
-          <p className="text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Your sales results, appointment capacity and next steps in one place. Your current settings allow an estimated{' '}
-            <strong className="text-slate-700 tabular-nums">{m?.ceiling ?? '—'}</strong> measure appointments per week.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="text-right">
-            <div className="text-sm font-semibold tabular-nums text-slate-900">{done} of {total}</div>
-            <div className="text-xs text-slate-500">tasks complete</div>
-          </div>
-          <button
-            onClick={load}
-            className="inline-flex items-center gap-1.5 text-sm text-slate-600 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50"
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
-        </div>
-      </div>
-
-      {/* Four views, one page. The plan is the default because it is what the
-          page is for; the other three are the evidence behind its three
-          biggest line items and each loads its own data on first open. */}
-      <div className="flex gap-1 border-b border-slate-200 -mb-1 overflow-x-auto">
-        {TABS.map(t => {
-          const on = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                on ? 'border-amber-500 text-slate-900 font-medium'
-                   : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-            >
-              <t.icon size={14} /> {t.label}
-            </button>
-          );
-        })}
-      </div>
-
+    <div className="workspace-dashboard mail-workspace max-w-6xl">
+      <DashboardHeader title="Growth plan" icon={Gauge} subtitle={`${done} of ${total} tasks complete`}
+        actions={<button type="button" onClick={load} className="mail-header-button"><RefreshCw size={15} aria-hidden="true" />Refresh</button>}>
+        <DashboardViews label="Growth plan views" value={tab} onChange={setTab}
+          views={TABS.map(t => [t.key, t.label, t.icon])} />
+      </DashboardHeader>
+      <div className="workspace-dashboard-body space-y-5">
       {tab === 'trade'     && <TradePanel />}
       {tab === 'ads'       && <AdsPanel />}
       {tab === 'territory' && <TerritoryPanel />}
 
       {tab === 'plan' && <>
+      <p className="text-sm text-slate-600">Your current settings allow an estimated{' '}
+        <strong className="tabular-nums">{m?.ceiling ?? '—'}</strong> measure appointments per week.</p>
       <CapacityGauge m={m} revenue={sb?.revenue} />
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="workspace-kpi-list">
         <Kpi label="Quote acceptance rate" value={pct(sb?.close_rate)}
              sub="Share accepted · quotes created 90 days to 15 months ago." />
         <Kpi label="Average accepted quote" value={money(sb?.avg_won)}
@@ -552,6 +515,7 @@ export default function GrowthPlan() {
         </div>
       </div>
       </>}
+      </div>
     </div>
   );
 }

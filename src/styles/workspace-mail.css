@@ -1,4 +1,4 @@
-/* Activity + Inbox only. A shared, compact toolbar and mail-list rhythm. */
+/* Shared compact workspace toolbar, with Activity and Inbox lists. */
 .mail-workspace {
   --mail-accent: #145c9b;
   --mail-deep: #104679;

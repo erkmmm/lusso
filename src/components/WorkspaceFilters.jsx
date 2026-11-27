@@ -2,15 +2,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ListFilter } from 'lucide-react';
 import '../styles/workspace-mail.css';
 
-export function WorkspaceFilters({ label = 'Filter', children, active }) {
+export function WorkspaceFilters({ label = 'Filter', icon: Icon = ListFilter, activeLabel = 'Filter active', children, active }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const button = useRef(null);
   const id = useId();
   useEffect(() => {
     if (!open) return;
+    const initial = ref.current?.querySelector('[data-workspace-initial-focus]');
     const selected = ref.current?.querySelector('.mail-filter-option[aria-pressed="true"]');
-    (selected || ref.current?.querySelector('.mail-filter-option'))?.focus({ preventScroll: true });
+    (initial || selected || ref.current?.querySelector('.mail-filter-option'))?.focus({ preventScroll: true });
     const dismiss = event => { if (!ref.current?.contains(event.target)) setOpen(false); };
     const escape = event => {
       if (event.key === 'Escape') {
@@ -31,12 +32,12 @@ export function WorkspaceFilters({ label = 'Filter', children, active }) {
   }, [open]);
   const close = () => setOpen(false);
   return <div ref={ref} className="mail-filter-anchor">
-    <button ref={button} type="button" className="mail-header-button" aria-expanded={open} aria-controls={id}
+    <button ref={button} type="button" className="mail-header-button" aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => setOpen(x => !x)}>
-      <ListFilter size={17} aria-hidden="true" /><span>{label}</span>
-      {active && <i className="mail-filter-dot" role="img" aria-label="Filter active" />}
+      <Icon size={17} aria-hidden="true" /><span>{label}</span>
+      {active && <i className="mail-filter-dot" role="img" aria-label={activeLabel} />}
     </button>
-    {open && <div id={id} role="group" aria-label="Filter options" className="mail-filter-popover">{children(close)}</div>}
+    {open && <div id={id} role="group" aria-label={label === "Filter" ? "Filter options" : label} className="mail-filter-popover">{children(close)}</div>}
   </div>;
 }
 

@@ -52,15 +52,9 @@
   .lusso-dashboard *, .lusso-dashboard *::before, .lusso-dashboard *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 }
 
-/* Outlook-inspired workspace structure attached to the dashboard only. */
-.lusso-dashboard.mail-workspace { margin-inline:auto; }
-.dash-mail-header { border-radius:0; }
-.dash-mail-date { font-size: .69rem; font-weight: 550; color: #d9eafa; }
-.dash-mail-header .mail-segments { margin-top:.7rem; }
-.dash-mail-body { padding: .7rem .85rem 1.5rem; }
-.dash-mail-body .dash-report-heading { align-items: baseline; gap:.45rem; }
-.dash-mail-body .dash-report-heading > div:first-child { min-width:0; width:auto; }
-.dash-mail-body .dash-report-heading p { margin-top: .1rem; }
+.workspace-dashboard-body .dash-report-heading { align-items: baseline; gap:.45rem; }
+.workspace-dashboard-body .dash-report-heading > div:first-child { min-width:0; width:auto; }
+.workspace-dashboard-body .dash-report-heading p { margin-top: .1rem; }
 .dash-period-details { color:var(--muted-foreground); font-size:.72rem; }
 .dash-period-details summary { cursor:pointer; color:var(--card-foreground); min-height:1.6rem; }
 .dash-period-details p { font-variant-numeric:tabular-nums; }
@@ -87,9 +81,6 @@
 .dash-mail-today { display:inline-flex; align-items:center; gap:.4rem; min-height:2rem; color:var(--brand-700); font-size:.75rem; font-weight:650; }
 .dash-mail-today:hover { text-decoration:underline; }
 @media (min-width:640px) {
-  .lusso-dashboard.mail-workspace { padding:.9rem 1.25rem; }
-  .dash-mail-header { border-radius:.9rem; }
-  .dash-mail-body { padding:.8rem 0 1rem; }
   .dash-mail-stat-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .dash-mail-stat { min-height:3.7rem; border-radius:0 !important; }
   .dash-mail-stat:nth-child(2) { border-top:0; }

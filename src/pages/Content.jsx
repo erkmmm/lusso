@@ -1,3 +1,4 @@
+import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 /**
  * Content — the whole pipeline on one page.
  *
@@ -274,21 +275,13 @@ export default function Content() {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <FileStack size={22} className="text-amber-500" /> Content
-          </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Write it, read it, change it, and decide when it goes out.
-          </p>
-        </div>
-        <button onClick={load} aria-label="Refresh" className="mt-1 text-slate-400 hover:text-slate-600">
-          <RefreshCw size={16} />
-        </button>
-      </div>
-
+    <div className="workspace-dashboard mail-workspace max-w-6xl">
+      <DashboardHeader title="Content" icon={FileStack} subtitle="Drafts, publishing and schedules"
+        actions={<button type="button" onClick={load} className="mail-header-button"><RefreshCw size={15} aria-hidden="true" />Refresh</button>}>
+        <DashboardViews label="Content views" value={tab} onChange={setTab}
+          views={TABS.map(t => [t.id, t.label, t.Icon])} />
+      </DashboardHeader>
+      <div className="workspace-dashboard-body space-y-5">
       {error && (
         <Card className="px-5 py-4 flex items-center gap-2 text-sm text-rose-600">
           <AlertTriangle size={15} /> {error}
@@ -296,7 +289,7 @@ export default function Content() {
       )}
 
       {/* ── The numbers ────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="workspace-kpi-list">
         <Stat label="Days of content" value={posts === null ? '—' : daysLeft}
           hint={`${rate}/day`} warn={posts !== null && daysLeft < (cfg?.low_water_days ?? 2)} />
         <Stat label="Waiting to publish" value={posts === null ? '—' : totalWaiting}
@@ -335,17 +328,6 @@ export default function Content() {
         )}
       </Card>
 
-      {/* ── Tabs ───────────────────────────────────────────────────────── */}
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200">
-        {TABS.map(({ id, label, Icon }) => (
-          <button key={id} onClick={() => setTab(id)}
-            className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium ${
-              tab === id ? 'border-amber-500 text-amber-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-            <Icon size={14} /> {label}
-          </button>
-        ))}
-      </div>
-
       {tab === 'queue' && (
         <QueueTab posts={posts} drafts={drafts} upcoming={upcoming} failed={failed} live={live}
           onOpen={(p) => { setOpen(p); setEdit(null); }} onApprove={approve}
@@ -368,6 +350,7 @@ export default function Content() {
           onClose={() => { setOpen(null); setEdit(null); setInstruction(''); }}
           onDelete={() => remove(open)} />
       )}
+      </div>
     </div>
   );
 }

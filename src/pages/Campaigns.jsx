@@ -1,3 +1,4 @@
+import { DashboardHeader } from '../components/WorkspaceDashboard';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Mail, MessageSquare, Loader2, Send, Eye, X, AlertTriangle, CheckCircle2, Ban,
@@ -147,30 +148,12 @@ export default function Campaigns() {
   const campaigns = data?.campaigns ?? [];
 
   return (
-    // Without this frame the cards ran the full width of the content area while
-    // every other page sits in a centred column. There is no single width in
-    // this app — pages are spread across max-w-4xl/5xl/6xl/7xl — so this takes
-    // the narrow end, matching Today, Reviews, Users and ContentQueue. Note
-    // that /content (Content.jsx, directly above this in the Marketing nav) is
-    // max-w-6xl, so those two deliberately do not match.
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-800 flex items-center gap-2">
-            <Send size={20} className="text-slate-400" /> Campaigns
-          </h1>
-          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-            Email and SMS re-engagement, sent in waves sized to what the install diary can
-            absorb. Each campaign is one channel; a text campaign can follow an email one and
-            skip whoever already replied.
-          </p>
-        </div>
-        <button onClick={() => load(true)} className="text-slate-400 hover:text-slate-600 p-2"
-                title="Recount the segments and reload">
-          <RefreshCw size={15} />
-        </button>
-      </div>
-
+    <div className="workspace-dashboard mail-workspace max-w-4xl">
+      <DashboardHeader title="Campaigns" icon={Send} subtitle="Email and SMS follow-up"
+        actions={<button type="button" onClick={() => load(true)} className="mail-header-button" title="Recount the segments and reload">
+          <RefreshCw size={15} aria-hidden="true" />Refresh
+        </button>} />
+      <div className="workspace-dashboard-body space-y-5">
       {/* ── Who is on the list ── */}
       <Card className="overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -408,6 +391,7 @@ export default function Campaigns() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
