@@ -17,7 +17,7 @@ test('the shared loading indicator cycles all three designs and respects reduced
 
 test('nav feedback stays through a chunk fallback and clears on either readiness or failure', () => {
   const layout = read('src/components/Layout.jsx');
-  assert.match(layout, /<Suspense fallback=\{<ScreenLoading label=\{pendingTarget/);
+  assert.match(layout, /<Suspense fallback=\{<ScreenLoading stage label=\{pendingTarget/);
   assert.match(layout, /<Outlet \/>[\s\S]+<RouteReady routeKey=\{location.key\}/);
   assert.match(layout, /<RouteErrorBoundary onError=\{\(\) => onRouteReady\(location.key\)\}>/);
   assert.match(layout, /setTarget\(\{ to, label, fromKey: location.key \}\);\s*navigate\(to\);/);

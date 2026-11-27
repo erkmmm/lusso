@@ -1,3 +1,4 @@
+import { HeaderFilters, HeaderFilterSelect, HeaderSearch } from '../components/WorkspaceHeaderControls';
 import { DashboardViews } from '../components/WorkspaceDashboard';
 import WorkspaceList, { ListAvatar, ImportBatchRows } from '../components/WorkspaceList';
 import { useOwnBackControl } from '../contexts/BackNavigationContext';
@@ -561,9 +562,19 @@ export default function PricedItems() {
       actions={<>{activeTab === 'library' && !editItem && <button type="button" onClick={() => setEditItem(EMPTY_ITEM())} className="mail-header-button">
         <Plus size={15} aria-hidden="true" />Add item
       </button>}
+        {activeTab === 'library' && <HeaderFilters active={Boolean(filterCat || filterStatus !== 'active')} reset={() => { setFilterCat(''); setFilterStatus('active'); }}>
+          <HeaderFilterSelect first label="Category" value={filterCat} onChange={setFilterCat}>
+            <option value="">All categories</option>{categories.map(c => <option key={c} value={c}>{c}</option>)}
+          </HeaderFilterSelect>
+          <HeaderFilterSelect label="Item status" value={filterStatus} onChange={setFilterStatus}>
+            <option value="all">All statuses</option><option value="active">Active only</option><option value="inactive">Inactive only</option>
+          </HeaderFilterSelect>
+        </HeaderFilters>}
       </>}
-      views={<DashboardViews label="Price library views" value={activeTab} onChange={setActiveTab}
-        views={[[ 'library', 'Library', Library ], [ 'fabrics', 'Fabrics', Layers ], [ 'import', 'Import', Upload ], [ 'history', 'History', History ]]} />}>
+      views={<><DashboardViews label="Price library views" value={activeTab} onChange={setActiveTab}
+        views={[[ 'library', 'Library', Library ], [ 'fabrics', 'Fabrics', Layers ], [ 'import', 'Import', Upload ], [ 'history', 'History', History ]]} />
+        {activeTab === 'library' && <HeaderSearch label="Search priced items" placeholder="Search name, code or description…" value={search} onChange={setSearch} />}
+      </>}>
       {/* ── Library Tab ── */}
       {activeTab === 'library' && (
         <div className="space-y-4">
@@ -580,43 +591,14 @@ export default function PricedItems() {
             </Card>
           )}
 
-          {/* Search & filter bar */}
-          <Card className="px-4 py-3 flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                data-list-search aria-label="Search priced items" placeholder="Search by name, code, or description…"
-                className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-              />
-            </div>
-            <select
-              value={filterCat}
-              onChange={e => setFilterCat(e.target.value)}
-              className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="">All Categories</option>
-              {categories.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select
-              value={filterStatus}
-              onChange={e => setFilterStatus(e.target.value)}
-              className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="all">All Status</option>
-              <option value="active">Active only</option>
-              <option value="inactive">Inactive only</option>
-            </select>
-            {getPricedItems().length > 0 && (
-              <button
-                onClick={() => setShowDeleteAll(true)}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 border border-red-200 text-red-500 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
-              >
-                <Trash2 size={13} /> Delete All
+          {getPricedItems().length > 0 && (
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setShowDeleteAll(true)}
+                className="flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 border border-red-200 text-red-500 hover:bg-red-50 rounded-lg">
+                <Trash2 size={13} aria-hidden="true" /> Delete All
               </button>
-            )}
-          </Card>
+            </div>
+          )}
 
           {/* Delete All confirmation modal */}
           {showDeleteAll && (

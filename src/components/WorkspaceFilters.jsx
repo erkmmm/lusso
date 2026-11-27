@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ListFilter } from 'lucide-react';
 import '../styles/workspace-mail.css';
 
-export function WorkspaceFilters({ label = 'Filter', icon: Icon = ListFilter, activeLabel = 'Filter active', children, active }) {
+export function WorkspaceFilters({ label = 'Filter', icon: Icon = ListFilter, activeLabel = 'Filter active', header = false, children, active }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const button = useRef(null);
@@ -31,7 +31,7 @@ export function WorkspaceFilters({ label = 'Filter', icon: Icon = ListFilter, ac
     };
   }, [open]);
   const close = () => setOpen(false);
-  return <div ref={ref} className="mail-filter-anchor">
+  return <div ref={ref} className={header ? "mail-filter-anchor mail-filter-anchor-header" : "mail-filter-anchor"}>
     <button ref={button} type="button" className="mail-header-button" aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => setOpen(x => !x)}>
       <Icon size={17} aria-hidden="true" /><span>{label}</span>

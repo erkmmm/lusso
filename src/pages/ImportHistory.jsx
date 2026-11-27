@@ -1,11 +1,11 @@
+import { HeaderFilters, HeaderFilterSelect, HeaderSearch } from '../components/WorkspaceHeaderControls';
 import WorkspaceList, { ImportBatchRows } from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO, subDays, subMonths, startOfYear } from 'date-fns';
 import {
-  History, Users, Library, Download, Search,
-  ChevronDown, Filter, FileText,
+  History, Users, Library, Download, ChevronDown, Filter, FileText,
 } from 'lucide-react';
 import { getImportBatches, getPricedItemBatches, searchMatchAnywhere } from '../store/data';
 import Card from '../components/Card';
@@ -129,7 +129,23 @@ export default function ImportHistory() {
             <Library size={14}/> Import items
           </button>
 
-      </>}>
+        <button type="button" onClick={downloadCSV} disabled={filtered.length === 0} className="mail-header-button">
+          <Download size={14} aria-hidden="true" />Export
+        </button>
+        <HeaderFilters active={filterType !== 'all' || filterDate !== 'all' || filterStatus !== 'all'}
+          reset={() => { setFilterType('all'); setFilterDate('all'); setFilterStatus('all'); }}>
+          <HeaderFilterSelect first label="Import type" value={filterType} onChange={setFilterType}>
+            <option value="all">All types</option><option value="Contacts">Contacts</option><option value="Priced Items">Priced items</option>
+          </HeaderFilterSelect>
+          <HeaderFilterSelect label="Date range" value={filterDate} onChange={setFilterDate}>
+            {DATE_RANGES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </HeaderFilterSelect>
+          <HeaderFilterSelect label="Import status" value={filterStatus} onChange={setFilterStatus}>
+            <option value="all">All statuses</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}
+          </HeaderFilterSelect>
+        </HeaderFilters>
+      </>}
+      views={<HeaderSearch label="Search imports" placeholder="Search file name or user…" value={search} onChange={setSearch} />}>
       {/* Summary stats */}
       {filtered.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
@@ -148,60 +164,6 @@ export default function ImportHistory() {
           ))}
         </div>
       )}
-
-      {/* Filters */}
-      <Card className="px-4 py-3 flex flex-wrap gap-3 items-center">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[180px]">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            data-list-search aria-label="Search imports" placeholder="Search file name or user…"
-            className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-          />
-        </div>
-
-        {/* Type filter */}
-        <select
-          value={filterType}
-          onChange={e => setFilterType(e.target.value)}
-          className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
-        >
-          <option value="all">All Types</option>
-          <option value="Contacts">Contacts</option>
-          <option value="Priced Items">Priced Items</option>
-        </select>
-
-        {/* Date filter */}
-        <select
-          value={filterDate}
-          onChange={e => setFilterDate(e.target.value)}
-          className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
-        >
-          {DATE_RANGES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-        </select>
-
-        {/* Status filter */}
-        <select
-          value={filterStatus}
-          onChange={e => setFilterStatus(e.target.value)}
-          className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
-        >
-          <option value="all">All Status</option>
-          {statuses.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-
-        <div className="ml-auto">
-          <button
-            onClick={downloadCSV}
-            disabled={filtered.length === 0}
-            className="flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 disabled:opacity-40 transition-colors"
-          >
-            <Download size={13}/> Export
-          </button>
-        </div>
-      </Card>
 
       {/* History table */}
       <Card>

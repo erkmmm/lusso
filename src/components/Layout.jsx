@@ -836,7 +836,7 @@ export default function Layout() {
       </aside>
 
       {/* ── Main content ──────────────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="app-work-area relative flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* Top bar — MOBILE ONLY.
             On a laptop the sidebar is already on screen, so this row was
@@ -886,7 +886,7 @@ export default function Layout() {
           <div className="app-page-stage glass-stage" key={location.pathname}>
             <RouteErrorBoundary onError={() => onRouteReady(location.key)}>
               <BackNavigationContext.Provider value={claimBack}>
-                <Suspense fallback={<ScreenLoading label={pendingTarget ? `Opening ${pendingTarget.label}…` : undefined} />}>
+                <Suspense fallback={<ScreenLoading stage label={pendingTarget ? `Opening ${pendingTarget.label}…` : undefined} />}>
                   <Outlet />
                   <RouteReady routeKey={location.key} onReady={onRouteReady} />
                 </Suspense>
@@ -895,6 +895,12 @@ export default function Layout() {
             </RouteErrorBoundary>
           </div>
         </main>
+        {pendingTarget?.fromKey === location.key && visibleTarget === pendingTarget && (
+          <div className="app-nav-status">
+            <ScreenLoading compact label={`Opening ${pendingTarget.label}…`}
+              className="whitespace-nowrap rounded-full border border-slate-200 bg-white shadow-lg" />
+          </div>
+        )}
       </div>
 
       {/* ── Mobile bottom nav ─────────────────────────────────────────────── */}
@@ -996,11 +1002,6 @@ export default function Layout() {
         </>
       )}
 
-      {pendingTarget?.fromKey === location.key && visibleTarget === pendingTarget && (
-        <ScreenLoading compact label={`Opening ${pendingTarget.label}…`}
-          className="app-nav-status fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-5 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap rounded-full border border-slate-200 bg-white shadow-lg"
-          />
-      )}
       <PushPrompt />
 
     </div>

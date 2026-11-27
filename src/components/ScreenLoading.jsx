@@ -1,7 +1,7 @@
 import '../styles/screen-loading.css';
 
-export default function ScreenLoading({ fullPage = false, compact = false, label = 'Loading page…', className = '' }) {
-  return <div role="status" className={`lusso-loading ${fullPage ? 'min-h-screen' : compact ? '' : 'min-h-48'} ${className}`}>
+export default function ScreenLoading({ fullPage = false, stage = false, compact = false, label = 'Loading page…', className = '' }) {
+  return <div role="status" className={`lusso-loading ${fullPage ? 'min-h-screen' : stage ? 'lusso-loading-stage' : compact ? '' : 'min-h-48'} ${className}`}>
     <svg width={compact ? 22 : 30} height={compact ? 22 : 30} viewBox="0 0 32 32" fill="none" aria-hidden="true" className="lusso-loading-art">
       <g className="lusso-load-blinds">
         <path d="M5 6h22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

@@ -1,3 +1,4 @@
+import { HeaderSearch } from '../components/WorkspaceHeaderControls';
 /**
  * MissingContactDetails — the customers with live work and no way to reach them.
  *
@@ -17,7 +18,7 @@
 import WorkspaceList from '../components/WorkspaceList';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Phone, MapPin, Search, Check, ExternalLink, AlertTriangle, Users } from 'lucide-react';
+import { Phone, MapPin, Check, ExternalLink, AlertTriangle, Users } from 'lucide-react';
 import {
   getCustomers, getJobs, saveCustomer, isJobOpen, searchMatch,
 } from '../store/data';
@@ -124,24 +125,14 @@ export default function MissingContactDetails() {
   };
 
   return (
-    <WorkspaceList title="Missing contact details" icon={Users} subtitle={`${totals.phone} missing a phone number · ${totals.addr} missing an address`} width="max-w-5xl">
-      <Card className="px-4 py-3">
-        <div className="workspace-list-search">
-          <div className="workspace-list-rail" role="group" aria-label="Contact details scope">
-            {SCOPES.map(s => <button key={s.key} type="button" onClick={() => setScope(s.key)}
-              title={s.hint} aria-pressed={scope === s.key}>{s.label}</button>)}
-          </div>
-          <div className="relative">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              data-list-search aria-label="Search customers" placeholder="Search name or email…"
-              className="text-xs border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 w-full focus:outline-none focus:ring-2 focus:ring-amber-400"
-            />
-          </div>
-        </div>
-      </Card>
+    <WorkspaceList title="Missing contact details" icon={Users} subtitle={`${totals.phone} missing a phone number · ${totals.addr} missing an address`} width="max-w-5xl"
+      views={<>
+        <nav className="mail-segments workspace-dashboard-views" aria-label="Contact details scope">
+          {SCOPES.map(s => <button key={s.key} type="button" onClick={() => setScope(s.key)}
+            title={s.hint} aria-pressed={scope === s.key}>{s.label}</button>)}
+        </nav>
+        <HeaderSearch label="Search customers" placeholder="Search name or email…" value={search} onChange={setSearch} />
+      </>}>
 
       {rows.length === 0 ? (
         <Card className="px-5 py-8 text-center">

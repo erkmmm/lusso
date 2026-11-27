@@ -23,3 +23,15 @@
 @keyframes lusso-roller-rise { 0%,69%,100% { transform:scaleY(1); } 92% { transform:scaleY(.12); } }
 .app-sidebar a:active { background:var(--sb-active); color:#fff; }
 .app-bottom-nav a:active { background:var(--workspace-pale,#f7f2eb); color:var(--brand-bright,#70583f); }
+/* Centre whole-screen waits in the usable workspace, not against its top. */
+.lusso-loading-stage {
+  min-block-size:100%;
+  flex-direction:column;
+  padding-block:1rem;
+}
+.app-nav-status {
+  display:grid; position:absolute; inset:0; z-index:30; place-items:center; pointer-events:none;
+}
+@media (max-width:63.99rem) {
+  .app-nav-status { inset-block:3.5rem calc(4rem + env(safe-area-inset-bottom,0px)); }
+}

@@ -1,3 +1,4 @@
+import { HeaderFilters, HeaderFilterSelect } from '../components/WorkspaceHeaderControls';
 import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
@@ -181,9 +182,20 @@ export default function InstallationCalendar() {
     <div className="workspace-dashboard mail-workspace max-w-7xl">
       <DashboardHeader title="Calendar" icon={CalendarDays}
         subtitle={`${filteredInstalls.length} install${filteredInstalls.length !== 1 ? 's' : ''}${calendarEvents.length ? ` · ${calendarEvents.length} event${calendarEvents.length !== 1 ? 's' : ''}` : ''}`}
-        actions={<button type="button" className="mail-header-button" onClick={() => { setNewEventDate(new Date()); setShowNewEventModal(true); }}>
-          <Plus size={16} aria-hidden="true" />New entry
-        </button>}>
+        actions={<>
+          <button type="button" className="mail-header-button" onClick={() => { setNewEventDate(new Date()); setShowNewEventModal(true); }}>
+            <Plus size={16} aria-hidden="true" />New entry
+          </button>
+          <HeaderFilters active={Boolean(filterInstaller || filterStatus)} reset={() => { setFilterInstaller(''); setFilterStatus(''); }}>
+            <HeaderFilterSelect first label="Installer" value={filterInstaller} onChange={setFilterInstaller}>
+              <option value="">All installers</option>{installers.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
+            </HeaderFilterSelect>
+            <HeaderFilterSelect label="Installation status" value={filterStatus} onChange={setFilterStatus}>
+              <option value="">All statuses</option>
+              {['Draft','Sent','Accepted','Declined','Completed','Rescheduled','Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
+            </HeaderFilterSelect>
+          </HeaderFilters>
+        </>}>
         <DashboardViews label="Calendar view" value={view} onChange={setView}
           views={VIEW_MODES.map(mode => [mode, mode])} />
       </DashboardHeader>
@@ -205,20 +217,6 @@ export default function InstallationCalendar() {
           Today
         </button>
 
-        {/* Installer filter */}
-        <select aria-label="Installer" value={filterInstaller} onChange={e => setFilterInstaller(e.target.value)}
-          className="workspace-dashboard-control max-w-full px-3 py-2 text-xs">
-          <option value="">All installers</option>
-          {installers.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-        </select>
-
-        <select aria-label="Installation status" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-          className="workspace-dashboard-control max-w-full px-3 py-2 text-xs">
-          <option value="">All statuses</option>
-          {['Draft','Sent','Accepted','Declined','Completed','Rescheduled','Cancelled'].map(s => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
       </div>
 
       {/* Legend */}

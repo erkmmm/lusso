@@ -1,3 +1,5 @@
+import { HeaderFilters, HeaderFilterSelect, HeaderSearch } from '../components/WorkspaceHeaderControls';
+import { DashboardViews } from '../components/WorkspaceDashboard';
 import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import {reportingQuotes} from '../lib/quoteVersions';
 import {projectStatusLabel} from '../lib/projectLifecycle';
@@ -9,7 +11,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Search, Plus, Briefcase, SlidersHorizontal, X,
+  Plus, Briefcase, SlidersHorizontal, X,
   Trash2, CheckSquare, Square, AlertTriangle, ChevronDown, Check,
 } from 'lucide-react';
 import { getInstallRequests, getCalendarEvents, getJobsFiltered, getCustomers, JOB_STATUSES, STATUS_COLORS, updateJobStatus, getActiveEmployees, bulkDeleteJobs, isStalledJob, getQuotes, getMeasureSheets, quoteValue, searchMatch } from '../store/data';
@@ -179,7 +181,6 @@ export default function Jobs() {
   const expiryTo   = searchParams.get('to')   || '';
   const [staff, setStaff]           = useState('');
   const [sortBy, setSortBy]         = useState('newest');
-  const [showFilters, setShowFilters] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected]     = useState(new Set());
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -329,10 +330,15 @@ export default function Jobs() {
   const visible = filtered.slice(0, visibleCount);
 
   const clearFilters = () => { setStatus('');  setStaff(''); setSearch(''); setStalled(false); setQuoteExpiry(''); setSortBy('newest'); setSearchParams({}); };
-  const hasFilters = status || staff || search || quickView;
-  // Count of active list controls shown as a badge on the Sort & Filter button
-  // (search has its own field, so it's excluded from the in-panel count).
-  const activeFilterCount = [status, staff, stalled, quoteExpiry, sortBy !== 'newest'].filter(Boolean).length;
+  const clearStalled = () => {
+    setStalled(false);
+    if (searchParams.has('stalled')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('stalled'); setSearchParams(next);
+    }
+  };
+  const hasFilters = status || staff || search || quickView || stalled || quoteExpiry || sortBy !== 'newest';
+
 
   const exitSelectMode = () => { setSelectMode(false); setSelected(new Set()); };
 
@@ -382,93 +388,42 @@ export default function Jobs() {
             <Plus size={16} /> New project
           </button>
 
+        <HeaderFilters label="Sort & Filter" icon={SlidersHorizontal} active={Boolean(status || staff || stalled || quoteExpiry || sortBy !== 'newest')} reset={clearFilters}>
+          <HeaderFilterSelect first label="Sort by" value={sortBy} onChange={setSortBy}>
+            <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+            <option value="edited">Last edited</option><option value="valueDesc">Value: high to low</option>
+            <option value="valueAsc">Value: low to high</option><option value="salesperson">Salesperson A–Z</option>
+            <option value="customer">Customer A–Z</option>
+          </HeaderFilterSelect>
+          <HeaderFilterSelect label="Status" value={status} onChange={setStatus}>
+            <option value="">All statuses</option>
+            {JOB_STATUSES.map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
+          </HeaderFilterSelect>
+          <HeaderFilterSelect label="Assigned staff" value={staff} onChange={setStaff}>
+            <option value="">All staff</option>
+            {staffList.map(s => <option key={s.id} value={s.fullName}>{s.fullName}</option>)}
+          </HeaderFilterSelect>
+          {stalled && <button type="button" className="mail-filter-option" onClick={clearStalled}>
+            <AlertTriangle size={14} aria-hidden="true" />Clear stalled-only filter
+          </button>}
+        </HeaderFilters>
+      </>}
+      views={<>
+        <DashboardViews label="Project quick views" views={PROJECT_VIEWS} value={quickView} onChange={value => {
+          const next = new URLSearchParams();
+          if (value) next.set('view', value);
+          setSearchParams(next);
+          setStatus(''); setStalled(false); setQuoteExpiry(''); setStaff('');
+        }} />
+        <HeaderSearch label="Search projects" placeholder="Search name, business, phone, email or address…" value={search} onChange={setSearch} />
+        {(stalled || quoteExpiry) && <div className="mt-2 flex flex-wrap gap-2">
+          {stalled && <button type="button" onClick={clearStalled} className="mail-header-button">Stalled projects <X size={13} aria-hidden="true" /></button>}
+          {quoteExpiry && <button type="button" onClick={() => {
+            setQuoteExpiry(''); const next = new URLSearchParams(searchParams);
+            next.delete('quoteExpiry'); next.delete('from'); next.delete('to'); setSearchParams(next);
+          }} className="mail-header-button">{{ lapsed: 'Lapsed quotes', past: 'Past expiry', soon: 'Expiring soon' }[quoteExpiry] || 'Quote expiry'} <X size={13} aria-hidden="true" /></button>}
+        </div>}
       </>}>
-
-          {stalled && (
-            <button onClick={() => setStalled(false)}
-              className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors">
-              <AlertTriangle size={12} /> Stalled projects · no activity 14+ days
-              <X size={12} />
-            </button>
-          )}
-      <nav aria-label="Project quick views" className="workspace-list-rail">{PROJECT_VIEWS.map(([value,label])=><button key={value} aria-pressed={quickView===value} onClick={()=>{const next=new URLSearchParams();if(value)next.set('view',value);setSearchParams(next);setStatus('');setStalled(false);setQuoteExpiry('');setStaff('');}}>{label}</button>)}</nav>
-      {/* Search + filter bar */}
-      <div className="workspace-list-search">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            data-list-search aria-label="Search projects" placeholder="Search by name, business, phone, email, address…"
-            className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent"
-          />
-          {search && (
-            <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-              <X size={14} />
-            </button>
-          )}
-        </div>
-        <button
-          onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters}
-          className={`flex-shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
-            hasFilters || sortBy !== 'newest' ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <SlidersHorizontal size={15} />
-          Sort &amp; Filter
-          {activeFilterCount > 0 && <span className="bg-amber-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center">{activeFilterCount}</span>}
-        </button>
-      </div>
-
-      {/* Sort & filter panel — every list control lives here */}
-      {showFilters && (
-        <Card className="p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Sort by</label>
-              <select value={sortBy} onChange={e => setSortBy(e.target.value)}
-                className="border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
-                <option value="newest">Newest first</option>
-                <option value="oldest">Oldest first</option>
-                <option value="edited">Last edited</option>
-                <option value="valueDesc">Value: high to low</option>
-                <option value="valueAsc">Value: low to high</option>
-                <option value="salesperson">Salesperson A–Z</option>
-                <option value="customer">Customer A–Z</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Status</label>
-              <select value={status} onChange={e => setStatus(e.target.value)}
-                className="border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
-                <option value="">All statuses</option>
-                {JOB_STATUSES.map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Assigned Staff</label>
-              <select value={staff} onChange={e => setStaff(e.target.value)}
-                className="border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
-                <option value="">All staff</option>
-                {staffList.map(s => <option key={s.id} value={s.fullName}>{s.fullName}</option>)}
-              </select>
-            </div>
-          </div>
-          {(hasFilters || stalled || sortBy !== 'newest') && (
-            <div className="flex items-center gap-3 mt-3 pt-3 border-t border-slate-100">
-              {stalled && (
-                <button onClick={() => setStalled(false)} className="text-xs font-medium px-2.5 py-1 rounded-full bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 flex items-center gap-1">
-                  Stalled only <X size={12} />
-                </button>
-              )}
-              <button onClick={clearFilters} className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-100 ml-auto">
-                <X size={14} /> Reset all
-              </button>
-            </div>
-          )}
-        </Card>
-      )}
 
       {/* Bulk action bar */}
       {selectMode && selected.size > 0 && (

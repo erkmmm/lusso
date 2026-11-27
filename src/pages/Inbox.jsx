@@ -1854,7 +1854,7 @@ export default function Inbox() {
     if (newComm) setComms(prev => prev ? [newComm, ...prev] : [newComm]);
   };
 
-  if (comms === null) return <ScreenLoading label="Loading Inbox…" />;
+  if (comms === null) return <ScreenLoading stage label="Loading Inbox…" />;
 
   return (
     // h-full, not a viewport calculation. This used to be

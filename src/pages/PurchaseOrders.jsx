@@ -1,3 +1,4 @@
+import { HeaderFilters, HeaderFilterSelect, HeaderSearch } from '../components/WorkspaceHeaderControls';
 /**
  * Every purchase order the business has issued, newest first.
  *
@@ -8,7 +9,7 @@
 import WorkspaceList from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo } from 'react';
-import { Search, X, History, PackageCheck } from 'lucide-react';
+import { History, PackageCheck } from 'lucide-react';
 import { format, parseISO, isAfter, subDays } from 'date-fns';
 import { getPurchaseOrders, searchMatch } from '../store/data';
 import PoHistoryList from '../components/PoHistoryList';
@@ -78,36 +79,16 @@ export default function PurchaseOrders() {
   }, [filtered]);
 
   return (
-    <WorkspaceList title="Purchase orders" icon={PackageCheck} subtitle={orders.length ? `${filtered.length} of ${orders.length} orders${curtainCount ? ` · ${curtainCount} curtain${curtainCount === 1 ? '' : 's'}` : ''}` : 'Workroom and supplier orders'} width="max-w-5xl">
-      {orders.length > 0 && (
-        <>
-          {/* Search */}
-          <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              data-list-search aria-label="Search purchase orders" placeholder="Search by PO number, customer, job, supplier…"
-              className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-            />
-            {search && (
-              <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          <div className="workspace-list-search">
-            <div className="workspace-list-rail" role="group" aria-label="Order status">
-              {STATUS_FILTERS.map(f => <button type="button" key={f.key} aria-pressed={status === f.key} onClick={() => setStatus(f.key)}>{f.label}</button>)}
-            </div>
-            <select value={period} onChange={e => setPeriod(e.target.value)} aria-label="Order date range"
-              className="workspace-dashboard-control px-3 py-2 text-sm">
-              {PERIODS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </select>
-          </div>
-        </>
-      )}
+    <WorkspaceList title="Purchase orders" icon={PackageCheck} subtitle={orders.length ? `${filtered.length} of ${orders.length} orders${curtainCount ? ` · ${curtainCount} curtain${curtainCount === 1 ? '' : 's'}` : ''}` : 'Workroom and supplier orders'} width="max-w-5xl"
+      actions={orders.length > 0 && <HeaderFilters active={status !== 'all' || period !== '90'} reset={() => { setStatus('all'); setPeriod('90'); }}>
+        <HeaderFilterSelect first label="Order status" value={status} onChange={setStatus}>
+          {STATUS_FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
+        </HeaderFilterSelect>
+        <HeaderFilterSelect label="Order date range" value={period} onChange={setPeriod}>
+          {PERIODS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+        </HeaderFilterSelect>
+      </HeaderFilters>}
+      views={orders.length > 0 && <HeaderSearch label="Search purchase orders" placeholder="Search PO number, customer, job or supplier…" value={search} onChange={setSearch} />}>
 
       {/* List */}
       {orders.length === 0 ? (

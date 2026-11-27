@@ -139,7 +139,7 @@ export default function Campaigns() {
     finally { setBusy(null); }
   };
 
-  if (loading) return <ScreenLoading label="Loading campaigns…" />;
+  if (loading) return <ScreenLoading stage label="Loading campaigns…" />;
 
   const segments  = data?.segments ?? [];
   const campaigns = data?.campaigns ?? [];

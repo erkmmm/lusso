@@ -1,3 +1,4 @@
+import { HeaderFilters, HeaderFilterSelect, HeaderSearch } from '../components/WorkspaceHeaderControls';
 /**
  * Product Docs — the searchable directory of supplier spec sheets, install
  * guides, warranty and care documents.
@@ -17,7 +18,7 @@ import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  FileText, Plus, Search, X, Package, Tag, Building2, WifiOff, Loader2, FileSearch,
+  FileText, Plus, Package, Tag, Building2, WifiOff, Loader2, FileSearch,
 } from 'lucide-react';
 import { getProductDocuments, deleteProductDocument, searchProductDocumentText, getPricedItems, getActiveProductTypes, getPricedItemsInScope, searchMatchAnywhere } from '../store/data';
 import { DOC_TYPES, docTypeLabel } from '../lib/productDocs';
@@ -176,49 +177,24 @@ export default function ProductDocs() {
       actions={<><button type="button" onClick={() => { setEdit(null); setUp(true); }} className="mail-header-button">
         <Plus size={15} aria-hidden="true" />Add document
       </button>
+        <HeaderFilters active={Boolean(typeFilter || supFilter)} reset={() => { setQuery(''); setType(''); setSup(''); }}>
+          <HeaderFilterSelect first label="Document type" value={typeFilter} onChange={setType}>
+            <option value="">All types</option>{DOC_TYPES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </HeaderFilterSelect>
+          <HeaderFilterSelect label="Supplier" value={supFilter} onChange={setSup}>
+            <option value="">All suppliers</option>{suppliers.map(s => <option key={s} value={s}>{s}</option>)}
+          </HeaderFilterSelect>
+        </HeaderFilters>
+      </>}
+      views={<>
+        <HeaderSearch label="Search product documents" placeholder="Search products, suppliers, codes or document text…" value={query} onChange={setQuery} />
+        {(searching || (offline && trimmed.length >= 3) || insideHits > 0) &&
+          <p role="status" className="workspace-dashboard-subtitle flex items-center gap-1.5">
+            {searching ? <><Loader2 size={12} className="animate-spin" />Searching inside documents…</>
+              : offline && trimmed.length >= 3 ? <><WifiOff size={12} />Offline: searched titles and codes only</>
+              : <><FileSearch size={12} />{insideHits} matched on their contents</>}
+          </p>}
       </>}>
-      {/* Search + filters */}
-      <Card className="p-4 space-y-3">
-        <div className="relative">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input value={query} onChange={e => setQuery(e.target.value)}
-            data-list-search aria-label="Search product documents" placeholder="Search products, suppliers, codes — or words inside the documents…"
-            className="w-full pl-9 pr-9 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
-          {query && (
-            <button onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-              <X size={14} />
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Document type" value={typeFilter} onChange={e => setType(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
-            <option value="">All types</option>
-            {DOC_TYPES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
-          </select>
-          <select aria-label="Supplier" value={supFilter} onChange={e => setSup(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
-            <option value="">All suppliers</option>
-            {suppliers.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-          {(query || typeFilter || supFilter) && (
-            <button onClick={() => { setQuery(''); setType(''); setSup(''); }}
-              className="text-xs text-slate-400 hover:text-slate-600 px-1">Clear</button>
-          )}
-
-          {/* Be explicit about what the search did and didn't cover. */}
-          <span className="ml-auto text-xs text-slate-400 flex items-center gap-1.5">
-            {searching ? (
-              <><Loader2 size={12} className="animate-spin" /> searching inside documents…</>
-            ) : offline && trimmed.length >= 3 ? (
-              <><WifiOff size={12} /> offline — searched titles and codes only</>
-            ) : insideHits > 0 ? (
-              <><FileSearch size={12} /> {insideHits} matched on their contents</>
-            ) : null}
-          </span>
-        </div>
-      </Card>
 
       {/* Results */}
       {groups.length === 0 ? (

@@ -1,10 +1,12 @@
+import { HeaderSearch } from '../components/WorkspaceHeaderControls';
+import { DashboardViews } from '../components/WorkspaceDashboard';
 import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 import {
-  HardHat, Plus, Search, X, Save,
+  HardHat, Plus, X, Save,
   Trash2, CheckSquare, Square,
 } from 'lucide-react';
 import { getInstallers, saveInstaller, deleteInstaller, bulkDeleteInstallers, getInstallRequestsByInstaller, INSTALLER_SERVICES, searchMatchAnywhere } from '../store/data';
@@ -149,26 +151,12 @@ export default function Installers() {
             </button>
           )}
 
+      </>}
+      views={<>
+        <DashboardViews label="Installer status" value={filter} onChange={setFilter}
+          views={[[ 'all', 'All' ], [ 'active', 'Active' ], [ 'inactive', 'Inactive' ]]} />
+        <HeaderSearch label="Search installers" placeholder="Search name, business or area…" value={search} onChange={setSearch} />
       </>}>
-      {/* Search + filter */}
-      <div className="workspace-list-search">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={search} onChange={e => setSearch(e.target.value)}
-            data-list-search aria-label="Search installers" placeholder="Search by name, business, area…"
-            className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-          />
-          {search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={14} /></button>}
-        </div>
-        <div className="workspace-list-rail" role="group" aria-label="Installer status">
-          {[['all','All'],['active','Active'],['inactive','Inactive']].map(([val,label]) => (
-            <button key={val} type="button" onClick={() => setFilter(val)} aria-pressed={filter === val}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* Bulk action bar */}
       {selectMode && selected.size > 0 && (
