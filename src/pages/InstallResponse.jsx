@@ -75,7 +75,7 @@ export default function InstallResponse() {
   if (loading) {
     return (
       <ResponseShell>
-        <ScreenLoading label="Loading your installation request…" />
+        <ScreenLoading destination="Installation request" />
       </ResponseShell>
     );
   }

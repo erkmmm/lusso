@@ -359,7 +359,7 @@ export default function GrowthPlan() {
     toast('Recalculated', 'success');
   };
 
-  if (loading) return <ScreenLoading stage label="Loading Growth Plan…" />;
+  if (loading) return <ScreenLoading stage destination="Growth Plan" />;
 
   const m = sb?.measures;
   const done = sb?.tasks?.done ?? 0;

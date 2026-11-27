@@ -421,7 +421,7 @@ export default function DuplicateCustomers() {
       )}
 
       {groups === null && (
-        <ScreenLoading label="Looking for duplicates…" />
+        <ScreenLoading destination="Possible duplicates" />
       )}
 
       {groups !== null && !remaining.length && !error && (

@@ -202,7 +202,7 @@ export default function ContentQueue() {
           <h2 className="text-sm font-semibold text-slate-800">Queue depth</h2>
         </div>
 
-        {loading && <ScreenLoading compact label="Checking the queue…" />}
+        {loading && <ScreenLoading compact destination="Content queue" />}
 
         {!loading && configured === false && (
           <p className="mt-2 text-sm text-slate-500">Not connected — the repo token isn’t set.</p>
@@ -420,7 +420,7 @@ export default function ContentQueue() {
             </div>
 
             {preview.loading ? (
-              <ScreenLoading label="Loading preview…" className="flex-1" />
+              <ScreenLoading destination="Preview" className="flex-1" />
             ) : (
               <>
                 <iframe

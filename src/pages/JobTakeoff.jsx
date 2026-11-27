@@ -2082,7 +2082,7 @@ export default function JobTakeoff({active=true,onExit,exitLabel='Back to measur
       {/* Body */}
       {status === 'empty' && <UploadPane uploading={uploading} onFile={handleUpload} />}
       {status === 'loading' && (
-        <ScreenLoading label="Loading plan…" className="flex-1" />
+        <ScreenLoading destination="Plan" className="flex-1" />
       )}
       {status === 'error' && (
         <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-6">

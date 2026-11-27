@@ -35,3 +35,7 @@
 @media (max-width:63.99rem) {
   .app-nav-status { inset-block:3.5rem calc(4rem + env(safe-area-inset-bottom,0px)); }
 }
+.lusso-loading-copy { display:grid; min-width:0; gap:.2rem; text-align:start; white-space:normal; }
+.lusso-loading-title { color:var(--activity-row-ink,var(--card-foreground,#172839)); font-size:.875rem; font-weight:680; line-height:1.3; }
+.lusso-loading-detail { color:var(--activity-row-muted,var(--muted-foreground,#526276)); font-size:.75rem; font-weight:400; line-height:1.4; }
+.lusso-loading-stage .lusso-loading-copy { text-align:center; }

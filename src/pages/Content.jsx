@@ -370,7 +370,7 @@ function Stat({ label, value, hint, warn }) {
 
 function QueueTab({ posts, drafts, failed, live, onOpen, onApprove, onReschedule, onPostNow, onDelete, busy, waiting }) {
   const collapse = useCollapsedSections('content');
-  if (posts === null) return <ScreenLoading label="Loading content…" />;
+  if (posts === null) return <ScreenLoading destination="Content" />;
   return (
     <div className="space-y-4">
       {/* The pipeline that is live today still runs on its own branch. Linking

@@ -441,7 +441,7 @@ export default function Employees() {
       </>}
       views={<DashboardViews fixed label="Team views" value={tab} onChange={setTab}
         views={[[ 'pending', `Pending (${pendingList.length})`, Clock ], [ 'team', `Active (${activeTeam.length})`, UserCheck ]]} />}>
-      {loading && <ScreenLoading label="Loading the team…" />}
+      {loading && <ScreenLoading destination="Team" />}
 
       {/* Pending */}
       {!loading && tab === 'pending' && (

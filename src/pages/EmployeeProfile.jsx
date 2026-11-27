@@ -109,7 +109,7 @@ export default function EmployeeProfile() {
 
   useEffect(() => { load(); }, [load]);
 
-  if (loading) return <ScreenLoading stage label="Loading team member…" />;
+  if (loading) return <ScreenLoading stage destination="Team member" />;
 
   if (!emp) {
     return (

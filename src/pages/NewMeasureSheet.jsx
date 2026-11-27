@@ -275,7 +275,7 @@ function SaveState({ dirty, error, savedAt }) {
   if (dirty) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-amber-600">
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" /> Saving…
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" /> Saving changes…
       </span>
     );
   }

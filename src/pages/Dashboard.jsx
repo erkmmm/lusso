@@ -67,7 +67,7 @@ const PIPELINE_STATUSES = ['Draft', 'Sent', 'Viewed', 'Waiting'];
 function DashboardActivity() {
   const { user } = useAuth();
   const { rows, loading } = useActivityFeed({ limit: 8, compact: true, userId: user?.id });
-  if (!rows.length) return loading ? <ScreenLoading compact label="Loading activity…" className="py-6" />
+  if (!rows.length) return loading ? <ScreenLoading compact destination="Recent activity" className="py-6" />
     : <p className="px-5 py-7 text-center text-sm text-slate-500">No activity yet.</p>;
   return <ul className="lusso-row-stack">{rows.filter(row => !row.routine).slice(0, 6).map(row => <ActivityRow key={row.id} row={row} mailList />)}</ul>;
 }

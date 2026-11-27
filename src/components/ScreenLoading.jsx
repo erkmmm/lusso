@@ -1,7 +1,20 @@
+import { useEffect, useState } from 'react';
+import { LONG_SCREEN_WAIT_MS, screenLoadingCopy } from '../lib/screenLoading';
 import '../styles/screen-loading.css';
 
-export default function ScreenLoading({ fullPage = false, stage = false, compact = false, label = 'Loading page…', className = '' }) {
-  return <div role="status" className={`lusso-loading ${fullPage ? 'min-h-screen' : stage ? 'lusso-loading-stage' : compact ? '' : 'min-h-48'} ${className}`}>
+export default function ScreenLoading(props) {
+  return <ScreenLoadingForDestination key={props.destination} {...props} />;
+}
+
+function ScreenLoadingForDestination({ fullPage = false, stage = false, compact = false, destination, status, className = '' }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (status) return;
+    const timer = window.setTimeout(() => setSlow(true), LONG_SCREEN_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const copy = screenLoadingCopy({ destination, status, slow });
+  return <div role="status" aria-atomic="true" className={`lusso-loading ${fullPage ? 'min-h-screen' : stage ? 'lusso-loading-stage' : compact ? '' : 'min-h-48'} ${className}`}>
     <svg width={compact ? 22 : 30} height={compact ? 22 : 30} viewBox="0 0 32 32" fill="none" aria-hidden="true" className="lusso-loading-art">
       <g className="lusso-load-blinds">
         <path d="M5 6h22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -20,6 +33,10 @@ export default function ScreenLoading({ fullPage = false, stage = false, compact
         </g>
       </g>
     </svg>
-    <span>{label}</span>
+    <span className="lusso-loading-copy" aria-hidden="true">
+      <span className="lusso-loading-title">{copy.title}</span>
+      {copy.detail && <span className="lusso-loading-detail">{copy.detail}</span>}
+    </span>
+    <span className="sr-only">{copy.announcement}</span>
   </div>;
 }

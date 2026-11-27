@@ -39,7 +39,7 @@ function useRpc(fn) {
 
 function Spinner() {
   return (
-    <ScreenLoading />
+    <ScreenLoading destination="Growth Plan" />
   );
 }
 

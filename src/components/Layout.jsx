@@ -1,3 +1,5 @@
+import { screenDestination } from '../lib/screenLoading';
+import { readStartPage } from '../lib/workflowOverview';
 import '../styles/app-page-width.css';
 import '../styles/activity-row.css';
 import ScreenLoading from './ScreenLoading';
@@ -448,6 +450,7 @@ export default function Layout() {
   };
 
   const { user, signOut } = useAuth();
+  const homeDestination = readStartPage(user?.id) === 'today' ? 'Today' : 'Dashboard';
 
   // Shell Back is the fallback when the current view does not own its own.
   // See navTrail for the history behavior when the shell is responsible.
@@ -886,7 +889,7 @@ export default function Layout() {
           <div className="app-page-stage glass-stage" key={location.pathname}>
             <RouteErrorBoundary onError={() => onRouteReady(location.key)}>
               <BackNavigationContext.Provider value={claimBack}>
-                <Suspense fallback={<ScreenLoading stage label={pendingTarget ? `Opening ${pendingTarget.label}…` : undefined} />}>
+                <Suspense fallback={<ScreenLoading stage destination={screenDestination(location.pathname, homeDestination)} />}>
                   <Outlet />
                   <RouteReady routeKey={location.key} onReady={onRouteReady} />
                 </Suspense>
@@ -897,7 +900,7 @@ export default function Layout() {
         </main>
         {pendingTarget?.fromKey === location.key && visibleTarget === pendingTarget && (
           <div className="app-nav-status">
-            <ScreenLoading compact label={`Opening ${pendingTarget.label}…`}
+            <ScreenLoading compact destination={pendingTarget.to === '/' ? homeDestination : pendingTarget.label}
               className="whitespace-nowrap rounded-full border border-slate-200 bg-white shadow-lg" />
           </div>
         )}

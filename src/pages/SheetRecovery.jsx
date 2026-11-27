@@ -113,7 +113,7 @@ export default function SheetRecovery() {
       </Card>
 
       {sheets === null ? (
-        <ScreenLoading label="Loading saved measure sheets…" />
+        <ScreenLoading destination="Saved measure sheets" />
       ) : sheets.length === 0 ? (
         <Card className="px-5 py-12 text-center">
           <History size={26} className="text-slate-200 mx-auto mb-3" />

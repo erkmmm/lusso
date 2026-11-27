@@ -926,7 +926,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
       {reference}
     </>);
     if(lookup.kind==='loading')return shell(<>
-      <ScreenLoading compact label="Loading your quote…" />
+      <ScreenLoading compact destination="Your quote" />
     </>);
     if(['offline','timeout','request_failed'].includes(lookup.kind))return shell(<>
       <h1 style={{fontSize:28,fontWeight:400,color:T.ink}}>{lookup.kind==='offline' ? 'You appear to be offline' : 'We couldn’t load your quote'}</h1>

@@ -1,3 +1,4 @@
+import { screenDestination } from './lib/screenLoading';
 import {readStartPage} from './lib/workflowOverview';
 import ProjectRouteRedirect from './components/project/ProjectRouteRedirect';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -305,7 +306,7 @@ function AppRoutes() {
       <div className="loading-screen min-h-screen flex flex-col items-center justify-center gap-3">
         <img src="/brand/lusso-black.png" alt="Lusso" className="loading-logo-light h-9 w-auto animate-pulse" />
         <img src="/brand/lusso-white.png" alt="Lusso" className="loading-logo-dark h-9 w-auto animate-pulse" />
-        <ScreenLoading compact label={hydrating ? 'Syncing from cloud…' : 'Opening Lusso…'} />
+        <ScreenLoading compact destination="Lusso" status={hydrating ? 'Updating records…' : undefined} />
         {/* Escape hatch — if loading hangs (e.g. a stale cached build), let the
             user force a fresh reload instead of being stranded here. */}
         <SlowLoadRetry />
@@ -498,6 +499,11 @@ function UpdateBanner() {
   );
 }
 
+function InitialRouteLoading() {
+  const { pathname } = useLocation();
+  return <ScreenLoading fullPage destination={screenDestination(pathname)} />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -510,7 +516,7 @@ export default function App() {
                   mounts, and the choice survives navigating between them. */}
               <SidebarProvider>
                 <RouteErrorBoundary>
-                  <Suspense fallback={<ScreenLoading fullPage />}>
+                  <Suspense fallback={<InitialRouteLoading />}>
                     <AppRoutes />
                   </Suspense>
                 </RouteErrorBoundary>
