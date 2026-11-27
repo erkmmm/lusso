@@ -8,6 +8,21 @@
 self.addEventListener('install',  () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
+// Existing server payloads intentionally remain valid: do not require a new
+// database trigger before installed phone apps can route older notifications.
+function pushDestination(raw, type) {
+  let target;
+  try { target = new URL(raw || '/', self.location.origin); } catch { return '/'; }
+  if (target.origin !== self.location.origin) return '/';
+  const message = target.searchParams.get('message');
+  const legacyProjectMessage = /^\/jobs\/[^/]+$/.test(target.pathname) && target.searchParams.get('panel') === 'comms';
+  if (message && (type === 'comm_inbound' || legacyProjectMessage || target.pathname === '/inbox')) {
+    return '/inbox?' + new URLSearchParams({ message }).toString();
+  }
+  if (type === 'comm_inbound') return '/inbox';
+  return target.pathname + target.search + target.hash;
+}
+
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; }
@@ -19,13 +34,14 @@ self.addEventListener('push', (event) => {
     badge: '/icon-192.png',
     tag:   d.tag || 'lusso',
     renotify: true,
-    data:  { url: d.url || '/' },
+    data:  { url: pushDestination(d.url, d.type), type: d.type || '' },
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const { url: raw, type } = event.notification.data || {};
+  const url = pushDestination(raw, type);
 
   event.waitUntil((async () => {
     // Prefer an app window that's already open — focus it and let the router

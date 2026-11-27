@@ -305,6 +305,7 @@ export default function CustomerProfile() {
               <MessageSquare size={15} /> Communications
             </h2>
             <CommsTab
+              key={id}
               customerId={id}
               customerName={customer.name}
               customerPhone={customer.phone}

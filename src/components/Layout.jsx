@@ -486,7 +486,15 @@ export default function Layout() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (e) => {
-      if (e.data?.type === 'lusso:navigate' && e.data.url) navigate(e.data.url);
+      if (e.data?.type !== 'lusso:navigate' || !e.data.url) return;
+      let target;
+      try { target = new URL(e.data.url, window.location.origin); } catch { return; }
+      if (target.origin !== window.location.origin) return;
+      const message = target.searchParams.get('message');
+      // An installed phone may post the old project-panel link before its
+      // worker has finished updating. Keep that tap in the Inbox as well.
+      navigate(message && /^\/jobs\/[^/]+$/.test(target.pathname) && target.searchParams.get('panel') === 'comms'
+        ? `/inbox?message=${encodeURIComponent(message)}` : target.pathname + target.search + target.hash);
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);

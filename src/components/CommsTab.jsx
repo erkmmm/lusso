@@ -1,11 +1,13 @@
 import MessageAttachments from './MessageAttachments';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Send, MessageSquare, Mail, Phone, Loader, ChevronDown, Plus } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import Card from './Card';
 import { replyTarget, mergeMessages } from '../lib/conversation';
+import { replyScope } from '../lib/customerConversation';
+import { useCustomerConversation } from '../hooks/useCustomerConversation';
 import DeliveryStatus from './DeliveryStatus';
 import { getSmsPresets, fillMessageTemplate, unfilledPlaceholders } from '../store/data';
 
@@ -41,7 +43,13 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
   const [previousFocus, setPreviousFocus] = useState(focusId);
   if (previousFocus !== focusId) { setPreviousFocus(focusId); setChannelChosen(false); setReplyTo(null); }
   const threadRef = useRef(null);
-  const [messages, setMessages]   = useState(supabase ? null : []);
+  const [updates, setMessages] = useState(null);
+  const history = useCustomerConversation(customerId);
+  const messages = useMemo(() => {
+    if (!history?.rows && !updates) return supabase && !history?.error ? null : [];
+    return mergeMessages(updates, history?.rows || []);
+  }, [history, updates]);
+  const [checkedRead, setCheckedRead] = useState(new Set());
   const [channel, setChannel]     = useState('sms');
   const [body, setBody]           = useState('');
   const [subject, setSubject]     = useState('');
@@ -65,70 +73,20 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
   }, []);
 
+  // Projects without a customer still have a valid project-only history.
   useEffect(() => {
-    if (!supabase) return;
-    let query = supabase
-      .from('communications')
-      .select('*, jobs(job_number)')
-      .order('created_at', { ascending: true });
-    if (jobId) {
-      query = query.eq('job_id', jobId);
-    } else if (customerId) {
-      query = query.eq('customer_id', customerId);
-    } else {
-      return;
-    }
+    if (!supabase || customerId || !jobId) return;
     let cancelled = false;
     const load = async () => {
-      const { data, error } = await query;
+      const { data, error: issue } = await supabase.from('communications')
+        .select('*,jobs(job_number)').eq('job_id', jobId).order('created_at');
       if (cancelled) return;
-      if (error) { setError(error.message); return; }
-      let rows = data ?? [];
-      const ids = [...new Set(rows.map(m => m.enquiry_id).filter(Boolean))];
-      if (ids.length) {
-        const { data: enquiries } = await supabase.from('web_enquiries').select('*').in('id', ids).is('deleted_at', null);
-        rows = [...rows, ...(enquiries || []).map(e => ({ id: `web:${e.id}`, channel: 'web', direction: 'inbound', from_address: e.name, body: e.message, subject: 'Website enquiry', created_at: e.created_at, read_at: e.created_at }))];
-      }
-      if (!cancelled) setMessages(prev => mergeMessages(prev, rows));
+      if (issue) setError('Couldn’t load the messages for this project.');
+      else setMessages(data ?? []);
     };
     load();
     const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 20000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [jobId, customerId]);
-
-  useEffect(() => {
-    if (!focusId || !supabase) return;
-    let cancelled = false;
-    let q = supabase.from('communications').select('*').eq('id', focusId);
-    if (jobId) q = q.eq('job_id', jobId);
-    else if (customerId) q = q.eq('customer_id', customerId);
-    q.maybeSingle().then(({ data, error }) => {
-      if (cancelled) return;
-      if (error || !data) setError('This message could not be opened. It may have been removed.');
-      else setMessages(prev => mergeMessages(prev, [data]));
-    });
-    return () => { cancelled = true; };
-  }, [focusId, jobId, customerId]);
-
-  // Realtime updates (dedupe by id so an optimistic/echoed row isn't doubled)
-  useEffect(() => {
-    if (!supabase) return;
-    const filter = jobId
-      ? `job_id=eq.${jobId}`
-      : customerId ? `customer_id=eq.${customerId}` : null;
-    if (!filter) return;
-    const key = jobId ?? customerId;
-    const channel_ = supabase
-      .channel(`comms-${key}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'communications', filter },
-        (payload) => setMessages(prev => {
-          const list = prev ?? [];
-          if (list.some(m => m.id === payload.new.id)) return list;
-          return [...list, payload.new];
-        })
-      )
-      .subscribe();
-    return () => supabase.removeChannel(channel_);
   }, [jobId, customerId]);
 
   const target = replyTarget(messages ?? [], replyTo || focusId, { email: customerEmail, phone: customerPhone });
@@ -150,16 +108,16 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
     else if (!focusId) bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, focusId]);
   useEffect(() => {
-    const unread = (messages ?? []).filter(m => m.direction === 'inbound' && !m.read_at).map(m => m.id);
+    const unread = (messages ?? []).filter(m => !m.synthetic && m.direction === 'inbound' && !m.read_at && !checkedRead.has(m.id)).map(m => m.id);
     if (!unread.length || !supabase) return;
     const now = new Date().toISOString();
     supabase.from('communications').update({ read_at: now }).in('id', unread).then(({ error }) => {
       if (!error) {
-        setMessages(prev => prev.map(m => unread.includes(m.id) ? { ...m, read_at: now } : m));
+        setCheckedRead(prev => new Set([...prev, ...unread]));
         window.dispatchEvent(new Event('lusso:data-changed'));
       }
     });
-  }, [messages]);
+  }, [messages, checkedRead]);
 
   const handleSend = async () => {
     if (!body.trim() || sending || !session || !to) return;
@@ -175,7 +133,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
     setBody('');
     try {
       const saved = await sendComm(channel, {
-        channel, jobId, customerId, replyToId: target.messageId, enquiryId: messages?.find(m => m.id === target.messageId)?.enquiry_id || undefined,
+        channel, ...replyScope(messages ?? [], target, channel, { jobId, customerId }),
         to, subject: subject || undefined,
         body: msgBody,
       }, session);
@@ -273,6 +231,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
         />
       )}
 
+      {customerId && <p className="text-xs text-slate-500">All messages for this customer, including messages from their other projects.</p>}
       {/* Message thread */}
       <Card className="overflow-hidden">
         <div ref={threadRef} className="h-96 overflow-y-auto px-4 py-4 space-y-3 bg-slate-50/40">
@@ -288,7 +247,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
               {channel === 'email' && <Mail size={28} className="text-slate-300" />}
               {channel === 'call'  && <Phone size={28} className="text-slate-300" />}
               <p className="text-sm text-slate-500 font-medium">
-                No {channel === 'sms' ? 'SMS messages' : channel === 'email' ? 'emails' : 'calls logged'} yet
+                No messages yet
               </p>
               <p className="text-xs text-slate-400">
                 {channel === 'call' ? 'Tap the number to call, then log the outcome below' : 'Use the quick messages below or write your own'}
@@ -299,7 +258,9 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
           {threadMessages.map(m => <div key={m.id} data-message-id={m.id} className={`rounded-xl p-2 transition-colors ${m.id === focusId ? 'bg-amber-100 ring-2 ring-amber-400' : ''}`}>
             <div className={`flex ${m.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
               <div className="max-w-[90%] min-w-0">
-                <p className="text-[11px] text-slate-500 mb-1 break-all">{m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : m.channel === 'call' ? 'Call' : m.channel} · {m.direction === 'outbound' ? 'Lusso' : m.from_address || customerName} · {m.created_at ? format(parseISO(m.created_at), 'd MMM h:mm a') : ''}</p>
+                <p className="text-[11px] text-slate-500 mb-1 break-all">{m.channel === 'web' ? 'Website' : m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : m.channel === 'call' ? 'Call' : m.channel} · {m.direction === 'outbound' ? 'Lusso' : m.from_address || customerName} · {m.created_at ? format(parseISO(m.created_at), 'd MMM h:mm a') : ''}</p>
+                {m.jobs?.job_number && m.job_id && <button type="button" onClick={() => navigate(`/jobs/${encodeURIComponent(m.job_id)}`)}
+                  className="mb-1 block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:underline">Project {m.jobs.job_number}</button>}
                 {m.subject && <p className="text-xs font-medium mb-1">{m.subject}</p>}
                 <div className={`rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${m.direction === 'outbound' ? 'bg-amber-500 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}>{m.body}</div>
                 <MessageAttachments attachments={m.attachments} />
@@ -312,8 +273,8 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
         </div>
 
         {/* Error */}
-        {error && (
-          <div className="px-4 py-2 bg-red-50 border-t border-red-100 text-xs text-red-600">{error}</div>
+        {(error || history?.error) && (
+          <div className="px-4 py-2 bg-red-50 border-t border-red-100 text-xs text-red-600">{error || history.error}</div>
         )}
 
         {/* ── Call compose: tap-to-dial + log form ─────────────────────────── */}

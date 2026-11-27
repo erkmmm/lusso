@@ -770,6 +770,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
       {/* ── Tab: Comms ─────────────────────────────────────────────────── */}
       {activeTab === 'comms' && (
         <CommsTab
+          key={id}
           jobId={id}
           customerId={job?.customerId}
           customerName={customer?.name}

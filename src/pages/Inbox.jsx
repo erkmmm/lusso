@@ -1,6 +1,8 @@
 import MessageAttachments from '../components/MessageAttachments';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { replyTarget } from '../lib/conversation';
+import { replyTarget, mergeMessages } from '../lib/conversation';
+import { enquiryMessage, leadIdentityKey, leadOwners, replyScope } from '../lib/customerConversation';
+import { useCustomerConversation } from '../hooks/useCustomerConversation';
 import { supabase } from '../lib/supabase';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -12,7 +14,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import OptionsMenu from '../components/OptionsMenu';
 import DeliveryStatus from '../components/DeliveryStatus';
-import { deleteCustomer, restoreCustomer, saveCustomer, getCustomers, findCustomerByIdentity, searchMatchAnywhere } from '../store/data';
+import { deleteCustomer, restoreCustomer, saveCustomer, getCustomer, getCustomers, getJob, getJobs, findCustomerByIdentity, searchMatchAnywhere } from '../store/data';
 import { leadSourceFromWebEnquiry } from '../lib/leadSources';
 import { useProfile } from '../contexts/UserProfileContext';
 import { toast } from '../components/ToastContainer';
@@ -70,45 +72,6 @@ const LEAD_STATUS = {
   converted: { label: 'Converted', pill: 'bg-emerald-100 text-emerald-700' },
   archived:  { label: 'Archived',  pill: 'bg-slate-100 text-slate-500' },
 };
-
-/** Our own addresses are a staff placeholder on a customer record, never identity. */
-function emailKey(v) {
-  const e = (v || '').trim().toLowerCase();
-  return !e || e.endsWith('@lusso.com.au') ? '' : e;
-}
-
-/** The last nine digits — the same key match_customer_by_phone() reduces to. */
-function phoneKey(v) {
-  const d = (v || '').replace(/\D/g, '');
-  return d.length >= 9 ? d.slice(-9) : '';
-}
-
-/** Case and punctuation removed, so "Hunter-Smith" and "Hunter - Smith" agree. */
-function nameKey(v) {
-  return (v || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-}
-
-/**
- * Which conversation a website enquiry belongs to.
- *
- * One person, one chat. Someone who fills the form twice is not two leads —
- * Kelli Girard's "second enquiry" was her answering Debbie's email with the
- * measurements she'd been asked for, sent through the form because the reply
- * address on that email wasn't threaded yet. Keying on the enquiry id put her
- * in two chats; keying on who she is puts her in one.
- *
- * Email first, then the last nine digits of the phone — the same key
- * match_customer_by_phone() reduces to, so the two sides agree on what counts
- * as the same number. A lead with neither falls back to its own id, which is
- * the old behaviour and still one conversation of its own.
- */
-function leadIdentityKey(e) {
-  const email = emailKey(e.email);
-  if (email) return `web:${email}`;
-  const phone = phoneKey(e.phone);
-  if (phone) return `web:${phone}`;
-  return `web:${e.id}`;
-}
 
 // Turn one person's website enquiries into a conversation-shaped object so they
 // can live in the same list as message threads.
@@ -169,32 +132,6 @@ function enquiryToConv(enquiries, msgs = []) {
       + messages.filter(m => m.direction === 'inbound' && !m.read_at).length,
     channels: ['web', ...new Set(msgs.map(m => m.channel))],
     messages,
-  };
-}
-
-/**
- * A website enquiry, shaped like a communications row so it can sit in an
- * existing customer's thread rather than standing up a conversation of its own.
- *
- * `read_at` is always set: an enquiry from someone who is already a customer is
- * not an unpicked-up lead, and the inbox badge counts unread *messages*. The
- * un-actioned-lead signal belongs to Today's "Leads to call", which reads
- * web_enquiries.status and is unaffected by any of this. The conversation still
- * jumps to the top of the list with the enquiry as its preview.
- */
-function enquiryMessage(e, customer) {
-  return {
-    id: `enq-${e.id}`,
-    customer_id: customer.id,
-    job_id: null,
-    enquiry_id: e.id,
-    channel: 'web',
-    direction: 'inbound',
-    subject: null,
-    body: e.message?.trim() || (e.interest ? `Enquiry about ${e.interest}` : 'New website enquiry'),
-    created_at: e.created_at,
-    read_at: e.created_at,
-    customers: { name: customer.name, phone: customer.phone, email: customer.email },
   };
 }
 
@@ -682,6 +619,7 @@ const TONE = {
  * format, the channel label and the delivery ticks all had to be fixed twice.
  */
 function MessageList({ messages, tone = 'violet', focusId }) {
+  const navigate = useNavigate();
   const t = TONE[tone] ?? TONE.violet;
   const rows = [];
   let lastDay = '';
@@ -712,6 +650,8 @@ function MessageList({ messages, tone = 'violet', focusId }) {
                   : 'bg-white text-slate-800 shadow-sm border border-slate-100 rounded-bl-sm'
             }`}>
               <p className="text-[11px] mb-1 opacity-70 break-all">{out ? 'Lusso' : m.from_address || 'Customer'}{m.subject ? ` · ${m.subject}` : ''}</p>
+              {m.jobs?.job_number && m.job_id && <button type="button" onClick={() => navigate(`/jobs/${encodeURIComponent(m.job_id)}`)}
+                className="mb-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:underline">Project {m.jobs.job_number}</button>}
               <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{m.body}</p>
               <MessageAttachments attachments={m.attachments} />
               <p className={`text-[10px] mt-1 text-right ${out ? t.stamp : 'text-slate-400'}`}>
@@ -867,19 +807,11 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
     bodyRef.current?.querySelector(`[data-message-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focusId, thread]);
 
-  // Every form they sent after the first reads as a message in the thread —
+  // Every form they sent reads as a message in the thread —
   // which is what it is. Kelli Girard's "second enquiry" was her answering an
   // email with the measurements she'd been asked for.
   const items = useMemo(() => {
-    const resubmissions = enquiries.slice(1).map(x => ({
-      id: `enq-${x.id}`,
-      channel: 'web',
-      direction: 'inbound',
-      body: x.message?.trim() || (x.interest ? `Enquiry about ${x.interest}` : 'New website enquiry'),
-      created_at: x.created_at,
-    }));
-    return [...resubmissions, ...thread]
-      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    return mergeMessages(thread, enquiries.map((enquiry, i) => enquiryMessage(enquiry, null, i === 0)));
   }, [enquiryKey, thread]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const leadRecipient = (channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email;
@@ -934,8 +866,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
         body: JSON.stringify({
           channel: channel === 'text' ? 'sms' : 'email',
-          replyToId: leadTarget.messageId,
-          enquiryId: thread.find(m => m.id === leadTarget.messageId)?.enquiry_id || e.id,   // gives the reply token something to point at
+          ...replyScope(thread, leadTarget, channel === 'text' ? 'sms' : channel, { enquiryId: e.id }),
           to,
           subject: channel === 'email' ? (subject.trim() || 'Your enquiry with Lusso') : undefined,
           body: body.trim(),
@@ -1068,18 +999,6 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, focusId }) {
           <LeadOrigin enquiry={first} />
         </Disclosure>
 
-        {/* The enquiry they came in on, then everything since, in order. */}
-        {first.message && (
-          <div>
-            <p className="text-[11px] font-semibold tracking-wide uppercase text-slate-400 mb-1.5">
-              {enquiries.length > 1 ? 'First enquiry' : 'Their enquiry'}
-            </p>
-            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
-              {first.message}
-            </div>
-          </div>
-        )}
-
         {items.length > 0 && <MessageList messages={items} tone="teal" focusId={focusId}/>}
       </div>
 
@@ -1205,10 +1124,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
           },
           body: JSON.stringify({
             channel,
-            replyToId: target.messageId,
-            customerId: conv.customerId,
-            jobId:      conv.messages.find(m => m.id === target.messageId)?.job_id || conv.jobId,
-            enquiryId: conv.messages.find(m => m.id === target.messageId)?.enquiry_id || undefined,
+            ...replyScope(conv.messages, target, channel, { customerId: conv.customerId }),
             to,
             subject:    channel === 'email' ? (subject.trim() || suggestedSubject) : undefined,
             body:       reply.trim(),
@@ -1471,61 +1387,10 @@ export default function Inbox() {
   const [comms,    setComms]    = useState(null);
   const [leads,    setLeads]    = useState([]); // web_enquiries rows
 
-  /**
-   * Which website enquiries belong to someone who is already a customer.
-   *
-   * Two matching signals are required, because no single one is identity here.
-   * A shared phone number is often a household or a trade contact —
-   * `John Stewart` and `Judy Stewart` are a couple on one line, and one mobile
-   * sits on three unrelated clients. A shared email is no better: 23 customer
-   * records carry a @lusso.com.au address a staff member typed in, one of them
-   * on 13 different people, and builders put a single office inbox on every
-   * client they refer. The name alone fails too — `Jett Hopko` and
-   * `Jett Hopkins` are one person.
-   *
-   * So: the email must match AND either the phone or the name must agree, our
-   * own domain never counts, and an ambiguous match folds nothing. Attaching a
-   * lead to the wrong customer puts a stranger's enquiry in their thread.
-   */
-  const customerByEnquiry = useMemo(() => {
-    const byEmail = new Map();
-    const byId    = new Map();
-    for (const c of getCustomers()) {
-      byId.set(String(c.id), c);
-      const e = emailKey(c.email);
-      if (!e) continue;
-      const list = byEmail.get(e);
-      if (list) list.push(c); else byEmail.set(e, [c]);
-    }
-
-    const out = new Map();
-
-    // A customer the backend already resolved for this enquiry wins. An
-    // inbound reply gets a customer_id from comms-inbound's sender match, and
-    // picking a different record here — easy, when four of them share an email
-    // — would split one conversation in two: the reply under the customer the
-    // backend chose, our own message under the one we chose.
-    for (const m of comms ?? []) {
-      if (m.enquiry_id && m.customer_id && !out.has(m.enquiry_id)) {
-        const c = byId.get(String(m.customer_id));
-        if (c) out.set(m.enquiry_id, c);
-      }
-    }
-
-    // Otherwise the lead's own details have to agree twice over.
-    for (const l of leads) {
-      if (out.has(l.id)) continue;
-      const e = emailKey(l.email);
-      if (!e) continue;
-      const candidates = (byEmail.get(e) ?? []).filter(c =>
-        (phoneKey(l.phone) && phoneKey(l.phone) === phoneKey(c.phone))
-        || (nameKey(l.name) && nameKey(l.name) === nameKey(c.name)));
-      // Exactly one, or none: two customers equally entitled to this enquiry
-      // is the shared-inbox case, and picking one would be a coin toss.
-      if (candidates.length === 1) out.set(l.id, candidates[0]);
-    }
-    return out;
-  }, [leads, comms]);
+  const customerByEnquiry = useMemo(
+    () => leadOwners(getCustomers(), getJobs(), leads, comms || []),
+    [leads, comms],
+  );
   const [filter,   setFilter]   = useState('all');
   const [search,   setSearch]   = useState('');
   const [selectedKey, setSelected] = useState(null);
@@ -1572,29 +1437,36 @@ export default function Inbox() {
     if (!focusId || !supabase) return;
     let cancelled = false;
     (async () => {
-      const { data: message, error } = await supabase.from('communications').select('*').eq('id', focusId).maybeSingle();
+      const { data: message, error } = await supabase.from('communications').select('*,jobs!left(job_number,customer_id,deleted_at),customers!left(name,phone,email,deleted_at)').eq('id', focusId).maybeSingle();
       if (cancelled) return;
-      if (error || !message) { setLinkError('This message could not be opened. It may have been removed.'); return; }
-      if (message.job_id) { navigate(`/jobs/${message.job_id}?panel=comms&message=${encodeURIComponent(focusId)}`); return; }
-      let q = supabase.from('communications').select('*, jobs!left(job_number, status, deleted_at), customers!left(name, phone, email, deleted_at)');
-      if (message.customer_id) q = q.eq('customer_id', message.customer_id);
+      if (error || !message || message.jobs?.deleted_at || message.customers?.deleted_at) { setLinkError('This message could not be opened. It may have been removed.'); return; }
+      const jobCustomer = message.jobs?.customer_id || (message.job_id && getJob(message.job_id)?.customerId);
+      if (message.customer_id && jobCustomer && String(message.customer_id) !== String(jobCustomer)) {
+        setLinkError('This message has a conflicting project and customer. Check the project contact before replying.');
+        return;
+      }
+      const ownerId = message.customer_id || jobCustomer;
+      let q = supabase.from('communications').select('*, jobs!left(job_number, status, customer_id, deleted_at), customers!left(name, phone, email, deleted_at)');
+      if (ownerId) q = q.eq('customer_id', ownerId);
       else if (message.enquiry_id) q = q.eq('enquiry_id', message.enquiry_id);
-      else q = q.eq('from_address', message.from_address);
+      else if (message.job_id) q = q.eq('job_id', message.job_id);
+      else if (message.from_address) q = q.eq('from_address', message.from_address);
+      else q = q.eq('id', focusId);
       const { data, error: scopeError } = await q.order('created_at', { ascending: true });
       if (cancelled) return;
       if (scopeError) { setLinkError('The conversation could not be loaded. Please try again.'); return; }
-      setComms(prev => [...new Map([...(prev || []), ...(data || []), message].map(m => [m.id, m])).values()]);
-      let key = message.customer_id || message.from_address;
-      if (!message.customer_id && message.enquiry_id) {
+      setComms(prev => [...new Map([...(prev || []), message, ...(data || [])].map(m => [m.id, m])).values()]);
+      let key = ownerId || (message.direction === 'inbound' ? message.from_address : message.to_address) || 'unknown';
+      if (message.enquiry_id) {
         const { data: enquiry } = await supabase.from('web_enquiries').select('*').eq('id', message.enquiry_id).maybeSingle();
         if (cancelled) return;
-        if (enquiry) { setLeads(prev => [...prev.filter(l => l.id !== enquiry.id), enquiry]); key = leadIdentityKey(enquiry); }
+        if (enquiry) { setLeads(prev => [...prev.filter(l => l.id !== enquiry.id), enquiry]); if (!ownerId) key = leadIdentityKey(enquiry); }
       }
       setSelected(key);
       setMobile('thread'); setFilter('all'); setSearch('');
     })();
     return () => { cancelled = true; };
-  }, [focusId, navigate]);
+  }, [focusId]);
 
   useEffect(() => {
     if (!focusLead || focusId || !supabase) return;
@@ -1691,12 +1563,12 @@ export default function Inbox() {
       .filter(c => {
         if (c.direction !== 'inbound' || c.read_at) return false;
         if (enquiryIds) return c.enquiry_id && enquiryIds.has(c.enquiry_id);
-        const key = c.customer_id || c.from_address;
+        const key = c.customer_id || (c.job_id && getJob(c.job_id)?.customerId) || c.from_address;
         if (key === selectedKey) return true;
         // A reply on an enquiry folded into this customer carries the enquiry
         // id and no customer id, so it has to be matched the same way the
         // conversation list matched it.
-        return !!c.enquiry_id && customerByEnquiry.get(c.enquiry_id)?.id === selectedKey;
+        return !!c.enquiry_id && customerByEnquiry.get(String(c.enquiry_id))?.id === selectedKey;
       })
       .map(c => c.id);
     if (!unread.length) return;
@@ -1885,26 +1757,35 @@ export default function Inbox() {
   const threadComms = [];
   const commsByEnquiry = new Map();
   for (const c of comms ?? []) {
-    if (!c.enquiry_id) { threadComms.push(c); continue; }
-    const cust = customerByEnquiry.get(c.enquiry_id);
+    const job = c.job_id && getJob(c.job_id);
+    const jobCustomer = c.jobs?.customer_id || job?.customerId;
+    if (c.jobs?.deleted_at || job?.deletedAt || c.customers?.deleted_at
+      || (c.customer_id && jobCustomer && String(c.customer_id) !== String(jobCustomer))) continue;
+    const assigned = c.customer_id || jobCustomer;
+    const cust = assigned ? getCustomer(assigned) : customerByEnquiry.get(String(c.enquiry_id));
+    if (!c.enquiry_id && !assigned) { threadComms.push(c); continue; }
     if (!cust) {
+      if (c.customer_id || !c.enquiry_id) { threadComms.push(c); continue; }
       const list = commsByEnquiry.get(c.enquiry_id);
       if (list) list.push(c); else commsByEnquiry.set(c.enquiry_id, [c]);
       continue;
     }
     // Replies on a folded enquiry carry no customer_id of their own — the
     // token only knew the enquiry — so give them their customer's.
-    threadComms.push(c.customer_id ? c : {
+    threadComms.push({
       ...c,
+      originalCustomerId: c.customer_id ?? null,
       customer_id: cust.id,
+      jobs: c.jobs ?? (job ? { job_number: job.jobNumber } : null),
       customers: c.customers ?? { name: cust.name, phone: cust.phone, email: cust.email },
     });
   }
 
   const standaloneLeads = [];
-  for (const l of leads) {
-    const cust = customerByEnquiry.get(l.id);
-    if (cust) threadComms.push(enquiryMessage(l, cust));
+  const seenCustomerEnquiry = new Set();
+  for (const l of [...leads].sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+    const cust = customerByEnquiry.get(String(l.id));
+    if (cust) { threadComms.push(enquiryMessage(l,cust,!seenCustomerEnquiry.has(cust.id))); seenCustomerEnquiry.add(cust.id); }
     else standaloneLeads.push(l);
   }
 
@@ -1940,12 +1821,17 @@ export default function Inbox() {
   });
 
   const leadLinkSelected = focusLead && leads.find(l => String(l.id) === focusLead && leadIdentityKey(l) === selectedKey);
-  const resolvedSelectedKey = (leadLinkSelected && customerByEnquiry.get(leadLinkSelected.id)?.id) || selectedKey;
-  const selectedConv = resolvedSelectedKey
+  const resolvedSelectedKey = (leadLinkSelected && customerByEnquiry.get(String(leadLinkSelected.id))?.id) || selectedKey;
+  const recentConv = resolvedSelectedKey
     ? conversations.find(c => c.key === resolvedSelectedKey)
       ?? allConvs.find(c => c.key === resolvedSelectedKey)
       ?? (draftConv && draftConv.key === selectedKey ? draftConv : null)
     : null;
+
+  const fullThread = useCustomerConversation(recentConv?.customerId);
+  const selectedConv = recentConv && fullThread?.rows
+    ? { ...recentConv, messages: mergeMessages(recentConv.messages, fullThread.rows) }
+    : recentConv;
 
   const handleSelect = (conv) => {
     setSelected(conv.key);
