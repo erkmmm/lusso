@@ -1,13 +1,14 @@
-import { ArrowRight, Bell, Briefcase, Check, CircleAlert, Eye, FileText, Inbox, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, Eye, Pin, PinOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { activityTime } from '../lib/activityFeed';
+import { categoryIcons } from '../lib/activityIcons';
 
 const appearance = {
-  Quotes: [FileText, 'bg-amber-50 text-amber-800'],
-  Inbox: [Inbox, 'bg-violet-50 text-violet-800'],
-  Leads: [Sparkles, 'bg-sky-50 text-sky-800'],
-  Jobs: [Briefcase, 'bg-slate-100 text-slate-700'],
-  System: [Bell, 'bg-slate-100 text-slate-700'],
+  Quotes: [categoryIcons.Quotes, 'bg-amber-50 text-amber-800'],
+  Inbox: [categoryIcons.Inbox, 'bg-violet-50 text-violet-800'],
+  Leads: [categoryIcons.Leads, 'bg-sky-50 text-sky-800'],
+  Jobs: [categoryIcons.Jobs, 'bg-slate-100 text-slate-700'],
+  System: [categoryIcons.System, 'bg-slate-100 text-slate-700'],
 };
 const styles = {
   quote_accepted: [Check, 'bg-emerald-50 text-emerald-800'],
@@ -16,16 +17,16 @@ const styles = {
   quote_first_opened: [Eye, 'bg-sky-50 text-sky-800'],
 };
 
-export function ActivityRow({ row, unread, compact, onOpen, children }) {
+export function ActivityRow({ row, unread, compact, onOpen, pinned, onPin, children }) {
   const [Icon, colors] = styles[row.kind] || appearance[row.category] || appearance.System;
   const person = row.titleSuffix;
   const event = person ? row.title : row.label === 'Update' ? row.category === 'Jobs' ? 'Project update' : 'Notification' : row.label;
   const headline = person || row.title;
   const summary = person && row.label === 'Update' ? row.title : row.body;
   const meta = [row.detail, row.actor].filter(Boolean).join(' · ');
-  return <li className="rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
+  return <li className="relative rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
     <Link to={row.href} onClick={onOpen} className={`block rounded-xl ${compact ? 'p-2.5' : 'p-3 sm:px-4'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600`}>
-      <div className="flex min-w-0 items-start justify-between gap-2">
+      <div className="flex min-w-0 items-start justify-between gap-2" style={onPin ? { paddingRight: 36 } : undefined}>
         <span className={`inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] leading-tight font-semibold ${colors}`}>
           <Icon size={12} aria-hidden="true" className="shrink-0" />
           <span className="line-clamp-2 [overflow-wrap:anywhere]">{person && row.label === 'Update' ? 'Project update' : event}</span>
@@ -44,6 +45,12 @@ export function ActivityRow({ row, unread, compact, onOpen, children }) {
         {row.action} <ArrowRight size={13} aria-hidden="true" />
       </span>
     </Link>
+    {onPin && <button type="button" onClick={onPin} aria-pressed={!!pinned}
+      title={pinned ? 'Unpin activity' : 'Pin activity'}
+      aria-label={`${pinned ? 'Unpin' : 'Pin'} ${row.title}${person ? ` for ${person}` : ''}`}
+      className={`absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-lg outline-offset-0 focus-visible:outline-2 focus-visible:outline-amber-600 ${pinned ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}>
+      {pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+    </button>}
     {!compact && row.details && <details className="mx-3 mb-2 text-xs text-slate-600 sm:mx-4">
       <summary className="w-fit cursor-pointer py-1 font-medium">View details</summary>
       <p className="pb-1">{row.details}</p>

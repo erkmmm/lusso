@@ -94,7 +94,7 @@ export function buildActivityFeed({ quotes = [], customers = [], jobs = [], acti
     const channel = { sms: 'SMS', email: 'Email', mms: 'MMS', call: 'Call', note: 'Note' }[m.channel] || 'Message';
     const name = m.customers?.name || byCustomer.get(m.customer_id)?.name || m.web_enquiries?.name || byLead.get(String(m.enquiry_id))?.name || (inbound ? m.from_address : m.to_address) || 'Contact';
     return item(inbound ? 'comm_inbound' : 'comm_outbound', {
-      id: `message:${m.id}`, at: m.created_at,
+      id: `message:${m.id}`, at: m.created_at, channel: m.channel,
       title: inbound ? `Incoming ${channel.toLowerCase() === 'sms' || channel === 'MMS' ? channel : channel.toLowerCase()}` : channel === 'Note' ? 'Note added' : `${channel} sent`,
       titleSuffix: clean(name, 90), detail: m.jobs?.job_number || (m.enquiry_id ? 'Lead conversation' : ''),
       body: clean(m.subject || m.body), required: inbound && ['sms', 'email', 'mms'].includes(m.channel) && (replies.get(thread(m, false)) || 0) <= ts(m.created_at),
@@ -104,7 +104,7 @@ export function buildActivityFeed({ quotes = [], customers = [], jobs = [], acti
   const leadRows = leads.filter(x => !x.deleted_at).map(x => item('web_enquiry', {
     id: `lead:${x.id}`, at: x.created_at, titleSuffix: clean(x.name || 'New contact', 90),
     body: clean([x.interest, x.suburb, x.message].filter(Boolean).join(' · ')),
-    detail: clean(x.source || 'Website', 45), required: (x.status || 'new') === 'new',
+    detail: clean(x.source || 'Website', 45), leadStatus: x.status || 'new', required: (x.status || 'new') === 'new',
     href: `/inbox?lead=${encoded(x.id)}`,
   }));
   const represented = new Map();
@@ -149,7 +149,7 @@ export function buildActivityFeed({ quotes = [], customers = [], jobs = [], acti
     const duplicateQuoteStatus = a.type === 'status_change' && /^status changed to quoted$/i.test(a.message || '')
       && (quoteJobsWithSentNear.get(a.jobId) || []).some(at => Math.abs(at - ts(a.createdAt)) < 90000);
     const routine = duplicateQuoteStatus || /^(plan scale set|takeoff plan scale set)\b/i.test(a.message || '');
-    return [item(a.type, { category: a.type === 'quote_sent' ? 'Quotes' : 'Jobs',
+    return [item(a.type, { category: /^quote_/.test(a.type || '') ? 'Quotes' : 'Jobs',
       id: `job:${a.id}`, at: a.createdAt, routine, title: clean(a.message, 180) || 'Project updated',
       titleSuffix: byCustomer.get(job.customerId)?.name, actor: a.user,
       detail: job.jobNumber, href: `/jobs/${encoded(job.id)}`, action: 'Open project' })];
