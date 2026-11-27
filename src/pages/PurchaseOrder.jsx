@@ -836,18 +836,18 @@ export default function PurchaseOrder() {
                           className="text-xs font-medium text-slate-500 hover:underline">None</button>
                       </div>
                     </div>
-                    <div className="divide-y divide-slate-50 border-t border-slate-100">
+                    <div className="lusso-row-stack border-t lusso-row-line">
                       {allCurtains.map((c, i) => {
                         const included = !excludedKeys.has(c._key);
                         return (
-                          <button key={c._key} onClick={() => toggleCurtain(c._key)}
-                            className={`w-full flex items-center gap-3 px-5 py-2.5 text-left hover:bg-slate-50 transition-colors ${included ? '' : 'opacity-50'}`}>
+                          <button key={c._key} type="button" aria-pressed={included} onClick={() => toggleCurtain(c._key)}
+                            className={`lusso-row-hit w-full flex items-center gap-3 px-4 py-2.5 text-left ${included ? '' : 'opacity-50'}`}>
                             <span className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border ${included ? 'bg-amber-500 border-amber-500' : 'border-slate-300'}`}>
                               {included && <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L5 9L9.5 3.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
                             </span>
                             <span className="text-xs text-slate-400 tabular-nums w-5 flex-shrink-0">{i + 1}</span>
                             <span className="flex-1 min-w-0">
-                              <span className="text-sm font-medium text-slate-800">{c.location || 'Curtain'}</span>
+                              <span className="lusso-row-primary text-sm">{c.location || 'Curtain'}</span>
                               <span className="text-xs text-slate-400 ml-2">
                                 {[c.fabricColour, (c.widthMm || c.width) && `${c.widthMm || c.width}×${c.dropMm || c.drop || '?'}`, c.control].filter(Boolean).join(' · ')}
                               </span>

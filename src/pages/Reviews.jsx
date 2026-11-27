@@ -101,15 +101,18 @@ export default function Reviews() {
         {eligible.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-slate-400">No jobs waiting — finish an install and it'll appear here.</p>
         ) : (
-          <div className="divide-y divide-slate-50">
+          <div className="lusso-row-stack">
             {eligible.map(({ job, customer }) => (
-              <div key={job.id} className="px-5 py-3 flex items-center gap-3">
-                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/jobs/${job.id}`)}>
-                  <p className="text-sm font-medium text-slate-800 truncate">{customer.name}</p>
-                  <p className="text-xs text-slate-400 truncate">
-                    {job.jobNumber} · {job.status} {format(parseISO(job.updatedAt), 'd MMM')} · {phoneOf(customer)}
-                  </p>
-                </div>
+              <div key={job.id} className="px-4 py-2.5 flex items-center gap-3 flex-wrap">
+                <button type="button" className="lusso-row-hit flex flex-1 min-w-32 items-center gap-3 rounded-md text-left" onClick={() => navigate(`/jobs/${job.id}`)}>
+                  <span className="lusso-row-icon"><Star size={16} aria-hidden="true" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="lusso-row-primary block truncate text-sm">{customer.name}</span>
+                    <span className="lusso-row-muted block truncate">
+                      {job.jobNumber} · {job.status} {format(parseISO(job.updatedAt), 'd MMM')} · {phoneOf(customer)}
+                    </span>
+                  </span>
+                </button>
                 <button onClick={() => skipJob(job, customer)}
                   className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1.5 flex-shrink-0">
                   Skip
@@ -133,13 +136,14 @@ export default function Reviews() {
         {awaiting.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-slate-400">Nothing outstanding.</p>
         ) : (
-          <div className="divide-y divide-slate-50">
+          <div className="lusso-row-stack">
             {awaiting.map(req => {
               const days = differenceInDays(new Date(), parseISO(req.sentAt));
               return (
                 <div key={req.id} className="px-5 py-3 flex items-center gap-3 flex-wrap">
+                  <span className="lusso-row-icon"><Clock size={16} aria-hidden="true" /></span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-slate-800 truncate">{custName(req.customerId)}</p>
+                    <p className="lusso-row-primary text-sm truncate">{custName(req.customerId)}</p>
                     <p className="text-xs text-slate-400">
                       asked {days === 0 ? 'today' : `${days}d ago`}{req.remindedAt ? ' · reminded' : ''}
                     </p>
@@ -169,10 +173,10 @@ export default function Reviews() {
           <div className="px-5 py-4 border-b border-slate-100">
             <h2 className="font-semibold text-slate-800 text-sm">Reviews received</h2>
           </div>
-          <div className="divide-y divide-slate-50">
+          <div className="lusso-row-stack">
             {done.map(req => (
               <div key={req.id} className="px-5 py-2.5 flex items-center gap-3">
-                <Star size={14} className="text-amber-400 flex-shrink-0" fill="currentColor" />
+                <span className="lusso-row-icon"><CheckCircle2 size={16} aria-hidden="true" /></span>
                 <p className="text-sm text-slate-700 flex-1 truncate">{custName(req.customerId)}</p>
                 <span className="text-xs text-slate-400">{format(parseISO(req.reviewedAt), 'd MMM')}</span>
               </div>

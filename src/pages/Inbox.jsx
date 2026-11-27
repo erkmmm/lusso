@@ -246,14 +246,14 @@ function ConvRow({ conv, selected, onClick, onDelete }) {
   const preview = String(latest?.body || '').replace(/\s+/g, ' ').trim();
   return <div className="mail-inbox-row group" data-selected={selected}>
     <button type="button" onClick={onClick} aria-current={selected ? 'true' : undefined}
-      className="flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-700">
+      className="lusso-row-hit flex w-full items-start gap-3 px-4 py-2.5 text-left">
       <span className="relative mt-0.5 shrink-0">
         <Avatar name={conv.customerName} />
         {unread && <i className="mail-inbox-unread" role="img" aria-label="Unread" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className={`min-w-0 flex-1 truncate text-sm text-slate-950 ${unread ? 'font-bold' : 'font-semibold'}`}>{conv.customerName || 'Unknown contact'}</span>
+          <span className={`lusso-row-primary min-w-0 flex-1 truncate text-sm ${unread ? 'font-bold' : 'font-semibold'}`}>{conv.customerName || 'Unknown contact'}</span>
           <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-600">{formatTime(conv.lastAt)}</span>
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">

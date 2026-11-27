@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Paperclip} from 'lucide-react';
+import {Camera, FileText, Map, Paperclip, ChevronRight} from 'lucide-react';
 import {attachmentDrafts} from '../../lib/projectWorkspace';
 import {quoteReference,quoteTitle,quoteVersion} from '../../lib/quoteVersions';
 import {quoteDocUrl} from '../../lib/quoteDocs';
@@ -30,19 +30,33 @@ export default function ProjectDocuments({quotes,selectedQuoteId,plan,openingPho
       </button>
     </div>
     <p className="text-sm text-slate-500">Plans and customer documents from this project’s quotes.</p>
-    {plan?.filePath && <button type="button" onClick={onOpenPlan} className="block rounded-lg border p-3 text-sm">Open project plans</button>}
-    {documents.map(({quote,file})=>(
-      <a key={`${quote.id}:${file.id}`} target="_blank" rel="noreferrer" href={quoteDocUrl(file)} className="block rounded-lg border p-3">
-        <span className="block text-sm font-medium">{file.name || 'Document'}</span>
-        <span className="block text-xs text-slate-500">{quote.quoteNumber}</span>
-      </a>
-    ))}
-    {openingPhotos.map(({sheet,count})=>(
-      <button key={sheet.id} type="button" onClick={()=>onOpenPhotos(sheet.id)} className="block rounded-lg border p-3 text-left text-sm">
-        <span className="block font-medium">{count} opening {count===1?'photo':'photos'}</span>
-        <span className="text-xs text-slate-500">{sheet.title || sheet.name || 'Measure sheet'}</span>
-      </button>
-    ))}
+    {(plan?.filePath || documents.length > 0 || openingPhotos.length > 0) && <div className="lusso-row-stack rounded-xl border border-slate-200">
+      {plan?.filePath && <button type="button" onClick={onOpenPlan} className="lusso-row-hit flex w-full items-center gap-3 px-3 py-2.5 text-left">
+        <span className="lusso-row-icon"><Map size={16} aria-hidden="true" /></span>
+        <span className="lusso-row-primary flex-1 text-sm">Open project plans</span>
+        <ChevronRight size={15} aria-hidden="true" />
+      </button>}
+      {documents.map(({quote,file}) => (
+        <a key={quote.id + ':' + file.id} target="_blank" rel="noreferrer" href={quoteDocUrl(file)} className="lusso-row-hit flex items-center gap-3 px-3 py-2.5">
+          <span className="lusso-row-icon"><FileText size={16} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="lusso-row-primary block break-words text-sm">{file.name || 'Document'}</span>
+            <span className="lusso-row-muted block">{quote.quoteNumber}</span>
+          </span>
+          <ChevronRight size={15} aria-hidden="true" />
+        </a>
+      ))}
+      {openingPhotos.map(({sheet,count}) => (
+        <button key={sheet.id} type="button" onClick={() => onOpenPhotos(sheet.id)} className="lusso-row-hit flex w-full items-center gap-3 px-3 py-2.5 text-left">
+          <span className="lusso-row-icon"><Camera size={16} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="lusso-row-primary block text-sm">{count} opening {count === 1 ? 'photo' : 'photos'}</span>
+            <span className="lusso-row-muted block">{sheet.title || sheet.name || 'Measure sheet'}</span>
+          </span>
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      ))}
+    </div>}
     {!plan?.filePath && !documents.length && !openingPhotos.length && <p className="text-sm text-slate-500">No project plans, quote attachments or opening photos yet.</p>}
   </div>;
 }

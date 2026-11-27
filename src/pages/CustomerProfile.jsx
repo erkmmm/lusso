@@ -262,19 +262,19 @@ export default function CustomerProfile() {
                 </button>
               </div>
             ) : (
-              <div className="divide-y divide-slate-50">
+              <div className="lusso-row-stack">
                 {[...jobs].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).map(job => (
                   <button
                     key={job.id}
                     onClick={() => navigate(`/jobs/${job.id}`)}
-                    className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-slate-50 transition-colors text-left"
+                    className="lusso-row-hit w-full flex items-center gap-3 px-4 py-2.5 text-left"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center flex-shrink-0">
+                    <div className="lusso-row-icon">
                       <Briefcase size={14} className="text-amber-600" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm text-slate-800">{job.jobNumber}</span>
+                        <span className="lusso-row-primary text-sm">{job.jobNumber}</span>
                         <StatusBadge status={job.status} size="sm" />
                       </div>
                       <div className="text-xs text-slate-400 mt-0.5 flex gap-3 flex-wrap">

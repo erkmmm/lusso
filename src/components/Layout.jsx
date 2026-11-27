@@ -1,4 +1,5 @@
 import '../styles/app-page-width.css';
+import '../styles/activity-row.css';
 import ScreenLoading from './ScreenLoading';
 import { useWarmFieldScreens } from '../hooks/useWarmFieldScreens';
 import '../styles/app-popup-layers.css';
@@ -242,7 +243,7 @@ function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead,
               <button onClick={onMarkAllRead} className="text-xs text-amber-600 hover:underline">Mark all read</button>
             )}
           </div>
-          <div className="app-notification-list max-h-80 space-y-2 overflow-y-auto bg-slate-50 p-2">
+          <div className="app-notification-list lusso-row-stack max-h-80 overflow-y-auto">
             {!notifications.some(n => !n.isRead && n.type !== 'quote_viewed') ? (
               <p className="text-center text-slate-400 text-sm py-8">You’re caught up</p>
             ) : (
@@ -250,13 +251,13 @@ function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead,
                 const { icon: NIcon, color, bg } = NOTIF_ICONS[n.type] || NOTIF_ICONS.default;
                 return (
                   <button key={n.id} onClick={() => onNotifClick(n)}
-                    className="flex w-full items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-2.5 text-left transition-colors hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-amber-600">
+                    className="lusso-row-hit flex w-full items-start gap-3 px-3 py-2.5 text-left">
                     <div className={`w-7 h-7 rounded-full ${bg} flex items-center justify-center flex-shrink-0 mt-0.5`}>
                       <NIcon size={13} className={color} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-slate-800">{n.title}</p>
-                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{n.message}</p>
+                      <p className="lusso-row-primary text-sm">{n.title}</p>
+                      <p className="lusso-row-muted mt-0.5 line-clamp-1">{n.message}</p>
                       <p className="text-xs text-slate-400 mt-1">{formatDistanceToNow(parseISO(n.createdAt), { addSuffix: true })}</p>
                     </div>
                     {!n.isRead && <div className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" role="img" aria-label="Unread" />}

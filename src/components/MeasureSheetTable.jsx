@@ -816,7 +816,7 @@ export default function MeasureSheetTable({
           ...(dragging ? { userSelect: 'none' } : {}),
         }}
         onKeyDown={onKeyDown} onCopy={onCopy} onPaste={onPaste}>
-        <table className="border-separate border-spacing-0 w-full">
+        <table className="lusso-table-rows border-separate border-spacing-0 w-full">
           <thead ref={theadRef}>
             <tr>
               <HCell min={NUM_W} width={NUM_W} stickyLeft={pinned ? 0 : undefined}>#</HCell>

@@ -26,16 +26,16 @@
 .workspace-list-stack > :first-child { border-start-start-radius:inherit; border-start-end-radius:inherit; }
 .workspace-list-stack > :last-child { border-end-start-radius:inherit; border-end-end-radius:inherit; }
 .workspace-list-row { position:relative; display:flex; align-items:stretch; min-width:0; }
-.workspace-list-row:hover, .workspace-list-row:focus-within { background:var(--dash-tint); }
-.workspace-list-row[data-selected="true"] { background:var(--dash-tint); box-shadow:inset 3px 0 0 var(--dash-link); }
+.workspace-list-row:hover, .workspace-list-row:focus-within { background:var(--activity-row-hover,var(--dash-tint)); }
+.workspace-list-row[data-selected="true"] { background:var(--activity-row-hover,var(--dash-tint)); box-shadow:inset 3px 0 0 var(--activity-row-accent,var(--dash-link)); }
 .workspace-list-row-main { flex:1; min-width:0; display:flex; align-items:flex-start; gap:.65rem; padding:.65rem .75rem; text-align:start; min-height:3.2rem; }
 .workspace-list-row-main:focus-visible { outline-offset:-2px !important; border-radius:.35rem; }
 .workspace-list-avatar {
   width:2rem; height:2rem; flex:0 0 2rem; display:grid; place-items:center;
   background:var(--dash-tint); color:var(--dash-link); border:1px solid var(--dash-edge); border-radius:50%; font-size:.75rem; font-weight:750;
 }
-.workspace-list-title { display:block; color:var(--card-foreground); font-size:.875rem; font-weight:680; line-height:1.35; overflow-wrap:anywhere; }
-.workspace-list-meta { display:block; color:var(--dash-muted); font-size:.75rem; line-height:1.45; overflow-wrap:anywhere; }
+.workspace-list-title { display:block; color:var(--activity-row-ink,var(--card-foreground)); font-size:.875rem; font-weight:680; line-height:1.35; overflow-wrap:anywhere; }
+.workspace-list-meta { display:block; color:var(--activity-row-muted,var(--dash-muted)); font-size:.75rem; line-height:1.45; overflow-wrap:anywhere; }
 .workspace-list-side { flex:none; align-self:flex-start; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.25rem; padding:.5rem .55rem .5rem 0; }
 .workspace-list-side > button, .workspace-list-select { min-height:2.25rem; min-width:2.05rem; display:inline-grid; place-items:center; }
 .workspace-list-select { flex:none; align-self:flex-start; margin:.5rem 0 .5rem .3rem; color:var(--dash-link); }

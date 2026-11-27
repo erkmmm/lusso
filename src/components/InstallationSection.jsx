@@ -360,7 +360,7 @@ export default function InstallationSection({ jobId, customer }) {
             className="mt-3 text-xs text-amber-600 hover:underline">Create first request</button>
         </div>
       ) : (
-        <div className="divide-y divide-slate-50">
+        <div className="lusso-row-stack">
           {requests.map(req => {
             const installer = getInstaller(req.installerId);
             const isExpanded = expandedId === req.id;
@@ -372,15 +372,16 @@ export default function InstallationSection({ jobId, customer }) {
               <div key={req.id}>
                 {/* Request summary row */}
                 <button
+                  type="button" aria-expanded={isExpanded}
                   onClick={() => setExpandedId(isExpanded ? null : req.id)}
-                  className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-slate-50 transition-colors text-left"
+                  className="lusso-row-hit w-full flex items-center gap-3 px-4 py-2.5 text-left"
                 >
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0">
+                  <div className="lusso-row-icon">
                     <StatusIcon size={14} className={statusColor} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-sm text-slate-800">{installer?.name || 'Unknown'}</span>
+                      <span className="lusso-row-primary text-sm">{installer?.name || 'Unknown'}</span>
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${statusCls}`}>{req.status}</span>
                       {hasPickup && (
                         <span className="text-xs bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-full flex items-center gap-1">

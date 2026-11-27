@@ -69,7 +69,7 @@ function DashboardActivity() {
   const { rows, loading } = useActivityFeed({ limit: 8, compact: true, userId: user?.id });
   if (!rows.length) return loading ? <ScreenLoading compact label="Loading activity…" className="py-6" />
     : <p className="px-5 py-7 text-center text-sm text-slate-500">No activity yet.</p>;
-  return <ul className="space-y-2 px-3 py-3">{rows.filter(row => !row.routine).slice(0, 6).map(row => <ActivityRow key={row.id} row={row} compact />)}</ul>;
+  return <ul className="lusso-row-stack">{rows.filter(row => !row.routine).slice(0, 6).map(row => <ActivityRow key={row.id} row={row} mailList />)}</ul>;
 }
 
 // ─── Date range helpers ────────────────────────────────────────────────────────
@@ -501,7 +501,7 @@ function NeedsAttention({ jobs, quotes, customers, navigate, infl }) {
     <Card className="dash-attention overflow-hidden">
       <div className="dash-card-heading"><div><h2>Needs attention</h2><p>Review the exceptions, then open the work.</p></div><span className="dash-live-label"><span/> Current</span></div>
       <div className="divide-y divide-slate-100">
-        {items.map(({icon: Icon, ...i}) => <button key={i.key} onClick={i.onClick} className="dash-action-row">
+        {items.map(({icon: Icon, ...i}) => <button key={i.key} onClick={i.onClick} className="dash-action-row lusso-row-hit">
           <span className={`dash-action-icon ${i.key === 'pastExpiry' ? 'dash-action-urgent' : ''}`}><Icon size={17}/></span>
           <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{i.label}</span><span className="block text-xs text-slate-500 mt-0.5">{['pastExpiry', 'expiring'].includes(i.key) ? <Fig>{i.sub}</Fig> : i.sub}</span></span>
           <span className="dash-action-count"><Fig>{infl(i.count)}</Fig></span><ArrowRight size={15} className="text-slate-400"/>
@@ -664,7 +664,7 @@ function TopProducts({ products, lM, lI }) {
         </div>
         {/* Tablet/desktop: full table with expandable rows */}
         <div className="hidden sm:block overflow-x-auto">
-          <table className="min-w-full text-sm">
+          <table className="lusso-table-rows min-w-full text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500">
                 <th className="px-5 py-2.5 text-left font-medium w-8">#</th>
@@ -770,7 +770,7 @@ function RecentQuotes({ quotes, customers, navigate, lM }) {
         </div>
         {/* Tablet/desktop: full table */}
         <div className="hidden sm:block overflow-x-auto">
-          <table className="min-w-full text-sm">
+          <table className="lusso-table-rows min-w-full text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500">
                 <th className="px-5 py-2.5 text-left font-medium whitespace-nowrap">Quote</th>
@@ -1237,7 +1237,7 @@ function UpcomingAgenda({ items, jobs, customers, navigate }) {
       const job = jobs.find(j => j.id === e.jobId);
       const customer = customers.find(c => c.id === job?.customerId);
       const at = parseISO(e.at);
-      return <button key={e.id} className="dash-agenda-row" onClick={() => navigate(`/jobs/${e.jobId}`)}>
+      return <button key={e.id} className="dash-agenda-row lusso-row-hit" onClick={() => navigate(`/jobs/${e.jobId}`)}>
         <span className="dash-date"><span>{format(at, 'MMM')}</span><strong>{format(at, 'd')}</strong></span>
         <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800 truncate">{customer?.name || job?.title || e.title}</span><span className="block text-xs text-slate-500 mt-1">{e.kind} · {e.timeUnset ? 'Time not set' : e.allDay ? 'All day' : format(at, 'h:mm a')}{e.tentative ? ' · Proposed' : ''}</span></span><ArrowRight size={14} className="text-slate-400"/>
       </button>;
@@ -2188,7 +2188,7 @@ export default function Dashboard() {
                 <button
                   key={job.id}
                   onClick={() => navigate(`/jobs/${job.id}`)}
-                  className="w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors flex items-center gap-3"
+                  className="lusso-row-hit w-full px-4 py-3 text-left flex items-center gap-3"
                 >
                   <div className="workspace-initial w-8 h-8 flex items-center justify-center flex-shrink-0">
                     <span className="text-amber-700 font-bold text-xs">{cust?.name?.charAt(0) || 'J'}</span>
@@ -2209,7 +2209,7 @@ export default function Dashboard() {
           </div>
           {/* Tablet/desktop: full table */}
           <div className="hidden sm:block overflow-x-auto">
-            <table className="min-w-full text-sm">
+            <table className="lusso-table-rows min-w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500">
                   <th className="px-5 py-2.5 text-left font-medium">Customer</th>

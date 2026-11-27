@@ -320,7 +320,7 @@ export default function ItemPanel({
             </div>
             {markers.map(k => (
               <div key={k.id}
-                className={`px-3 py-2 flex items-center gap-2 border-b border-slate-50 ${selectedIds.has(k.id) ? 'bg-amber-50/60' : ''}`}
+                data-selected={selectedIds.has(k.id)} className={`lusso-row-selected lusso-row-line px-3 py-2 flex items-center gap-2 border-b border-slate-50 ${selectedIds.has(k.id) ? 'bg-amber-50/60' : ''}`}
                 onClick={() => onSelect(k.id)}
               >
                 <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0">
@@ -379,7 +379,7 @@ function ItemRow({
   const open = expanded || selected;
 
   return (
-    <div className={`border-b border-slate-50 ${selected ? 'bg-amber-50/50' : ''}`}>
+    <div data-selected={selected} className={`lusso-row-selected lusso-row-line border-b border-slate-50 ${selected ? 'bg-amber-50/50' : ''}`}>
       <div className="px-3 py-2.5" onClick={onSelect}>
         <div className="flex items-center gap-2">
           <input
@@ -574,7 +574,7 @@ function LooseRow({ m, selected, onSelect, onUpdate, onRemove, onSetArcRadius, o
   const flag = plausibility(m.tag, m.lengthMm);
   const labelRef = useLabelFocus(focusLabel, onLabelFocused, focusSelectsAll);
   return (
-    <div className={`px-3 py-2.5 border-b border-slate-50 ${selected ? 'bg-amber-50/60' : 'hover:bg-slate-50'}`} onClick={onSelect}>
+    <div data-selected={selected} className={`lusso-row-selected lusso-row-line px-3 py-2.5 border-b border-slate-50 ${selected ? 'bg-amber-50/60' : 'hover:bg-slate-50'}`} onClick={onSelect}>
       <div className="flex items-center gap-2">
         <input
           ref={labelRef}

@@ -156,14 +156,14 @@ function LineSummary({ item, idx, open, issues, onToggle, onEvidence,dragHandle 
     // rounded-xl card), top two only when open (parent is rounded-t-xl).
     <div className="flex items-center rounded-[inherit]">{dragHandle}<button type="button" onClick={onToggle}
       aria-expanded={open}
-      className="min-w-0 flex-1 flex items-center gap-2.5 px-3 py-2.5 text-left hover:bg-amber-50/60 transition-colors rounded-[inherit]">
+      className="lusso-row-hit min-w-0 flex-1 flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors rounded-[inherit]">
       <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${
         open ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'
       }`}>{idx + 1}</span>
 
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
-          <span className={`text-sm font-semibold truncate ${item.location ? 'text-slate-800' : 'text-slate-300 italic font-normal'}`}>
+          <span className={`text-sm font-semibold truncate ${item.location ? 'lusso-row-primary' : 'text-slate-300 italic font-normal'}`}>
             {item.location || 'No room yet'}
           </span>
           {worst && (
@@ -367,7 +367,7 @@ return (
                    silently kills the stickiness. Corners are rounded on the
                    children instead. */
                 <div key={item.id} data-line-card={item.id}
-                  className={`workflow-card measure-opening-card border rounded-xl bg-white scroll-mt-2 ${
+                  className={`workflow-card measure-opening-card lusso-editor-line border rounded-xl bg-white scroll-mt-2 ${
                     cardOpen ? 'border-amber-300 shadow-sm' : 'border-slate-200'
                   }`}>
                   {/* Collapsed: the whole card is this one row. */}

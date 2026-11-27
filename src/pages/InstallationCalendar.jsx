@@ -359,7 +359,7 @@ export default function InstallationCalendar() {
         }
 
         return (
-          <div className="space-y-2">
+          <div className="lusso-row-stack rounded-xl border border-slate-200 bg-white">
             {listInstalls.map(req => {
               const inst = getInstaller(req.installerId);
               const job  = getJob(req.jobId);
@@ -367,14 +367,14 @@ export default function InstallationCalendar() {
               const badge = pickupBadge(req);
               return (
                 <button key={req.id} onClick={() => setSelectedInstall(req)}
-                  className="w-full bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex items-center gap-4 hover:shadow-md hover:border-slate-300 transition-all text-left group">
-                  <div className="w-14 text-center flex-shrink-0">
+                  className="lusso-row-hit w-full flex items-center gap-3 px-3 py-2.5 text-left group">
+                  <div className="w-10 text-center shrink-0">
                     <div className="text-xs text-slate-400 uppercase">{format(parseISO(req.proposedDate), 'EEE')}</div>
-                    <div className="text-2xl font-bold text-slate-900 leading-tight">{format(parseISO(req.proposedDate), 'd')}</div>
+                    <div className="lusso-row-primary text-lg leading-tight">{format(parseISO(req.proposedDate), 'd')}</div>
                     <div className="text-xs text-slate-500">{format(parseISO(req.proposedDate), 'MMM')}</div>
                   </div>
                   <div className="w-px self-stretch bg-slate-100" />
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
+                  <div className="lusso-row-icon">
                     <HardHat size={14} className="text-slate-500" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -398,14 +398,14 @@ export default function InstallationCalendar() {
               const job  = ev.jobId ? getJob(ev.jobId) : null;
               return (
                 <button key={ev.id} onClick={() => setSelectedCalEvent(ev)}
-                  className="w-full bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex items-center gap-4 hover:shadow-md hover:border-slate-300 transition-all text-left group">
-                  <div className="w-14 text-center flex-shrink-0">
+                  className="lusso-row-hit w-full flex items-center gap-3 px-3 py-2.5 text-left group">
+                  <div className="w-10 text-center shrink-0">
                     <div className="text-xs text-slate-400 uppercase">{format(parseISO(ev.startAt), 'EEE')}</div>
-                    <div className="text-2xl font-bold text-slate-900 leading-tight">{format(parseISO(ev.startAt), 'd')}</div>
+                    <div className="lusso-row-primary text-lg leading-tight">{format(parseISO(ev.startAt), 'd')}</div>
                     <div className="text-xs text-slate-500">{format(parseISO(ev.startAt), 'MMM')}</div>
                   </div>
                   <div className="w-px self-stretch bg-slate-100" />
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${cfg.pill}`}>
+                  <div className={`lusso-row-icon ${cfg.pill}`}>
                     <span className="text-base leading-none">{cfg.icon}</span>
                   </div>
                   <div className="flex-1 min-w-0">

@@ -357,7 +357,7 @@ export default function NotesFeed({
           </div>
 
 
-          <div className="divide-y divide-slate-50">
+          <div className="lusso-row-stack">
             {open.map(n => (
               <NoteRow
                 key={n.id} note={n} urls={urls} uploading={uploading[n.id]}
@@ -380,7 +380,7 @@ export default function NotesFeed({
                 Done · {done.length}
               </button>
               {showDone && (
-                <div className="divide-y divide-slate-50 bg-slate-50/50">
+                <div className="lusso-row-stack bg-slate-50/50">
                   {done.map(n => (
                     <NoteRow
                       key={n.id} note={n} urls={urls} uploading={uploading[n.id]}
@@ -440,7 +440,7 @@ function NoteRow({ note, urls, uploading, hereJobId, hereCustomerId, navigate, o
   ].filter(Boolean).join(' · ');
 
   return (
-    <div className="px-4 py-3 flex gap-3 group">
+    <div className="lusso-row-hit px-4 py-2.5 flex gap-3 group">
       {/* Tick — a note can be ticked off too; it just isn't chased until dated */}
       <button
         onClick={onToggle}

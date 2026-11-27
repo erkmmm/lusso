@@ -503,7 +503,7 @@ function MeasureItemsTable({ items = [], sheetId = null, fill = false }) {
 
   return (
     <div className={`ms-scroll ${fill ? 'flex-1 min-h-0' : 'max-h-[70vh]'} print:overflow-visible print:max-h-none`}>
-      <table className="border-separate border-spacing-0 min-w-full text-xs">
+      <table className="lusso-table-rows border-separate border-spacing-0 min-w-full text-xs">
         <thead>
           <tr>
             {cols.map((c, ci) => (

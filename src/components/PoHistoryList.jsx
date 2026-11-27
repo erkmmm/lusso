@@ -34,7 +34,7 @@ export default function PoHistoryList({
     return <p className="px-5 py-4 text-sm text-slate-400">{emptyText}</p>;
   }
   return (
-    <div className={showContext ? "workspace-list-inner" : "divide-y divide-slate-50"}>
+    <div className="lusso-row-stack">
       {orders.map(po => {
         const meta = STATUS[po.status] || STATUS.exported;
         const Icon = meta.icon;
@@ -51,7 +51,7 @@ export default function PoHistoryList({
         </Link>;
         return (
           <Link key={po.id} to={`/purchase-orders/${po.id}`}
-            className={`flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors ${isCurrent ? 'bg-amber-50/60' : ''}`}>
+            className={`lusso-row-hit flex items-center gap-3 px-4 py-2.5 ${isCurrent ? 'bg-amber-50/60' : ''}`}>
             <span className={`flex items-center gap-1.5 text-[11px] font-semibold px-2 py-1 rounded-full flex-shrink-0 ${meta.cls}`}>
               <Icon size={11} /> {meta.label}
             </span>

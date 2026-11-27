@@ -25,19 +25,19 @@ export function ActivityRow({ row, unread, compact, onOpen, mailList, pinned, on
   const summary = person && row.label === 'Update' ? row.title : row.body;
   const meta = [row.detail, row.actor].filter(Boolean).join(' · ');
   if (mailList) return <li className="mail-activity-entry relative">
-    <Link to={row.href} onClick={onOpen} className={`flex items-start gap-3 px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-sky-700 sm:px-4 ${onPin ? 'pr-12 sm:pr-12' : ''}`}>
+    <Link to={row.href} onClick={onOpen} className={`lusso-row-hit flex items-start gap-3 px-3 py-2.5 sm:px-4 ${onPin ? 'pr-12 sm:pr-12' : ''}`}>
       <span className={`relative mt-0.5 grid size-9 shrink-0 place-items-center rounded-full ${colors}`}>
         <Icon size={17} aria-hidden="true" />
         {unread && <span className="mail-inbox-unread" role="img" aria-label="Unread" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className={`min-w-0 flex-1 truncate text-sm text-slate-950 ${unread ? 'font-bold' : 'font-semibold'}`}>{headline}</span>
+          <span className={`lusso-row-primary min-w-0 flex-1 truncate text-sm ${unread ? 'font-bold' : 'font-semibold'}`}>{headline}</span>
           <time dateTime={row.at} className="shrink-0 whitespace-nowrap text-[11px] text-slate-600">{activityTime.format(new Date(row.at))}</time>
         </span>
         {person && <span className="mt-0.5 block truncate text-[13px] text-slate-800">{row.title}</span>}
         {(meta || (row.body && row.body !== row.title)) && <span className="mt-0.5 line-clamp-1 text-xs leading-5 text-slate-600">{[meta, row.body && row.body !== row.title ? row.body : null].filter(Boolean).join(' · ')}</span>}
-        <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-800">{row.action} <ArrowRight size={12} aria-hidden="true" /></span>
+        <span className="lusso-row-action mt-0.5 inline-flex items-center gap-1">{row.action} <ArrowRight size={12} aria-hidden="true" /></span>
       </span>
     </Link>
     {onPin && <button type="button" onClick={onPin} aria-pressed={!!pinned} title={pinned ? 'Unpin activity' : 'Pin activity'}

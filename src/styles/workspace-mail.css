@@ -149,12 +149,12 @@
   font-size: .75rem;
   font-weight: 650;
 }
-.mail-activity-entry + .mail-activity-entry { border-top: 1px solid var(--mail-line); }
-.mail-activity-entry:hover { background: var(--workspace-pale); }
+.mail-activity-entry + .mail-activity-entry { border-top: 1px solid var(--activity-row-line,var(--mail-line)); }
+.mail-activity-entry:hover { background: var(--activity-row-hover,var(--workspace-pale)); }
 .mail-activity-entry:last-child { border-radius: 0 0 .875rem .875rem; }
-.mail-inbox-row { position: relative; border-bottom: 1px solid var(--mail-line); }
-.mail-inbox-row:hover { background: var(--workspace-pale); }
-.mail-inbox-row[data-selected="true"] { background: var(--workspace-pale); box-shadow: inset 3px 0 0 var(--mail-accent); }
+.mail-inbox-row { position: relative; border-bottom: 1px solid var(--activity-row-line,var(--mail-line)); }
+.mail-inbox-row:hover { background: var(--activity-row-hover,var(--workspace-pale)); }
+.mail-inbox-row[data-selected="true"] { background: var(--activity-row-hover,var(--workspace-pale)); box-shadow: inset 3px 0 0 var(--activity-row-accent,var(--mail-accent)); }
 .mail-inbox-unread {
   position: absolute;
   inset-inline-start: -.55rem;

@@ -581,19 +581,20 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
                 {locations.map(loc => {
                   const items = quote.lineItems.filter(li => (li.location || 'Unspecified') === loc);
                   return (
-                    <div key={loc}>
-                      <div className="px-5 py-2.5 bg-slate-50">
+                    <div key={loc} className="lusso-row-stack">
+                      <div className="px-4 py-2.5 bg-slate-50">
                         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{loc}</p>
                       </div>
                       {items.map(item => {
                         const { finalSell, lineTotal, totalCost, grossProfit, gpPercent } = linePricing(item);
                         const isExp = expandedItems.has(item.id);
                         return (
-                          <div key={item.id} className="px-5 py-4">
+                          <div key={item.id} className="lusso-editor-line px-4 py-3">
                             <div className="flex items-start justify-between gap-3">
+                              <span className="lusso-row-icon"><FileText size={16} aria-hidden="true" /></span>
                               <div className="flex-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                                  <span className="font-medium text-slate-800 text-sm">{item.productNameSnapshot || '—'}</span>
+                                  <span className="lusso-row-primary text-sm">{item.productNameSnapshot || '—'}</span>
                                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                                     item.type === 'Required' ? 'bg-slate-100 text-slate-600'
                                     : item.type === 'Optional' ? 'bg-amber-100 text-amber-700'
@@ -615,8 +616,8 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
                                 <p className="text-xs text-green-600 font-medium">GP {gpPercent.toFixed(0)}%</p>
                               </div>
                             </div>
-                            <button onClick={() => toggleItem(item.id)}
-                              className="mt-2 text-xs text-slate-400 hover:text-amber-600 flex items-center gap-1">
+                            <button type="button" aria-expanded={isExp} onClick={() => toggleItem(item.id)}
+                              className="lusso-row-action mt-1 min-h-9 flex items-center gap-1 hover:underline">
                               {isExp ? <><ChevronUp size={12}/>Hide specs</> : <><ChevronDown size={12}/>Show specs</>}
                             </button>
                             {isExp && (

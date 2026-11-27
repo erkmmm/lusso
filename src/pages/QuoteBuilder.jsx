@@ -989,8 +989,9 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
   });
 
   return (
-    <div data-quote-item={item.id} className={`quote-item${isExpanded ? ' quote-item-expanded' : ''}`} role="group" aria-label={`Price item: ${describeLine(item, productTypes, wording) || 'New item'}`}>
+    <div data-quote-item={item.id} className={`quote-item lusso-editor-line${isExpanded ? ' quote-item-expanded' : ''}`} role="group" aria-label={`Price item: ${describeLine(item, productTypes, wording) || 'New item'}`}>
       <div className="quote-item-header">
+        <span className="lusso-row-icon"><DollarSign size={16} aria-hidden="true" /></span>
         <div className="quote-item-identity">
           <span className="quote-item-heading">{describeLine(item, productTypes, wording) || 'New price item'}</span>
         </div>

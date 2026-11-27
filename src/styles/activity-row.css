@@ -1,0 +1,57 @@
+/* Activity's visual hierarchy, shared by lists and internal editors. The
+   spacing/hierarchy is shared, but each row owns its controls and layout. */
+:root {
+  --activity-row-line: var(--workspace-edge,#dce7f0);
+  --activity-row-hover: var(--workspace-pale,#f2f7fc);
+  --activity-row-ink: var(--card-foreground,#172839);
+  --activity-row-muted: var(--muted-foreground,#526276);
+  --activity-row-accent: var(--workspace-accent,#145c9b);
+  --activity-row-gutter: .75rem;
+}
+.dark {
+  --activity-row-line: var(--bord-subtle,#364351);
+  --activity-row-hover: var(--muted,#273541);
+  --activity-row-accent: var(--workspace-highlight,#9ed1ff);
+}
+.lusso-row-stack { min-width:0; }
+.lusso-row-stack > :not([hidden]) + :not([hidden]),
+.workspace-list-stack > :not([hidden]) + :not([hidden]),
+.workspace-list-inner > :not([hidden]) + :not([hidden]),
+.mail-activity-entry + .mail-activity-entry { border-block-start:1px solid var(--activity-row-line); }
+.lusso-row-hit { min-height:2.75rem; }
+.lusso-row-hit:hover, .lusso-row-hit:focus-visible,
+.workspace-list-row:hover, .workspace-list-row:focus-within,
+.mail-activity-entry:hover, .mail-activity-entry:focus-within,
+.mail-inbox-row:hover, .mail-inbox-row:focus-within { background:var(--activity-row-hover); }
+.lusso-row-hit:focus-visible { outline:2px solid var(--activity-row-accent); outline-offset:-2px; }
+.lusso-row-primary, .workspace-list-title {
+  color:var(--activity-row-ink); font-weight:680; line-height:1.35;
+}
+.lusso-row-muted, .workspace-list-meta { color:var(--activity-row-muted); font-size:.75rem; line-height:1.45; }
+.lusso-row-action { color:var(--activity-row-accent); font-size:.75rem; font-weight:660; }
+.lusso-row-icon {
+  display:inline-grid; place-items:center; flex:0 0 2.15rem; width:2.15rem; height:2.15rem;
+  border-radius:50%; background:var(--activity-row-hover); color:var(--activity-row-accent);
+}
+.lusso-row-line { border-color:var(--activity-row-line); }
+.lusso-table-rows tbody > tr:hover, .lusso-table-rows tbody > tr:focus-within,
+.workspace-list-table tbody > tr:hover, .workspace-list-table tbody > tr:focus-within {
+  background-color:var(--activity-row-hover);
+}
+.lusso-table-rows tbody td.border-slate-100 { border-block-end-color:var(--activity-row-line); }
+.lusso-editor-line {
+  border-color:var(--activity-row-line);
+  box-shadow:none;
+}
+.lusso-editor-line:focus-within { border-color:var(--activity-row-accent); }
+.lusso-editor-line .quote-item-header { background:var(--activity-row-hover); border-color:var(--activity-row-line); }
+.lusso-editor-line .quote-item-heading { color:var(--activity-row-ink); font-size:.875rem; font-weight:680; }
+.lusso-editor-line .quote-item-tools { color:var(--activity-row-accent); }
+.lusso-editor-line .opening-card-heading { border-color:var(--activity-row-line); }
+.lusso-editor-line .opening-card-heading .lusso-row-hit { background:var(--activity-row-hover); }
+.lusso-row-selected[data-selected="true"], .workspace-list-row[data-selected="true"], .mail-inbox-row[data-selected="true"] {
+  background:var(--activity-row-hover); box-shadow:inset 3px 0 0 var(--activity-row-accent);
+}
+.lusso-row-primary.font-bold { font-weight:750; }
+.quote-item.lusso-editor-line:not(.quote-item-expanded):not(:focus-within) { border-color:var(--activity-row-line); box-shadow:none; }
+.lusso-editor-line .quote-item-header .lusso-row-icon { background:var(--quote-surface); }

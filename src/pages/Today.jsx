@@ -361,7 +361,7 @@ export default function Today() {
               <ul className="divide-y divide-slate-100">
                 {priorityGroups.slice(0, visibleCount).map(group => {
                   const job = jobLabels.get(group.jobId);
-                  return <li key={group.key} className="px-3 py-2 sm:px-5">
+                  return <li key={group.key} className="lusso-row-line px-3 py-2 sm:px-5">
                     {job && <div id={`today-${group.key}`} className="flex flex-wrap items-baseline gap-x-2 px-2 pt-2">
                       <h3 className="text-sm font-semibold text-slate-900">{job.name}</h3>
                       {job.number && <span className="text-xs text-slate-500">{job.number}</span>}
@@ -370,13 +370,13 @@ export default function Today() {
                       const details = job?.number ? item.meta.split(' · ').filter(part => part !== job.number).join(' · ') : item.meta;
                       return <button key={item.key} type="button" onClick={() => navigate(item.to)}
                         aria-describedby={job ? `today-${group.key}` : undefined}
-                        className="flex min-h-11 w-full items-center gap-2 rounded-md p-2 text-left hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500">
+                        className="lusso-row-hit flex w-full items-center gap-2 rounded-md p-2 text-left">
                         <span className="min-w-0 flex-1">
                           <span className="block text-xs font-medium text-slate-700">{item.category}</span>
                           {item.title !== job?.name && <span className="mt-0.5 block text-sm font-medium text-slate-900">{item.title}</span>}
                           {details && <span className={`mt-0.5 block text-xs ${item.urgent ? 'text-red-600' : 'text-slate-500'}`}>{details}</span>}
                         </span>
-                        <span className="max-w-28 shrink-0 text-right text-xs font-medium workspace-text-link">{item.action}</span>
+                        <span className="lusso-row-action max-w-28 shrink-0 text-right">{item.action}</span>
                         <ChevronRight size={14} className="shrink-0 text-slate-400" aria-hidden="true"/>
                       </button>;
                     })}
@@ -416,14 +416,15 @@ export default function Today() {
               count={s.items.length}
               hint={s.hint}
               className="scroll-mt-4"
-              bodyClass="divide-y divide-slate-50"
+              bodyClass="lusso-row-stack"
             >
               <>
                 {s.items.map(item => (
                   <button key={item.id} onClick={() => navigate(item.to)}
-                    className="w-full flex items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 transition-colors">
+                    className="lusso-row-hit w-full flex items-center gap-3 px-4 py-2.5 text-left">
+                    <span className="lusso-row-icon"><s.icon size={16} aria-hidden="true" /></span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-800 truncate">{item.title}</p>
+                      <p className="lusso-row-primary text-sm truncate">{item.title}</p>
                       <p className={`text-xs truncate mt-0.5 ${item.urgent ? 'text-red-500' : 'text-slate-400'}`}>
                         {item.meta}
                       </p>
