@@ -33,11 +33,10 @@ import {syncNow} from '../store/db';
  * @param {object|string} quoteOrId - the quote, or its id
  * @param {object}  [opts]
  * @param {string}  [opts.user]        - who is sending, for the audit trail
- * @param {boolean} [opts.logActivity] - also write a job activity entry
  * @returns {Promise<{quote: object, customer: object, unconfirmed?: boolean}>}
  * @throws {Error} with a user-facing message if the quote can't be sent
  */
-export async function deliverQuote(quoteOrId, { user = 'Admin', logActivity = false } = {}) {
+export async function deliverQuote(quoteOrId, { user = 'Admin' } = {}) {
   let quote = typeof quoteOrId === 'string' ? getQuote(quoteOrId) : quoteOrId;
   if (!quote) throw new Error('Quote not found.');
   if(isTestQuote(quote))throw new Error('This is a TEST draft. Test quotes cannot be sent to a customer.');
@@ -63,7 +62,7 @@ export async function deliverQuote(quoteOrId, { user = 'Admin', logActivity = fa
 
   sendQuote(quote.id, user);
 
-  if (logActivity && quote.jobId) {
+  if (quote.jobId) {
     addActivity({
       jobId: quote.jobId,
       type: 'quote_sent',

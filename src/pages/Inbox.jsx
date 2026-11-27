@@ -1464,6 +1464,7 @@ function ConfirmDeleteConvModal({ conv, busy, onCancel, onConfirm }) {
 export default function Inbox() {
   const [messageParams] = useSearchParams();
   const focusId = messageParams.get('message');
+  const focusLead = messageParams.get('lead');
   const [linkError, setLinkError] = useState('');
   const navigate = useNavigate();
   const { displayName = '' } = useProfile() || {};
@@ -1595,6 +1596,25 @@ export default function Inbox() {
     return () => { cancelled = true; };
   }, [focusId, navigate]);
 
+  useEffect(() => {
+    if (!focusLead || focusId || !supabase) return;
+    let cancelled = false;
+    (async () => {
+      const { data: lead, error } = await supabase.from('web_enquiries').select('*')
+        .eq('id', focusLead).is('deleted_at', null).maybeSingle();
+      if (cancelled) return;
+      if (error || !lead) { setLinkError('This lead could not be opened. It may have been removed.'); return; }
+      setLeads(prev => [lead, ...prev.filter(x => x.id !== lead.id)]);
+      const { data: messages } = await supabase.from('communications').select('*, jobs!left(job_number, status, deleted_at), customers!left(name, phone, email, deleted_at)')
+        .eq('enquiry_id', focusLead).order('created_at', { ascending: true });
+      if (cancelled) return;
+      setComms(prev => [...new Map([...(prev || []), ...(messages || [])].map(msg => [msg.id, msg])).values()]);
+      setSelected(leadIdentityKey(lead));
+      setMobile('thread'); setFilter('all'); setSearch('');
+    })();
+    return () => { cancelled = true; };
+  }, [focusLead, focusId]);
+
   // Load website enquiries
   const loadLeads = useCallback(() => {
     if (!supabase) return;
@@ -1604,8 +1624,8 @@ export default function Inbox() {
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(200)
-      .then(({ data }) => { if (data) setLeads(data); });
-  }, []);
+      .then(({ data }) => { if (data) setLeads(prev => [...data, ...prev.filter(l => l.id === focusLead && !data.some(row => row.id === l.id))]); });
+  }, [focusLead]);
 
   useEffect(() => { loadLeads(); }, [loadLeads]);
 
@@ -1919,9 +1939,11 @@ export default function Inbox() {
     );
   });
 
-  const selectedConv = selectedKey
-    ? conversations.find(c => c.key === selectedKey)
-      ?? allConvs.find(c => c.key === selectedKey)
+  const leadLinkSelected = focusLead && leads.find(l => String(l.id) === focusLead && leadIdentityKey(l) === selectedKey);
+  const resolvedSelectedKey = (leadLinkSelected && customerByEnquiry.get(leadLinkSelected.id)?.id) || selectedKey;
+  const selectedConv = resolvedSelectedKey
+    ? conversations.find(c => c.key === resolvedSelectedKey)
+      ?? allConvs.find(c => c.key === resolvedSelectedKey)
       ?? (draftConv && draftConv.key === selectedKey ? draftConv : null)
     : null;
 

@@ -21,6 +21,7 @@ import ResetPassword from './pages/ResetPassword';
 import Layout from './components/Layout';
 import ThemeBackground from './components/ThemeBackground';
 import Dashboard from './pages/Dashboard';
+import Activity from './pages/Activity';
 import Today from './pages/Today';
 import Jobs from './pages/Jobs';
 import JobTakeoff from './pages/JobTakeoff';
@@ -402,6 +403,7 @@ function AppRoutes() {
         <Route element={<Layout />}>
               <Route path="/"                           element={<StartPage />} />
               <Route path="/dashboard"                  element={<Dashboard />} />
+              <Route path="/activity"                   element={<Activity />} />
               <Route path="/today"                      element={<Today />} />
               <Route path="/jobs"                       element={<Jobs />} />
               <Route path="/jobs/new"                   element={<NewJob />} />

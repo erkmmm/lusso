@@ -29,6 +29,7 @@ const NAV_SECTIONS = [
     label: 'WORKFLOW',
     items: [
       { to: '/dashboard',      label: 'Dashboard', icon: LayoutDashboard, exact: true },
+      { to: '/activity',       label: 'Activity', icon: Bell },
       { to: '/today',          label: 'Today',     icon: ListChecks },
       { to: '/customers', label: 'Customers', icon: Users,     countKey: 'customers' },
       { to: '/jobs',      label: 'Projects',  icon: Briefcase, countKey: 'jobs' },
@@ -222,10 +223,10 @@ function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead,
             )}
           </div>
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-50">
-            {notifications.length === 0 ? (
-              <p className="text-center text-slate-400 text-sm py-8">No notifications</p>
+            {!notifications.some(n => !n.isRead && n.type !== 'quote_viewed') ? (
+              <p className="text-center text-slate-400 text-sm py-8">You’re caught up</p>
             ) : (
-              notifications.slice(0, 20).map(n => {
+              notifications.filter(n => !n.isRead && n.type !== 'quote_viewed').slice(0, 12).map(n => {
                 const { icon: NIcon, color, bg } = NOTIF_ICONS[n.type] || NOTIF_ICONS.default;
                 return (
                   <button key={n.id} onClick={() => onNotifClick(n)}
@@ -244,6 +245,10 @@ function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead,
               })
             )}
           </div>
+          <Link to="/activity" onClick={() => setOpen(false)}
+            className="block border-t border-slate-100 px-4 py-3 text-center text-sm font-semibold text-amber-800 hover:bg-amber-50">
+            View all activity
+          </Link>
         </div>
       )}
     </div>
@@ -419,7 +424,7 @@ export default function Layout() {
   }, [location.pathname, location.search]);
   const { isAM, displayName, profile } = useProfile() || {};
 
-  const unread = notifications.filter(n => !n.isRead).length;
+  const unread = notifications.filter(n => !n.isRead && n.type !== 'quote_viewed').length;
 
   // Refresh notifications + counts on data changes instead of polling
   useEffect(() => {
@@ -501,7 +506,11 @@ export default function Layout() {
     markNotificationRead(n.id);
     setNotifs(getNotifications());
     setNotifOpen(false);
-    navigate(notificationLink(n));
+    const key = n.dedupeKey || '';
+    const message = n.type === 'comm_inbound' && key.startsWith('comm:') ? key.slice(5)
+      : n.type === 'comms_undelivered' ? key.split(':')[1] : '';
+    const lead = n.type === 'web_enquiry' && key.startsWith('web_enquiry:') ? key.slice(12) : '';
+    navigate(message ? `/inbox?message=${encodeURIComponent(message)}` : lead ? `/inbox?lead=${encodeURIComponent(lead)}` : notificationLink(n));
   };
 
   const handleMarkAllRead = async () => {

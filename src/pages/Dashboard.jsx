@@ -1,3 +1,7 @@
+import { Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { useActivityFeed } from '../hooks/useActivityFeed';
+import { ActivityRow } from '../components/ActivityRows';
 import {reportingQuotes,quoteReference} from '../lib/quoteVersions';
 import '../styles/dashboard.css';
 import { activeWorkStages, upcomingWork } from '../lib/dashboardOverview';
@@ -20,7 +24,7 @@ import {
   Globe, MoreHorizontal,
 } from 'lucide-react';
 import {
-  getJobsFiltered, getCustomersFiltered, getActivity,
+  getJobsFiltered, getCustomersFiltered,
   getQuotesFiltered, computeQuoteTotals, linePricing,
   getInstallRequests, getCalendarEvents, isStalledJob,
   getDismissedSchedulingIds, isJobOpen,
@@ -55,27 +59,12 @@ function saveLarp(v) { localStorage.setItem(LARP_KEY, v ? 'true' : 'false'); }
 // Quote statuses that count as "in the pipeline" (sent, not yet decided).
 const PIPELINE_STATUSES = ['Draft', 'Sent', 'Viewed', 'Waiting'];
 
-// Activity feed icons — covers every activity type the app emits.
-const ACTIVITY_ICONS = {
-  status_change:           { icon: TrendingUp,    color: 'text-blue-500',   bg: 'bg-blue-50' },
-  job_created:             { icon: Briefcase,     color: 'text-purple-500', bg: 'bg-purple-50' },
-  created:                 { icon: Plus,          color: 'text-purple-500', bg: 'bg-purple-50' },
-  customer:                { icon: Users,         color: 'text-blue-500',   bg: 'bg-blue-50' },
-  measure_created:         { icon: ClipboardList, color: 'text-amber-500',  bg: 'bg-amber-50' },
-  quote_sent:              { icon: FileText,      color: 'text-orange-500', bg: 'bg-orange-50' },
-  sent:                    { icon: FileText,      color: 'text-orange-500', bg: 'bg-orange-50' },
-  po_sent:                 { icon: FileText,      color: 'text-amber-500',  bg: 'bg-amber-50' },
-  viewed:                  { icon: Eye,           color: 'text-cyan-500',   bg: 'bg-cyan-50' },
-  accepted:                { icon: CheckCircle2,  color: 'text-green-500',  bg: 'bg-green-50' },
-  declined:                { icon: X,             color: 'text-red-500',    bg: 'bg-red-50' },
-  job_completed:           { icon: CheckCircle2,  color: 'text-green-500',  bg: 'bg-green-50' },
-  message:                 { icon: Mail,          color: 'text-slate-500',  bg: 'bg-slate-100' },
-  install_request_created: { icon: HardHat,       color: 'text-slate-500',  bg: 'bg-slate-100' },
-  install_request_sent:    { icon: HardHat,       color: 'text-blue-500',   bg: 'bg-blue-50' },
-  install_accepted:        { icon: CheckCircle2,  color: 'text-green-500',  bg: 'bg-green-50' },
-  install_declined:        { icon: X,             color: 'text-red-500',    bg: 'bg-red-50' },
-};
-const ACTIVITY_FALLBACK = { icon: Clock, color: 'text-slate-400', bg: 'bg-slate-100' };
+function DashboardActivity() {
+  const { user } = useAuth();
+  const { rows, loading } = useActivityFeed({ limit: 8, compact: true, userId: user?.id });
+  if (!rows.length) return <p className="px-5 py-7 text-center text-sm text-slate-500">{loading ? 'Loading activity…' : 'No activity yet.'}</p>;
+  return <ul className="divide-y divide-slate-100">{rows.slice(0, 6).map(row => <ActivityRow key={row.id} row={row} compact />)}</ul>;
+}
 
 // ─── Date range helpers ────────────────────────────────────────────────────────
 function getAusFY(year) {
@@ -1309,7 +1298,6 @@ export default function Dashboard() {
   const updatePrivacy = (v) => setPrivacy(v);
 
   const customers = getCustomersFiltered(isAM, displayName);
-  const activity  = getActivity();
 
   // Website enquiries live in Supabase rather than the local store, so they
   // come through their own cached read instead of getXFiltered().
@@ -1337,11 +1325,6 @@ export default function Dashboard() {
   const recentJobs = useMemo(() =>
     [...jobs].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 6),
     [jobs]
-  );
-
-  const recentActivity = useMemo(() =>
-    [...activity].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 7),
-    [activity]
   );
 
   // ── Trailing 12-month series (for the hero chart + KPI sparklines) ───────────
@@ -2324,36 +2307,10 @@ export default function Dashboard() {
         <CollapsibleSection
           className="min-w-0"
           bodyClass=""
-          id="activity" collapse={collapse} title="Recent activity" defaultOpen={false}
+          id="activity" collapse={collapse} title="Recent activity" defaultOpen
+          actions={<Link to="/activity" className="mr-4 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50">View all activity</Link>}
         >
-          <div className="divide-y divide-slate-50">
-            {recentActivity.map(act => {
-              const { icon: Icon, color, bg } = ACTIVITY_ICONS[act.type] || ACTIVITY_FALLBACK;
-              const job  = jobs.find(j => j.id === act.jobId);
-              const cust = job ? customers.find(c => c.id === job.customerId) : null;
-              return (
-                <button
-                  key={act.id}
-                  onClick={() => act.jobId && navigate(`/jobs/${act.jobId}`)}
-                  className="w-full flex items-start gap-3 px-5 py-3 hover:bg-slate-50 transition-colors text-left"
-                >
-                  <div className={`w-7 h-7 rounded-full ${bg} flex items-center justify-center flex-shrink-0 mt-0.5`}>
-                    <Icon size={13} className={color} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm text-slate-700 line-clamp-2">{act.message}</div>
-                    <div className="text-xs text-slate-400 mt-0.5 truncate">
-                      {cust?.name && <span className="font-medium">{cust.name} · </span>}
-                      {act.user} · {formatDistanceToNow(parseISO(act.createdAt), { addSuffix: true })}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-            {recentActivity.length === 0 && (
-              <p className="px-5 py-8 text-center text-sm text-slate-400">No activity yet.</p>
-            )}
-          </div>
+          <DashboardActivity />
         </CollapsibleSection>
       </div>
       </>}
