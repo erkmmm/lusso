@@ -1317,7 +1317,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, onSend, onClo
 
 // ─── Main QuoteBuilder ────────────────────────────────────────────────────────
 
-export default function QuoteBuilder({embedded=false,onReview,returnItem,attachmentFocus,onAttachmentFocused}) {
+export default function QuoteBuilder({embedded=false,onReview,returnItem,attachmentFocus,onAttachmentFocused,versionPicker,menuActions,versionNotice}) {
   useDataRefresh();
   const { user } = useAuth();
   const { id }      = useProjectParams();
@@ -2080,6 +2080,8 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
     searchMatchAnywhere([c.name, c.email, c.secondaryEmail, c.phone], customerSearch));
 
   const selectedCustomer = customers.find(c => c.id === form.customerId);
+  const titlePrefix = [selectedCustomer?.name + ' — ',selectedCustomer?.name + ' – ',selectedCustomer?.name + ' | '].find(prefix=>form.title?.startsWith(prefix));
+  const headerTitle = titlePrefix?form.title.slice(titlePrefix.length):form.title;
 
   return (
     <div ref={editorRef} data-quote-sticky-scope className="quote-builder p-3 sm:p-6 max-w-6xl mx-auto">
@@ -2127,6 +2129,9 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
       </div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
       <div data-quote-sticky-offset className="quote-toolbar editor-toolbar" aria-label="Quote tools">
+        <div className="quote-editor-heading"><div className="quote-editor-identity"><strong>{selectedCustomer?.name || 'New quote'}</strong>{versionPicker || <span>{quoteReference(form) || 'New draft'} · v{quoteVersion(form).revision}</span>}<span className="quote-editor-stage">{form.status || 'Draft'}</span></div><div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving…' : workspaceDraft.conflict ? 'Resolve conflicting edits' : errors.save ? 'Save failed' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div></div>
+        {form.title && <button type="button" className="quote-editor-title" title="Edit quote title in Quote details" onClick={()=>{setOverviewTab('Customer');setQuotePanel('details');}}>{headerTitle}</button>}
+        <div className="quote-editor-controls">
         <button type="button" className="quote-primary" disabled={quoteWorkPending} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} Preview</button>
         <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
         <EditorActionMenu label="Add item" icon={Plus}>
@@ -2137,12 +2142,13 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
           <button type="button" onClick={addTextItem}>Text item</button>
           <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
         </EditorActionMenu>
-        <button type="button" className="quote-secondary" onClick={()=>setQuotePanel('plan')}><Map size={14}/> Plan attachment</button>
         <button ref={attachmentButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} title="Attach a customer-facing file to this quote" onClick={()=>attachTo(null)}>
           {uploadingAttachment?<Loader2 size={14} className="animate-spin"/>:<Paperclip size={14}/>} {uploadingAttachment?'Attaching…':'Attach file'}
         </button>
-        {onReview && <button type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={reviewDraft}>Staff review</button>}
-        <EditorActionMenu label="More">
+        <EditorActionMenu label="More actions">
+          {menuActions}
+          <button type="button" className="quote-secondary" onClick={()=>setQuotePanel('plan')}><Map size={14}/> Plan attachment</button>
+          {onReview && <button type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={reviewDraft}>Staff review</button>}
           <button type="button" onClick={()=>setQuotePanel('details')}>Quote details</button>
           {form.lineItems.length > 1 && <button type="button" onClick={()=>setQuotePanel('bulk-pricing')}>Bulk pricing</button>}
           <button type="button" onClick={()=>setQuotePanel('introduction')}>Introduction message</button>
@@ -2153,7 +2159,9 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
           <button type="button" onClick={()=>setExpandedItems(new Set())}>Collapse all item details</button>
         </EditorActionMenu>
         <EditorItemJump label="Go to quote item" items={contentRows.map(row=>({id:row.key,label:row.kind==='price'?`${row.entry.items[0].location || row.room} · ${row.entry.items[0].customName || row.entry.items[0].productNameSnapshot || 'Priced item'}`:row.item.heading || row.item.name || (row.kind==='text'?'Text item':'Attachment')}))} onJump={jumpToQuoteItem}/>
-        <div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving…' : workspaceDraft.conflict ? 'Resolve conflicting edits' : errors.save ? 'Save failed' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div>
+
+        </div>
+        {versionNotice && <p className="quote-editor-notice">{versionNotice}</p>}
       </div>
       <EditorDrawer open={quotePanel==='bulk-pricing'} title="Bulk pricing" onClose={()=>setQuotePanel(null)} className="quote-builder">
         <BulkPricing items={form.lineItems} labelFor={item => describeLine(item, productTypes, wording)}
@@ -2168,7 +2176,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
       <EditorDrawer open={quotePanel==='details'} title="Quote details" onClose={()=>setQuotePanel(null)} onSave={handleSaveDraft} saveDisabled={quoteWorkPending} className="quote-builder">
         <div className="quote-tabs" aria-label="Quote detail sections">{['Customer','Pricing','Terms','Activity'].map(tab=><button key={tab} type="button" aria-pressed={overviewTab===tab} onClick={()=>setOverviewTab(tab)}>{tab}</button>)}</div>
         <p className="mb-4 text-xs text-slate-500">{quoteReference(form) || 'New quote'} · v{quoteVersion(form).revision} · {form.status || 'Draft'}</p>
-        {overviewTab==='Customer' && <div>        <div><p className="text-xs font-semibold mb-3">For</p><div className="quote-overview-card"><div className="space-y-4">
+        {overviewTab==='Customer' && <div><label className="block text-xs text-slate-500 mb-4">Quote title<input aria-label="Quote title" className="quote-field mt-1" value={form.title} onChange={e=>set('title',e.target.value)} placeholder="Title of quote"/></label>        <div><p className="text-xs font-semibold mb-3">For</p><div className="quote-overview-card"><div className="space-y-4">
               {/* Customer search */}
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1.5">Customer *</label>
@@ -2638,7 +2646,6 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
                   </EditorDrawer>
       {Object.keys(errors).length > 0 && <div role="alert" className="bg-red-50 border border-red-200 p-4 text-sm text-red-700">{Object.values(errors).map((error, i) => <p key={i}>{error}</p>)}</div>}
       <div className="quote-document">
-        <input aria-label="Quote title" className="quote-document-title" value={form.title} onChange={e => set('title', e.target.value)} placeholder="Title of quote"/>
         <div className="quote-content space-y-5">
           {/* Section 3: Line Items */}
           <Card>

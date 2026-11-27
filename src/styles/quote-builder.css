@@ -84,3 +84,19 @@
  .quote-item-notes[open]::details-content { block-size:auto; }
 }
 @media(prefers-reduced-motion:reduce) { .quote-item-notes::details-content { transition:none; } }
+
+/* Quote identity and tools share one compact sticky header. */
+.quote-builder .quote-toolbar { display:block;padding:12px 16px;margin-bottom:12px; }
+.quote-editor-heading { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.quote-editor-identity { display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0; }
+.quote-editor-identity>strong { font-size:16px;overflow-wrap:anywhere; }
+.quote-editor-identity>span { font-size:12px;color:var(--quote-secondary-ink); }
+.quote-editor-stage { padding:3px 8px;border-radius:999px;background:var(--quote-muted); }
+.quote-editor-title { display:block;max-width:100%;text-align:left;margin-top:3px;font-size:12px;color:var(--quote-secondary-ink);overflow-wrap:anywhere; }
+.quote-editor-title:hover { text-decoration:underline; }
+.quote-editor-controls { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px; }
+.quote-editor-controls .editor-item-jump { margin-left:auto;flex:0 1 240px; }
+.quote-editor-notice { margin-top:7px;font-size:11px;line-height:1.5;color:var(--quote-secondary-ink); }
+.quote-builder .quote-document { padding-top:16px; }
+.quote-editor-identity .quote-version-menu>summary { min-height:30px;font-size:12px;padding:4px 8px; }
+@media(max-width:700px) { .quote-builder .quote-toolbar { padding:10px; } .quote-editor-heading { align-items:flex-start; } .quote-editor-identity>strong { font-size:14px; } .quote-editor-controls { gap:6px; } .quote-editor-controls .quote-secondary,.quote-editor-controls .quote-primary,.quote-editor-controls .editor-tool-button { padding:8px 9px;min-height:40px;font-size:12px; } .quote-editor-controls .editor-item-jump { order:0;flex:1 1 140px;max-width:none;margin-left:0; } .quote-editor-heading .quote-toolbar-summary { flex-shrink:0; } }
