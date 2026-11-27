@@ -47,7 +47,7 @@ export default function PushPrompt() {
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-16 z-[60] p-3 lg:inset-x-auto lg:right-5 lg:bottom-5 lg:w-96 lg:p-0">
+    <div className="app-passive-prompt fixed inset-x-0 bottom-16 p-3 lg:inset-x-auto lg:right-5 lg:bottom-5 lg:w-96 lg:p-0">
       <div className="relative bg-white rounded-2xl border border-slate-200 shadow-xl p-4 pr-10">
         <button onClick={dismiss} aria-label="Dismiss"
           className="absolute top-3 right-3 p-1 text-slate-400 hover:text-slate-600">

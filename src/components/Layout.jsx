@@ -1,5 +1,6 @@
+import '../styles/app-popup-layers.css';
 import GlobalSearch from './GlobalSearch';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { NavLink, Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import {
   Search, LayoutDashboard, Briefcase, Users,
@@ -182,21 +183,34 @@ function CountBadge({ n, active }) {
  * below a control that already sits at the bottom of the screen.
  */
 function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead, onNotifClick, placement = 'below' }) {
-  // Its own ref and its own outside-click. Both placements are mounted at once
-  // (one is simply hidden by a breakpoint), so a single shared ref would point
-  // at whichever mounted last — and a click on the VISIBLE bell would read as
-  // "outside" the hidden one and close the panel the instant it opened.
   const ref = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
   useEffect(() => {
     if (!open) return;
-    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    // The desktop and phone triggers share state, but only the visible
+    // instance may handle dismissal. A hidden trigger treated a tap inside
+    // the other instance as an outside click and tore it down before click.
+    const onscreen = () => Boolean(trigger.current?.getClientRects().length);
+    const onDown = (e) => { if (onscreen() && !ref.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !onscreen()) return;
+      setOpen(false);
+      if (ref.current?.contains(document.activeElement)) trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open, setOpen]);
 
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button" ref={trigger}
+        aria-expanded={open} aria-controls={open ? panelId : undefined}
         onClick={() => setOpen(!open)}
         aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
         title="Notifications"
@@ -215,7 +229,8 @@ function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead,
       </button>
 
       {open && (
-        <div className={`absolute w-80 max-w-[calc(100vw-1rem)] bg-white rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden ${
+        <div id={panelId} role="region" aria-label="Notifications" data-placement={placement}
+          className={`app-notification-panel absolute bg-white rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden ${
           placement === 'side' ? 'left-full bottom-0 ml-2' : 'right-0 top-full mt-2'
         }`}>
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
@@ -224,7 +239,7 @@ function NotificationBell({ open, setOpen, unread, notifications, onMarkAllRead,
               <button onClick={onMarkAllRead} className="text-xs text-amber-600 hover:underline">Mark all read</button>
             )}
           </div>
-          <div className="max-h-80 space-y-2 overflow-y-auto bg-slate-50 p-2">
+          <div className="app-notification-list max-h-80 space-y-2 overflow-y-auto bg-slate-50 p-2">
             {!notifications.some(n => !n.isRead && n.type !== 'quote_viewed') ? (
               <p className="text-center text-slate-400 text-sm py-8">You’re caught up</p>
             ) : (
@@ -796,10 +811,10 @@ export default function Layout() {
             spending ~53px of every page on a logo the sidebar repeats, a
             breadcrumb chevron pointing at nothing, and two controls that fit
             perfectly well in the sidebar itself. Back and the bell moved there;
-            below `lg` the sidebar is a drawer, so the bar still earns its keep.
-            z-10 keeps burger + bell above any in-page backdrop/dropdowns. */}
-        <header className="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0 relative z-10">
-          <button aria-label="Open navigation" className="lg:hidden text-slate-500 hover:text-slate-800" onClick={() => setSidebarOpen(true)}>
+            below `lg` the sidebar is a drawer, so the bar still earns its keep. */}
+        <header className="app-mobile-topbar lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0 relative"
+          data-popover-open={notifOpen && !sidebarOpen && !mobileNewOpen && !searchOpen}>
+          <button aria-label="Open navigation" className="lg:hidden text-slate-500 hover:text-slate-800" onClick={() => { setNotifOpen(false); setSidebarOpen(true); }}>
             <Menu size={20} />
           </button>
           {shellBack.tablet && (

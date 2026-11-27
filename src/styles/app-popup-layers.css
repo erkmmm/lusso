@@ -1,0 +1,25 @@
+/* Route menus < shell popups < full-screen modals and global search.
+   Apply the elevation to the top bar itself: the bell panel cannot escape
+   its parent's stacking context just by increasing its own z-index. */
+:root {
+  --lusso-layer-passive-prompt: 25;
+  --lusso-layer-page-popover: 35;
+  --lusso-layer-shell-popover: 45;
+}
+.app-mobile-topbar { z-index:10; }
+.app-mobile-topbar[data-popover-open="true"] { z-index:var(--lusso-layer-shell-popover); }
+.app-notification-panel {
+  display:flex;
+  flex-direction:column;
+  inline-size:min(20rem, calc(100vw - 2rem));
+  max-block-size:min(27rem, calc(100dvh - 1.5rem));
+}
+.app-notification-panel[data-placement="below"] {
+  /* Right-aligned within the padded shell; leave room for the bottom tabs. */
+  max-block-size:min(27rem, max(8rem, calc(100dvh - 8rem - env(safe-area-inset-bottom, 0px))));
+}
+.app-notification-panel > :not(.app-notification-list) { flex-shrink:0; }
+.app-notification-list { min-block-size:0; overscroll-behavior:contain; }
+
+/* An opt-in reminder should never cover a control the user deliberately opened. */
+.app-passive-prompt { z-index:var(--lusso-layer-passive-prompt); }

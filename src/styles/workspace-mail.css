@@ -37,7 +37,6 @@
 }
 .mail-workspace-header {
   position: relative;
-  z-index: 12;
   padding: 1rem;
   color: #fff;
   background: linear-gradient(115deg, var(--workspace-header-from), var(--workspace-header-to));
@@ -86,7 +85,7 @@
 .mail-filter-dot { display: inline-block; width: .375rem; height: .375rem; background: var(--workspace-highlight); border-radius: 50%; }
 .mail-filter-popover {
   position: absolute;
-  z-index: 35;
+  z-index: var(--lusso-layer-page-popover, 35);
   inset-block-start: calc(100% + .55rem);
   inset-inline-end: 0;
   width: min(19rem, calc(100vw - 2.25rem));
