@@ -2,6 +2,7 @@
  * Purchase orders that have already gone out — the record of what was ordered,
  * from where, and on which piece of paper.
  */
+import { ListAvatar } from './WorkspaceList';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { FileText, Send, Printer, Download, ChevronRight, PencilLine } from 'lucide-react';
@@ -33,11 +34,21 @@ export default function PoHistoryList({
     return <p className="px-5 py-4 text-sm text-slate-400">{emptyText}</p>;
   }
   return (
-    <div className="divide-y divide-slate-50">
+    <div className={showContext ? "workspace-list-inner" : "divide-y divide-slate-50"}>
       {orders.map(po => {
         const meta = STATUS[po.status] || STATUS.exported;
         const Icon = meta.icon;
         const isCurrent = po.id === currentId;
+        const count = po.itemCount || po.snapshot?.rows?.length || po.draftSnapshot?.rows?.length || 0;
+        if (showContext) return <Link key={po.id} to={'/purchase-orders/' + po.id} className="workspace-list-row workspace-list-row-main">
+          <ListAvatar><Icon size={15} /></ListAvatar>
+          <span className="min-w-0 flex-1">
+            <span className="workspace-list-title">{po.customerName || po.snapshot?.customerName || po.poNumber || 'Purchase order'}</span>
+            <span className="workspace-list-meta">{[po.poNumber, po.jobNumber, count + (count === 1 ? ' curtain' : ' curtains'), (po.revision || 1) > 1 && ('rev ' + po.revision)].filter(Boolean).join(' · ')}</span>
+            <span className="workspace-list-meta">{[po.recipient, when(po.sentAt || po.updatedAt || po.createdAt), po.createdBy].filter(Boolean).join(' · ')}</span>
+          </span>
+          <span className={'rounded-full px-2 py-1 text-[11px] font-semibold ' + meta.cls}>{meta.label}</span>
+        </Link>;
         return (
           <Link key={po.id} to={`/purchase-orders/${po.id}`}
             className={`flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors ${isCurrent ? 'bg-amber-50/60' : ''}`}>

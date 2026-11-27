@@ -1,3 +1,5 @@
+import { DashboardViews } from '../components/WorkspaceDashboard';
+import WorkspaceList, { ListAvatar, ImportBatchRows } from '../components/WorkspaceList';
 import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useRef, useCallback } from 'react';
@@ -524,42 +526,44 @@ export default function PricedItems() {
     return acc;
   }, { willImport: 0, willUpdate: 0, willSkip: 0, errors: 0, empty: 0, changed: 0, unchanged: 0, rises: 0, drops: 0 });
 
+  const renderItemActions = p => (
+    <div className="workspace-item-actions flex flex-wrap items-center justify-end gap-1">
+      <button
+        onClick={() => navigate(`/product-docs?q=${encodeURIComponent(p.itemName || '')}`)}
+        title={docCounts[p.id] ? `${docCounts[p.id]} document(s) — spec sheets, guides` : 'No documents yet — add a spec sheet'}
+        className={`p-1.5 rounded-lg transition-colors relative ${
+          docCounts[p.id] ? 'text-amber-500 hover:bg-amber-50' : 'text-slate-300 hover:bg-slate-100 hover:text-slate-600'
+        }`}>
+        <FileText size={13}/>
+        {docCounts[p.id] > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 text-[9px] font-bold bg-amber-500 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center">
+            {docCounts[p.id]}
+          </span>
+        )}
+      </button>
+      <button onClick={() => setEditItem({ ...p })} title="Edit" aria-label="Edit item" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"><Edit2 size={13}/></button>
+      <button onClick={() => handleDuplicateItem(p)} title="Duplicate — opens a copy to edit" aria-label="Duplicate item" className="p-1.5 rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600 transition-colors"><Copy size={13}/></button>
+      {deleteConfirm === p.id
+        ? <div className="flex items-center gap-1">
+            <span className="text-xs text-red-500">Delete?</span>
+            <button onClick={() => handleDelete(p.id)} className="text-xs font-medium text-red-500 hover:text-red-700 px-1.5 py-0.5 rounded bg-red-50">Yes</button>
+            <button onClick={() => setDeleteConfirm(null)} className="text-xs text-slate-400">No</button>
+          </div>
+        : <button onClick={() => setDeleteConfirm(p.id)} aria-label="Delete item" className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"><Trash2 size={13}/></button>
+      }
+    </div>
+  );
+
   // ─── Render ──────────────────────────────────────────────────────────────
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
-
-      {/* Back button — guards against leaving mid-import */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900">Priced Items</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Manage your reusable pricing library and import from CSV.</p>
-        </div>
-        {activeTab === 'library' && !editItem && (
-          <button
-            onClick={() => setEditItem(EMPTY_ITEM())}
-            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-white text-sm font-semibold rounded-lg px-4 py-2.5 transition-colors flex-shrink-0"
-          >
-            <Plus size={15}/> Add Item
-          </button>
-        )}
-      </div>
-
-      {/* Tabs */}
-      <div className="flex gap-1 bg-slate-100 rounded-lg p-1 w-fit">
-        {[['library', Library, 'Library'], ['fabrics', Layers, 'Fabrics'], ['import', Upload, 'Import'], ['history', History, 'History']].map(([t, Icon, label]) => (
-          <button
-            key={t}
-            onClick={() => setActiveTab(t)}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${activeTab === t ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            <Icon size={14}/>{label}
-            {t === 'library' && <span className="ml-1 text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-semibold">{productItems.filter(p=>p.isActive).length}</span>}
-            {t === 'fabrics' && fabricItems.length > 0 && <span className="ml-1 text-xs bg-teal-100 text-teal-700 px-1.5 py-0.5 rounded-full font-semibold">{fabricItems.length}</span>}
-          </button>
-        ))}
-      </div>
-
+    <WorkspaceList title="Price library" icon={Library} subtitle={productItems.filter(p => p.isActive).length + ' active products · ' + fabricItems.length + ' fabrics'} width="max-w-7xl"
+      actions={<>{activeTab === 'library' && !editItem && <button type="button" onClick={() => setEditItem(EMPTY_ITEM())} className="mail-header-button">
+        <Plus size={15} aria-hidden="true" />Add item
+      </button>}
+      </>}
+      views={<DashboardViews label="Price library views" value={activeTab} onChange={setActiveTab}
+        views={[[ 'library', 'Library', Library ], [ 'fabrics', 'Fabrics', Layers ], [ 'import', 'Import', Upload ], [ 'history', 'History', History ]]} />}>
       {/* ── Library Tab ── */}
       {activeTab === 'library' && (
         <div className="space-y-4">
@@ -583,7 +587,7 @@ export default function PricedItems() {
               <input
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Search by name, code, or description…"
+                data-list-search aria-label="Search priced items" placeholder="Search by name, code, or description…"
                 className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
@@ -649,7 +653,7 @@ export default function PricedItems() {
 
           {/* Bulk delete action bar — shows when items selected */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center justify-between bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
               <span className="text-sm font-medium text-red-700">
                 {selectedIds.size} item{selectedIds.size !== 1 ? 's' : ''} selected
               </span>
@@ -693,7 +697,38 @@ export default function PricedItems() {
                 </div>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="workspace-list-mobile workspace-list-inner">
+                <button type="button" className="workspace-list-more" onClick={toggleSelectAll}>
+                  {selectedIds.size === filteredItems.length ? 'Deselect all shown' : 'Select all shown'}
+                </button>
+                {filteredItems.map(p => <div key={p.id} className="workspace-list-row" data-selected={selectedIds.has(p.id)}>
+                  <button type="button" className="workspace-list-select" aria-label={'Select ' + p.itemName}
+                    aria-pressed={selectedIds.has(p.id)} onClick={() => toggleSelect(p.id)}>
+                    {selectedIds.has(p.id) ? <CheckSquare size={16} aria-hidden="true" /> : <Square size={16} aria-hidden="true" />}
+                  </button>
+                  <details className="min-w-0 flex-1">
+                    <summary className="workspace-list-summary">
+                      <span className="min-w-0 flex-1">
+                        <span className="workspace-list-title">{p.itemName}</span>
+                        <span className="workspace-list-meta">{[p.itemCode, p.category, !p.isActive && 'Inactive'].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <span className="text-right shrink-0 text-xs font-semibold tabular-nums">{p.pricePerSqm ? '$' + p.pricePerSqm + '/m²' : fmtPrice(p.sellPrice)}</span>
+                    </summary>
+                    <div className="workspace-list-details">
+                      <span className="workspace-list-meta">Cost {fmtPrice(p.costPrice)} · Margin {p.marginPercent == null ? '—' : p.marginPercent.toFixed(1) + '%'}</span>
+                      <span className="workspace-list-meta">Source: {p.source || '—'}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <button type="button" onClick={() => handleToggleActive(p.id)} className="workspace-text-link min-h-10 text-xs font-semibold">
+                          {p.isActive ? 'Disable item' : 'Enable item'}
+                        </button>
+                        {renderItemActions(p)}
+                      </div>
+                    </div>
+                  </details>
+                </div>)}
+              </div>
+              <div className="workspace-list-desktop workspace-list-table">
                 <table className="w-full text-sm min-w-[800px]">
                   <thead>
                     <tr className="bg-slate-50 text-xs text-slate-500 font-medium border-b border-slate-100">
@@ -750,31 +785,7 @@ export default function PricedItems() {
                           </button>
                         </td>
                         <td className="px-3 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => navigate(`/product-docs?q=${encodeURIComponent(p.itemName || '')}`)}
-                              title={docCounts[p.id] ? `${docCounts[p.id]} document(s) — spec sheets, guides` : 'No documents yet — add a spec sheet'}
-                              className={`p-1.5 rounded-lg transition-colors relative ${
-                                docCounts[p.id] ? 'text-amber-500 hover:bg-amber-50' : 'text-slate-300 hover:bg-slate-100 hover:text-slate-600'
-                              }`}>
-                              <FileText size={13}/>
-                              {docCounts[p.id] > 0 && (
-                                <span className="absolute -top-0.5 -right-0.5 text-[9px] font-bold bg-amber-500 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center">
-                                  {docCounts[p.id]}
-                                </span>
-                              )}
-                            </button>
-                            <button onClick={() => setEditItem({ ...p })} title="Edit" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"><Edit2 size={13}/></button>
-                            <button onClick={() => handleDuplicateItem(p)} title="Duplicate — opens a copy to edit" className="p-1.5 rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600 transition-colors"><Copy size={13}/></button>
-                            {deleteConfirm === p.id
-                              ? <div className="flex items-center gap-1">
-                                  <span className="text-xs text-red-500">Delete?</span>
-                                  <button onClick={() => handleDelete(p.id)} className="text-xs font-medium text-red-500 hover:text-red-700 px-1.5 py-0.5 rounded bg-red-50">Yes</button>
-                                  <button onClick={() => setDeleteConfirm(null)} className="text-xs text-slate-400">No</button>
-                                </div>
-                              : <button onClick={() => setDeleteConfirm(p.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"><Trash2 size={13}/></button>
-                            }
-                          </div>
+                          {renderItemActions(p)}
                         </td>
                       </tr>
                     ))}
@@ -784,6 +795,7 @@ export default function PricedItems() {
                   {filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''} · {items.filter(p => p.isActive).length} active
                 </div>
               </div>
+              </>
             )}
           </Card>
         </div>
@@ -802,7 +814,7 @@ export default function PricedItems() {
               <input
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Search fabrics by name or supplier…"
+                data-list-search aria-label="Search fabrics" placeholder="Search fabrics by name or supplier…"
                 className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
@@ -845,7 +857,20 @@ export default function PricedItems() {
                   {fabricItems.filter(f => f.fabricWidthMm).length} with a roll width
                 </span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="workspace-list-mobile workspace-list-inner">
+                {filteredFabrics.map(f => <div key={f.id} className="workspace-list-row-main">
+                  <ListAvatar><Layers size={15} /></ListAvatar>
+                  <span className="min-w-0 flex-1">
+                    <span className="workspace-list-title">{f.itemName}</span>
+                    <span className="workspace-list-meta">{[f.supplier, f.description].filter(Boolean).join(' · ')}</span>
+                    <span className="workspace-list-meta">{f.fabricWidthMm
+                      ? f.fabricWidthMm + ' mm · ' + (f.fabricWidthMm >= 2500 ? 'Wide roll' : 'Into drops')
+                      : 'Roll width not set'}</span>
+                  </span>
+                  <span className="text-xs font-semibold tabular-nums">{'$' + Number(f.costPrice).toFixed(2) + '/m'}</span>
+                </div>)}
+              </div>
+              <div className="workspace-list-desktop workspace-list-table">
                 <table className="w-full text-sm" style={{ minWidth: 620 }}>
                   <thead className="bg-slate-50 text-xs text-slate-500">
                     <tr>
@@ -1220,7 +1245,11 @@ export default function PricedItems() {
           {batches.length === 0 ? (
             <div className="p-12 text-center text-slate-400"><History size={32} className="mx-auto mb-3 opacity-40"/><p className="text-sm">No imports yet.</p></div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="workspace-list-mobile">
+              <ImportBatchRows batches={batches} formatDate={iso => iso ? format(parseISO(iso), 'd MMM yyyy, h:mm a') : ''} />
+            </div>
+            <div className="workspace-list-desktop workspace-list-table">
               <table className="w-full text-sm min-w-[640px]">
                 <thead>
                   <tr className="bg-slate-50 text-xs text-slate-500 font-medium border-b border-slate-100">
@@ -1254,10 +1283,11 @@ export default function PricedItems() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Card>
       )}
-    </div>
+    </WorkspaceList>
   );
 }
 

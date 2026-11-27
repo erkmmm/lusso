@@ -14,18 +14,15 @@
         try {
           var t = localStorage.getItem('lusso_theme') || 'light';
           var h = new Date().getHours();
-          // Default to the Lusso brand theme before first paint (matches
-          // ThemeContext's default) so a first-load user gets no theme flash.
-          var c = localStorage.getItem('lusso_color_theme') || 'lusso';
-          // These themes are inherently dark (neon on black) — always dark.
-          var forceDark = c === 'cyberpunk' || c === 'matrix' || c === 'mono' || c === 'neon-magenta';
+          // Match normalizeColorTheme before first paint, including retired choices.
+          var saved = localStorage.getItem('lusso_color_theme');
+          var c = saved === 'green' || saved === 'twitter' ? saved : 'lusso';
           var dark =
-            forceDark ||
             t === 'dark' ||
             (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) ||
             (t === 'schedule' && (h >= 19 || h < 7));
           if (dark) document.documentElement.classList.add('dark');
-          if (c && c !== 'taupe') document.documentElement.classList.add('theme-' + c);
+          document.documentElement.classList.add('theme-' + c);
           if (localStorage.getItem('lusso_anim_bg') === '1') document.documentElement.classList.add('anim-bg');
         } catch (e) { /* first visit / private mode — default light */ }
       })();

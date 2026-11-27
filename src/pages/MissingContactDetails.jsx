@@ -14,6 +14,7 @@
  * ring someone and type what they say, not to open a profile per customer.
  */
 
+import WorkspaceList from '../components/WorkspaceList';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Phone, MapPin, Search, Check, ExternalLink, AlertTriangle, Users } from 'lucide-react';
@@ -123,38 +124,20 @@ export default function MissingContactDetails() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-800">Missing contact details</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          {totals.phone} customers have no phone number and {totals.addr} have no address.
-          Open work comes first — those are the ones it costs you to be missing.
-        </p>
-      </div>
-
+    <WorkspaceList title="Missing contact details" icon={Users} subtitle={`${totals.phone} missing a phone number · ${totals.addr} missing an address`} width="max-w-5xl">
       <Card className="px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {SCOPES.map(s => (
-            <button
-              key={s.key}
-              onClick={() => setScope(s.key)}
-              title={s.hint}
-              className={`text-xs font-medium px-3 py-1.5 rounded-full border transition-colors ${
-                scope === s.key
-                  ? 'bg-amber-50 border-amber-300 text-amber-700'
-                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-          <div className="relative ml-auto">
+        <div className="workspace-list-search">
+          <div className="workspace-list-rail" role="group" aria-label="Contact details scope">
+            {SCOPES.map(s => <button key={s.key} type="button" onClick={() => setScope(s.key)}
+              title={s.hint} aria-pressed={scope === s.key}>{s.label}</button>)}
+          </div>
+          <div className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search name or email…"
-              className="text-xs border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 w-52 focus:outline-none focus:ring-2 focus:ring-amber-400"
+              data-list-search aria-label="Search customers" placeholder="Search name or email…"
+              className="text-xs border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 w-full focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
           </div>
         </div>
@@ -271,6 +254,6 @@ export default function MissingContactDetails() {
           new customers are now required to have a phone and address up front.
         </p>
       )}
-    </div>
+    </WorkspaceList>
   );
 }

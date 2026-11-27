@@ -68,7 +68,7 @@
 .dash-mail-stat:first-child { border-radius:.85rem .85rem 0 0; }
 .dash-mail-stat:last-child { border-radius:0 0 .85rem .85rem; }
 .dash-mail-stat:hover, .dash-mail-stat:focus-visible { background:var(--muted,#f5f9fe); }
-.dash-mail-stat-icon { display:grid; place-items:center; width:1.8rem; height:1.8rem; border-radius:50%; background:#e6f2fb; color:#155b91; }
+.dash-mail-stat-icon { display:grid; place-items:center; width:1.8rem; height:1.8rem; border-radius:50%; background:var(--dash-tint); color:var(--dash-link); }
 .dash-mail-stat-label,.dash-mail-stat-number { display:flex; flex-direction:column; min-width:0; }
 .dash-mail-stat-title { font-size:.79rem; font-weight:680; line-height:1.15; }
 .dash-mail-stat-caption { margin-top:.2rem; font-size:.67rem; line-height:1.1; color:var(--muted-foreground); }

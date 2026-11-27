@@ -1,3 +1,4 @@
+import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import {reportingQuotes} from '../lib/quoteVersions';
 import {projectStatusLabel} from '../lib/projectLifecycle';
 import {projectReminderFilter} from '../lib/workflowOverview';
@@ -359,12 +360,30 @@ export default function Jobs() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-5 pb-24">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Projects</h1>
-          <p className="text-slate-500 text-sm mt-0.5">{filtered.length} project{filtered.length !== 1 ? 's' : ''}</p>
+    <WorkspaceList title="Projects" icon={Briefcase} subtitle={filtered.length + (filtered.length === 1 ? ' project' : ' projects')} width="max-w-7xl"
+      actions={<>
+          {jobs.length > 0 && (
+            selectMode ? (
+              <button onClick={exitSelectMode}
+                className="mail-header-button">
+                Cancel
+              </button>
+            ) : (
+              <button onClick={() => setSelectMode(true)}
+                className="mail-header-button">
+                Select
+              </button>
+            )
+          )}
+          <button
+            onClick={() => navigate('/jobs/new')}
+            className="mail-header-button"
+          >
+            <Plus size={16} /> New project
+          </button>
+
+      </>}>
+
           {stalled && (
             <button onClick={() => setStalled(false)}
               className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors">
@@ -372,39 +391,15 @@ export default function Jobs() {
               <X size={12} />
             </button>
           )}
-        </div>
-        <div className="flex items-center gap-2 self-start">
-          {jobs.length > 0 && (
-            selectMode ? (
-              <button onClick={exitSelectMode}
-                className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
-                Cancel
-              </button>
-            ) : (
-              <button onClick={() => setSelectMode(true)}
-                className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
-                Select
-              </button>
-            )
-          )}
-          <button
-            onClick={() => navigate('/jobs/new')}
-            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-white text-sm font-semibold rounded-lg px-4 py-2.5 transition-colors"
-          >
-            <Plus size={16} /> New Project
-          </button>
-        </div>
-      </div>
-
-      <nav aria-label="Project quick views" className="flex gap-2 overflow-x-auto pb-1">{PROJECT_VIEWS.map(([value,label])=><button key={value} aria-pressed={quickView===value} onClick={()=>{const next=new URLSearchParams();if(value)next.set('view',value);setSearchParams(next);setStatus('');setStalled(false);setQuoteExpiry('');setStaff('');}} className={`shrink-0 rounded-full border px-3 py-2 text-xs font-medium ${quickView===value?'border-amber-400 bg-amber-50 text-amber-800':'border-slate-200 bg-white text-slate-600'}`}>{label}</button>)}</nav>
+      <nav aria-label="Project quick views" className="workspace-list-rail">{PROJECT_VIEWS.map(([value,label])=><button key={value} aria-pressed={quickView===value} onClick={()=>{const next=new URLSearchParams();if(value)next.set('view',value);setSearchParams(next);setStatus('');setStalled(false);setQuoteExpiry('');setStaff('');}}>{label}</button>)}</nav>
       {/* Search + filter bar */}
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="workspace-list-search">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search by name, business, phone, email, address…"
+            data-list-search aria-label="Search projects" placeholder="Search by name, business, phone, email, address…"
             className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent"
           />
           {search && (
@@ -414,7 +409,7 @@ export default function Jobs() {
           )}
         </div>
         <button
-          onClick={() => setShowFilters(!showFilters)}
+          onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters}
           className={`flex-shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
             hasFilters || sortBy !== 'newest' ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
           }`}
@@ -505,10 +500,10 @@ export default function Jobs() {
           />
         </Card>
       ) : (
-        <div className="space-y-1.5">
+        <div className="workspace-list-stack">
           {/* Select all row */}
           {selectMode && filtered.length > 1 && (
-            <div className="flex items-center gap-3 px-1 pb-1">
+            <div className="workspace-list-group flex items-center gap-3">
               <button onClick={toggleAll} className="flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800 transition-colors">
                 {allSelected
                   ? <CheckSquare size={15} className="text-amber-500" />
@@ -523,77 +518,42 @@ export default function Jobs() {
             const isSelected = selected.has(job.id);
             const next=projectNextAction(job,workspaceSheets.get(job.id) || [],workspaceQuotes.get(job.id) || []);
             return (
-              <div key={job.id}
-                className={`group bg-white rounded-xl border shadow-sm flex items-stretch hover:shadow-md transition-all ${
-                  isSelected ? 'border-amber-400 bg-amber-50/30' : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {/* Checkbox — always reserves space */}
-                <button
-                  onClick={e => selectMode && toggleSelect(job.id, e)}
-                  className="pl-3 flex items-center flex-shrink-0"
-                >
-                  {selectMode
-                    ? isSelected
-                      ? <CheckSquare size={16} className="text-amber-500" />
-                      : <Square size={16} className="text-slate-300 group-hover:text-slate-400 transition-colors" />
-                    : <span className="w-3.5 block" />}
-                </button>
-
-                {/* Main content — a clickable div (not a <button>) so the
-                    interactive status pill can nest inside it validly. */}
-                <div
-                  role="button" tabIndex={0}
-                  onClick={() => selectMode ? toggleSelect(job.id, { stopPropagation: () => {} }) : navigate(`/jobs/${job.id}`)}
-                  onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !selectMode) { e.preventDefault(); navigate(`/jobs/${job.id}`); } }}
-                  className="flex-1 flex items-start gap-3 py-3 pl-2.5 pr-3 text-left min-w-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-xl"
-                >
-                  {/* Avatar */}
-                  <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-amber-700 font-bold text-xs">{customer?.name?.charAt(0)?.toUpperCase() || 'J'}</span>
-                  </div>
-
-                  {/* Info — three tiers: name / what+where / meta */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-semibold text-slate-900 text-sm truncate">{customer?.name || 'Unknown customer'}</span>
-                    </div>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                      {job.siteAddress || customer?.address || 'No installation address yet'}
-                    </p>
-                    <p className="mt-1 text-xs font-medium text-amber-700">{next.reason}</p>
-                    <button type="button" className="mt-1 text-xs text-slate-600 underline" onClick={e=>{e.stopPropagation();navigate(projectWorkspaceUrl(job.id,{section:next.section,...(next.quoteId?{quote:next.quoteId}:{}),...(next.sheetId?{sheet:next.sheetId}:{}),...(next.ai?{ai:'1'}:{})}));}}>{next.label} →</button>
-                    <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-400 min-w-0">
-                      <span className="font-medium text-slate-400 flex-shrink-0">{job.jobNumber}</span>
-                      {job.assignedStaff && <><span className="text-slate-300">·</span><span className="truncate">{job.assignedStaff}</span></>}
-                      {fmtDate(job.createdAt) && <><span className="text-slate-300 flex-shrink-0">·</span><span className="whitespace-nowrap flex-shrink-0">{fmtDate(job.createdAt)}</span></>}
-                    </div>
-                  </div>
-
-                  {/* Status (top) + value (bottom), aligned right for at-a-glance pipeline state */}
-                  <div className="flex flex-col items-end justify-between self-stretch flex-shrink-0 gap-2 pl-1">
-                    <StatusMenu job={job} user={displayName} disabled={selectMode} />
-                    {!selectMode && (
-                      valueByJob.has(job.id)
-                        ? <div className="text-right leading-none">
-                            <p className="text-sm font-bold text-slate-900">{fmt$(valueByJob.get(job.id))}</p>
-                            <p className="text-[10px] text-slate-400 mt-1">inc. GST</p>
-                          </div>
-                        : <p className="text-[11px] text-slate-300">No quote yet</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Per-row delete */}
-                {selectMode && (
-                  <button
-                    onClick={e => { e.stopPropagation(); setDeleteTarget(job.id); }}
-                    className="pr-3 flex items-center flex-shrink-0 text-slate-300 hover:text-red-500 transition-colors"
-                    title="Delete job"
-                  >
-                    <Trash2 size={15} />
+              <div key={job.id} className="workspace-list-row workspace-project-row" data-selected={selectMode && isSelected}>
+                {selectMode && <button type="button" className="workspace-list-select" onClick={e => toggleSelect(job.id, e)}
+                    aria-label={`Select ${job.jobNumber || 'project'}`} aria-pressed={isSelected}>
+                    {isSelected ? <CheckSquare size={17} aria-hidden="true" /> : <Square size={17} aria-hidden="true" />}
+                  </button>}
+                <div className="min-w-0 flex-1">
+                  <button type="button" className="workspace-list-row-main w-full" aria-pressed={selectMode ? isSelected : undefined}
+                    onClick={e => selectMode ? toggleSelect(job.id, e) : navigate(`/jobs/${job.id}`)}>
+                    <ListAvatar>{customer?.name?.trim().charAt(0).toUpperCase() || 'J'}</ListAvatar>
+                    <span className="min-w-0 flex-1">
+                      <span className="workspace-list-title">{customer?.name || 'Unknown customer'}</span>
+                      <span className="workspace-list-meta truncate" title={job.siteAddress || customer?.address}>
+                        {job.siteAddress || customer?.address || 'No installation address yet'}
+                      </span>
+                      <span className="workspace-list-meta">{[job.jobNumber, job.assignedStaff, fmtDate(job.createdAt)].filter(Boolean).join(' · ')}</span>
+                    </span>
                   </button>
-                )}
+                  {!selectMode && <div className="workspace-project-next">
+                    <span className="workspace-list-meta">{next.reason}</span>
+                    <button type="button" className="workspace-text-link text-xs font-semibold"
+                      onClick={() => navigate(projectWorkspaceUrl(job.id,{section:next.section,...(next.quoteId?{quote:next.quoteId}:{}),...(next.sheetId?{sheet:next.sheetId}:{}),...(next.ai?{ai:'1'}:{})}))}>
+                      {next.label} →
+                    </button>
+                  </div>}
+                </div>
+                <div className="workspace-project-state">
+                  <StatusMenu job={job} user={displayName} disabled={selectMode} />
+                  {!selectMode && (valueByJob.has(job.id)
+                    ? <div className="text-right"><div className="text-sm font-semibold text-slate-900 tabular-nums">{fmt$(valueByJob.get(job.id))}</div><div className="text-[11px] text-slate-500">inc. GST</div></div>
+                    : <span className="text-[11px] text-slate-500">No quote yet</span>)}
+                </div>
+                {selectMode && <div className="workspace-list-side">
+                  <button type="button" onClick={() => setDeleteTarget(job.id)} aria-label={`Delete ${job.jobNumber || 'project'}`} className="text-red-600">
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>}
               </div>
             );
           })}
@@ -601,7 +561,7 @@ export default function Jobs() {
           {filtered.length > visibleCount && (
             <button
               onClick={() => setVisibleCount(c => c + PAGE)}
-              className="w-full py-3 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+              className="workspace-list-more"
             >
               Show more ({filtered.length - visibleCount} remaining)
             </button>
@@ -620,6 +580,6 @@ export default function Jobs() {
 
       {/* Toast */}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
-    </div>
+    </WorkspaceList>
   );
 }

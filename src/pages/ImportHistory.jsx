@@ -1,3 +1,4 @@
+import WorkspaceList, { ImportBatchRows } from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -113,33 +114,22 @@ export default function ImportHistory() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <History size={20} className="text-amber-500"/> Import History
-            </h1>
-            <p className="text-slate-500 text-sm mt-0.5">All contact and priced item imports in one place.</p>
-          </div>
-        </div>
-        <div className="flex gap-2 self-start">
+    <WorkspaceList title="Import history" icon={History} subtitle={'Contact and price library imports'} width="max-w-6xl"
+      actions={<>
           <button
             onClick={() => navigate('/import')}
-            className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors"
+            className="mail-header-button"
           >
-            <Users size={14}/> Import Contacts
+            <Users size={14}/> Import contacts
           </button>
           <button
             onClick={() => navigate('/priced-items?tab=import')}
-            className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors"
+            className="mail-header-button"
           >
-            <Library size={14}/> Import Priced Items
+            <Library size={14}/> Import items
           </button>
-        </div>
-      </div>
 
+      </>}>
       {/* Summary stats */}
       {filtered.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
@@ -167,7 +157,7 @@ export default function ImportHistory() {
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search file name or user…"
+            data-list-search aria-label="Search imports" placeholder="Search file name or user…"
             className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
           />
         </div>
@@ -226,7 +216,11 @@ export default function ImportHistory() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="workspace-list-mobile">
+            <ImportBatchRows batches={filtered} showType formatDate={iso => iso ? format(parseISO(iso), 'd MMM yyyy, h:mm a') : ''} />
+          </div>
+          <div className="workspace-list-desktop workspace-list-table">
             <table className="w-full text-sm min-w-[900px]">
               <thead>
                 <tr className="bg-slate-50 text-xs text-slate-500 font-medium border-b border-slate-100">
@@ -293,8 +287,9 @@ export default function ImportHistory() {
               </tfoot>
             </table>
           </div>
+          </>
         )}
       </Card>
-    </div>
+    </WorkspaceList>
   );
 }

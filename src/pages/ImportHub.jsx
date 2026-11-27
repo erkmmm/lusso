@@ -9,6 +9,7 @@
  * Grouped by what you're loading rather than by which page happens to implement
  * it — pricing is the group you'll open most, so it goes first.
  */
+import WorkspaceList from '../components/WorkspaceList';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -24,7 +25,7 @@ function ImportCard({ icon: Icon, title, desc, format, status, accent, onClick }
   return (
     <button
       onClick={onClick}
-      className="group flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-amber-300 hover:bg-amber-50/40"
+      className="group workspace-list-row workspace-list-row-main w-full"
     >
       <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${accent}`}>
         <Icon size={16} />
@@ -49,7 +50,7 @@ function Group({ label, hint, children }) {
         <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</h2>
         {hint && <span className="text-xs text-slate-400">{hint}</span>}
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">{children}</div>
+      <div className="workspace-list-stack">{children}</div>
     </section>
   );
 }
@@ -81,16 +82,7 @@ export default function ImportHub() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
-          <Upload size={20} className="text-amber-500" /> Import
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Everything that loads data into Lusso, in one place.
-        </p>
-      </div>
-
+    <WorkspaceList title="Import" icon={Upload} subtitle={'Bring pricing, measures and contacts into Lusso'} width="max-w-4xl">
       <Group label="Pricing" hint="the ones you'll run again each year">
         <ImportCard
           icon={FileText} accent="bg-amber-100 text-amber-700"
@@ -151,6 +143,6 @@ export default function ImportHub() {
           onClick={() => navigate('/settings?section=exports')}
         />
       </Group>
-    </div>
+    </WorkspaceList>
   );
 }

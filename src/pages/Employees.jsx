@@ -1,5 +1,7 @@
 // Team page — merged Users + Employees into one place.
 // Route: /employees (Users.jsx redirect also points here)
+import { DashboardViews } from '../components/WorkspaceDashboard';
+import WorkspaceList from '../components/WorkspaceList';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -321,8 +323,8 @@ function TeamCard({ emp, onEdit, onSuspend, onReactivate, navigate }) {
   const isSuspended     = emp.status === 'suspended';
   const needsOnboarding = emp.isEmployee && !emp.employeeProfileCompleted;
   return (
-    <Card className="p-4">
-      <div className="flex items-center gap-3">
+    <div className="workspace-list-row">
+      <div className="workspace-team-row">
         <Avatar name={emp.displayName} email={emp.email} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-0.5">
@@ -350,7 +352,7 @@ function TeamCard({ emp, onEdit, onSuspend, onReactivate, navigate }) {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="workspace-team-actions flex flex-wrap items-center gap-2">
           <button onClick={() => navigate(`/employees/${emp.id}`)}
             className="flex items-center gap-1 text-xs text-slate-400 hover:text-amber-600 transition-colors"
             title="View full profile">
@@ -373,7 +375,7 @@ function TeamCard({ emp, onEdit, onSuspend, onReactivate, navigate }) {
           )}
         </div>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -431,53 +433,13 @@ export default function Employees() {
   const suspendedTeam = teamList.filter(e => e.status === 'suspended');
 
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5 pb-24">
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center">
-            <Users2 size={20} className="text-amber-600" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Team</h1>
-            <p className="text-slate-500 text-sm mt-0.5">Manage access, roles and profiles</p>
-          </div>
-        </div>
-        {isAM && (
-          <button onClick={() => setShowAdd(true)}
-            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-white text-sm font-medium rounded-lg px-4 py-2.5 transition-colors">
-            <Plus size={16} /> Add Member
-          </button>
-        )}
-      </div>
-
-      {/* Tabs */}
-      <div className="flex bg-slate-100 rounded-xl p-1 w-fit">
-        <button onClick={() => setTab('pending')}
-          className={`flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-lg transition-colors ${
-            tab === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-          }`}>
-          <Clock size={14} />
-          Pending
-          {pendingList.length > 0 && (
-            <span className="bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center leading-none">
-              {pendingList.length}
-            </span>
-          )}
-        </button>
-        <button onClick={() => setTab('team')}
-          className={`flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-lg transition-colors ${
-            tab === 'team' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-          }`}>
-          <UserCheck size={14} />
-          Active
-          <span className="bg-slate-200 text-slate-600 text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center leading-none">
-            {activeTeam.length}
-          </span>
-        </button>
-      </div>
-
+    <WorkspaceList title="Team" icon={Users2} subtitle={'Access, roles and profiles'} width="max-w-4xl"
+      actions={<>{isAM && <button type="button" onClick={() => setShowAdd(true)} className="mail-header-button">
+        <Plus size={16} aria-hidden="true" />Add member
+      </button>}
+      </>}
+      views={<DashboardViews fixed label="Team views" value={tab} onChange={setTab}
+        views={[[ 'pending', `Pending (${pendingList.length})`, Clock ], [ 'team', `Active (${activeTeam.length})`, UserCheck ]]} />}>
       {loading && <div className="text-center py-12 text-slate-400 text-sm">Loading…</div>}
 
       {/* Pending */}
@@ -501,7 +463,7 @@ export default function Employees() {
                 </div>
                 {isAM && (
                   decliningId === p.id ? (
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="workspace-team-actions flex flex-wrap items-center gap-2">
                       <span className="text-xs text-slate-500 hidden sm:inline">Decline this signup?</span>
                       <button onClick={() => handleDecline(p.id)}
                         className="text-xs bg-red-500 hover:bg-red-400 text-white font-medium rounded-lg px-3 py-1.5 transition-colors">
@@ -513,7 +475,7 @@ export default function Employees() {
                       </button>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="workspace-team-actions flex flex-wrap items-center gap-2">
                       <button onClick={() => setDecliningId(p.id)}
                         className="flex items-center gap-1.5 text-xs border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-red-600 hover:border-red-200 font-medium rounded-lg px-3 py-1.5 transition-colors">
                         <UserX size={12} /> Decline
@@ -543,7 +505,7 @@ export default function Employees() {
                 <p className="text-slate-400 text-sm">No active team members yet.</p>
               </Card>
             ) : (
-              <div className="space-y-2">
+              <div className="workspace-list-stack">
                 {activeTeam.map(emp => (
                   <TeamCard key={emp.id} emp={emp} navigate={navigate}
                     onEdit={setEditingEmployee}
@@ -559,7 +521,7 @@ export default function Employees() {
               <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
                 Suspended ({suspendedTeam.length})
               </h2>
-              <div className="space-y-2">
+              <div className="workspace-list-stack">
                 {suspendedTeam.map(emp => (
                   <TeamCard key={emp.id} emp={emp} navigate={navigate}
                     onEdit={setEditingEmployee}
@@ -577,6 +539,6 @@ export default function Employees() {
       {showAdd          && <AddUserModal      onSave={() => { setShowAdd(false); refresh(); }} onCancel={() => setShowAdd(false)} />}
       {approvingProfile && <ApproveModal      profile={approvingProfile} onSave={handleApproved}  onCancel={() => setApprovingProfile(null)} />}
       {editingEmployee  && <EditModal         employee={editingEmployee} onSave={handleEditSaved} onCancel={() => setEditingEmployee(null)} />}
-    </div>
+    </WorkspaceList>
   );
 }

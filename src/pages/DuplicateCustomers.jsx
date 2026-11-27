@@ -17,6 +17,7 @@
  * where they were rather than guessing. See migrations/customer_merge.sql.
  */
 
+import WorkspaceList from '../components/WorkspaceList';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -411,17 +412,7 @@ export default function DuplicateCustomers() {
     setDone(prev => [...prev, ...(Array.isArray(merged) ? merged : [merged]).map(key)]);
 
   return (
-    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Users size={20} className="text-violet-600" /> Possible duplicates
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Records that may be the same person, grouped by what they have in common. Nothing merges
-          until you say so, and every merge can be undone.
-        </p>
-      </div>
-
+    <WorkspaceList title="Possible duplicates" icon={Users} subtitle={'Review matching records before merging. Merges can be undone.'} width="max-w-3xl">
       {error && (
         <Card className="p-4 border-red-200 bg-red-50">
           <p className="text-sm text-red-700">{error}</p>
@@ -459,6 +450,6 @@ export default function DuplicateCustomers() {
           </section>
         );
       })}
-    </div>
+    </WorkspaceList>
   );
 }

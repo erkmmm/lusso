@@ -13,6 +13,7 @@
  *     widens the results when there's a connection and is silently skipped when
  *     there isn't, so the page never depends on it.
  */
+import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -39,11 +40,11 @@ const fmtSize = (b) => (!b ? '' : b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed
 function DocRow({ doc, onOpen }) {
   return (
     <button onClick={() => onOpen(doc)}
-      className="w-full text-left flex items-start gap-3 px-4 py-2.5 hover:bg-amber-50/60 transition-colors border-t border-slate-50">
-      <FileText size={15} className="text-slate-300 flex-shrink-0 mt-0.5" />
+      className="workspace-list-row workspace-list-row-main w-full">
+      <ListAvatar><FileText size={15} /></ListAvatar>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm text-slate-800 font-medium">{doc.title}</span>
+          <span className="workspace-list-title">{doc.title}</span>
           <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full border ${TYPE_STYLE[doc.docType] || TYPE_STYLE.other}`}>
             {docTypeLabel(doc.docType)}
           </span>
@@ -60,7 +61,7 @@ function DocRow({ doc, onOpen }) {
             </span>
           )}
         </div>
-        <p className="text-xs text-slate-400 truncate">
+        <p className="workspace-list-meta truncate">
           {[doc.productCode, doc.version && `v${doc.version}`, doc.issued,
             doc.pageCount ? `${doc.pageCount}p` : null, fmtSize(doc.fileSize)]
             .filter(Boolean).join(' · ') || doc.fileName}
@@ -171,26 +172,17 @@ export default function ProductDocs() {
   const insideHits = hits ? docs.filter(d => hits.has(d.id)).length : 0;
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5 pb-28">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Product Docs</h1>
-          <p className="text-sm text-slate-400">
-            {docs.length} document{docs.length !== 1 ? 's' : ''} — spec sheets, install guides, warranty and care
-          </p>
-        </div>
-        <button onClick={() => { setEdit(null); setUp(true); }}
-          className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-white text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0">
-          <Plus size={15} /> <span className="hidden sm:inline">Add document</span>
-        </button>
-      </div>
-
+    <WorkspaceList title="Product docs" icon={FileText} subtitle={`${docs.length} document${docs.length !== 1 ? 's' : ''} · Specs, install guides and care`} width="max-w-5xl"
+      actions={<><button type="button" onClick={() => { setEdit(null); setUp(true); }} className="mail-header-button">
+        <Plus size={15} aria-hidden="true" />Add document
+      </button>
+      </>}>
       {/* Search + filters */}
       <Card className="p-4 space-y-3">
         <div className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input value={query} onChange={e => setQuery(e.target.value)}
-            placeholder="Search products, suppliers, codes — or words inside the documents…"
+            data-list-search aria-label="Search product documents" placeholder="Search products, suppliers, codes — or words inside the documents…"
             className="w-full pl-9 pr-9 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
           {query && (
             <button onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -200,12 +192,12 @@ export default function ProductDocs() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select value={typeFilter} onChange={e => setType(e.target.value)}
+          <select aria-label="Document type" value={typeFilter} onChange={e => setType(e.target.value)}
             className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
             <option value="">All types</option>
             {DOC_TYPES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
-          <select value={supFilter} onChange={e => setSup(e.target.value)}
+          <select aria-label="Supplier" value={supFilter} onChange={e => setSup(e.target.value)}
             className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
             <option value="">All suppliers</option>
             {suppliers.map(s => <option key={s} value={s}>{s}</option>)}
@@ -256,7 +248,7 @@ export default function ProductDocs() {
           <div className="space-y-3">
             {groups.map(g => (
               <Card key={g.key} className="overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50/60 flex items-center gap-2.5">
+                <div className="workspace-list-group flex items-center gap-2.5">
                   <span className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 ${
                     g.kind === 'supplier' ? 'bg-amber-100 text-amber-600'
                       : g.kind === 'item' ? 'bg-green-100 text-green-600'
@@ -268,14 +260,14 @@ export default function ProductDocs() {
                       : g.kind === 'type' ? <Tag size={14} /> : <FileText size={14} />}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-800 truncate">{g.name}</p>
+                    <h2 className="truncate">{g.name}</h2>
                     {g.sub && <p className="text-xs text-slate-400">{g.sub}</p>}
                   </div>
                   <span className="ml-auto text-xs text-slate-400 flex-shrink-0">
                     {g.docs.length} doc{g.docs.length !== 1 ? 's' : ''}
                   </span>
                 </div>
-                {g.docs.map(d => <DocRow key={d.id} doc={d} onOpen={setView} />)}
+                <div className="workspace-list-inner">{g.docs.map(d => <DocRow key={d.id} doc={d} onOpen={setView} />)}</div>
               </Card>
             ))}
           </div>
@@ -300,6 +292,6 @@ export default function ProductDocs() {
           onDelete={(d) => { deleteProductDocument(d.id); refresh(); }}
         />
       )}
-    </div>
+    </WorkspaceList>
   );
 }

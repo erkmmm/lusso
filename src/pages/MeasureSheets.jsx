@@ -1,3 +1,4 @@
+import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -140,23 +141,17 @@ export default function MeasureSheets() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5 pb-24">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Measure Sheets</h1>
-          <p className="text-slate-500 text-sm mt-0.5">{filtered.length} sheet{filtered.length !== 1 ? 's' : ''}</p>
-        </div>
-        <div className="flex items-center gap-2 self-start">
+    <WorkspaceList title="Measure sheets" icon={ClipboardList} subtitle={filtered.length + (filtered.length === 1 ? ' sheet' : ' sheets')} width="max-w-5xl"
+      actions={<>
           {filtered.length > 0 && (
             selectMode ? (
               <button onClick={exitSelectMode}
-                className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
+                className="mail-header-button">
                 Cancel
               </button>
             ) : (
               <button onClick={() => setSelectMode(true)}
-                className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
+                className="mail-header-button">
                 Select
               </button>
             )
@@ -166,26 +161,25 @@ export default function MeasureSheets() {
           <button
             onClick={() => navigate('/measure-sheets/recover')}
             title="Earlier versions of every sheet saved on this device"
-            className="flex items-center gap-2 border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-medium rounded-lg px-4 py-2.5 transition-colors"
+            className="mail-header-button"
           >
             <History size={15} /> Recover
           </button>
           <button
             onClick={() => navigate('/measure-sheets/import')}
-            className="flex items-center gap-2 border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-medium rounded-lg px-4 py-2.5 transition-colors"
+            className="mail-header-button"
           >
-            <Upload size={15} /> Import Measure Sheet
+            <Upload size={15} /> Import sheet
           </button>
-        </div>
-      </div>
 
+      </>}>
       {/* Search */}
       <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search by customer, job, measurer…"
+          data-list-search aria-label="Search measure sheets" placeholder="Search by customer, job, measurer…"
           className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
         />
         {search && (
@@ -232,10 +226,10 @@ export default function MeasureSheets() {
           />
         </Card>
       ) : (
-        <div className="space-y-2">
+        <div className="workspace-list-stack">
           {/* Select all row — only in select mode */}
           {selectMode && filtered.length > 1 && (
-            <div className="flex items-center gap-3 px-1 pb-1">
+            <div className="workspace-list-group flex items-center gap-3">
               <button onClick={toggleAll} className="flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800 transition-colors">
                 {allSelected
                   ? <CheckSquare size={15} className="text-amber-500" />
@@ -250,35 +244,17 @@ export default function MeasureSheets() {
             const job = jobs.find(j => j.id === sheet.jobId);
             const isSelected = selected.has(sheet.id);
             return (
-              <div
-                key={sheet.id}
-                className={`group bg-white rounded-xl border shadow-sm flex items-center gap-3 hover:shadow-md transition-all ${
-                  isSelected ? 'border-amber-400 bg-amber-50/30' : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {/* Checkbox — always reserves space, only interactive in select mode */}
-                <button
-                  onClick={e => selectMode && toggleSelect(sheet.id, e)}
-                  className="pl-4 py-4 flex-shrink-0"
-                >
-                  {selectMode
-                    ? isSelected
-                      ? <CheckSquare size={16} className="text-amber-500" />
-                      : <Square size={16} className="text-slate-300 group-hover:text-slate-400 transition-colors" />
-                    : <span className="w-4 block" />}
-                </button>
-
-                {/* Main content — navigate on click */}
-                <button
-                  onClick={() => navigate(`/measure-sheets/${sheet.id}`)}
-                  className="flex-1 flex flex-col sm:flex-row sm:items-center gap-3 py-4 pr-4 text-left min-w-0"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
-                    <ClipboardList size={16} className="text-amber-600" />
-                  </div>
+              <div key={sheet.id} className="group workspace-list-row" data-selected={selectMode && isSelected}>
+                {selectMode && <button type="button" className="workspace-list-select" onClick={e => toggleSelect(sheet.id, e)}
+                    aria-label={`Select ${customer?.name || 'measure sheet'}`} aria-pressed={isSelected}>
+                    {isSelected ? <CheckSquare size={17} aria-hidden="true" /> : <Square size={17} aria-hidden="true" />}
+                  </button>}
+                <button type="button" className="workspace-list-row-main" aria-pressed={selectMode ? isSelected : undefined}
+                  onClick={e => selectMode ? toggleSelect(sheet.id, e) : navigate(`/measure-sheets/${sheet.id}`)}>
+                  <ListAvatar><ClipboardList size={16} /></ListAvatar>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                      <span className="font-semibold text-sm text-slate-800">{customer?.name || 'Unknown Customer'}</span>
+                      <span className="workspace-list-title">{customer?.name || 'Unknown Customer'}</span>
                       {job && <span className="text-xs text-slate-400">{job.jobNumber}</span>}
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_COLORS[sheet.status] || STATUS_COLORS.Draft}`}>
                         {sheet.status}
@@ -305,7 +281,7 @@ export default function MeasureSheets() {
                       toast('Measure sheet duplicated — opening the copy to edit.');
                       navigate(`/measure-sheets/${dupe.id}/edit`);
                     }}
-                    className="pr-4 py-4 flex-shrink-0 text-slate-300 hover:text-amber-500 sm:opacity-0 sm:group-hover:opacity-100 transition-all"
+                    className="px-3 min-h-11 self-center shrink-0 workspace-text-link"
                     title="Duplicate measure sheet"
                   >
                     <Copy size={15} />
@@ -316,7 +292,7 @@ export default function MeasureSheets() {
                 {selectMode && (
                   <button
                     onClick={e => { e.stopPropagation(); setDeleteTarget(sheet.id); }}
-                    className="pr-4 py-4 flex-shrink-0 text-slate-300 hover:text-red-500 transition-colors"
+                    className="px-3 min-h-11 self-center shrink-0 text-red-600"
                     title="Delete measure sheet"
                   >
                     <Trash2 size={15} />
@@ -340,6 +316,6 @@ export default function MeasureSheets() {
 
       {/* Toast */}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
-    </div>
+    </WorkspaceList>
   );
 }

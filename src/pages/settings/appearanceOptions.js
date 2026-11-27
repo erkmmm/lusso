@@ -4,17 +4,9 @@
 import { Sun, Moon, Monitor, Clock } from 'lucide-react';
 
 export const COLOR_OPTIONS = [
-  { value: 'glass',       label: 'Glass',       desc: 'Frosted panels over a room — the default. Always dark.', swatch: '#8a7d72' },
-  { value: 'glass-light', label: 'Glass Light', desc: 'The same frosted panels, in daylight.', swatch: '#efeae4' },
-  { value: 'lusso',     label: 'Lusso',     desc: 'Brand kit — bronze on paper.', swatch: '#6E5A43' },
-  { value: 'apex',      label: 'Apex',      desc: 'Emerald & charcoal — demo style.', swatch: '#009368' },
-  { value: 'taupe',     label: 'Taupe',     desc: 'Warm taupe & cream.',   swatch: '#644a40' },
-  { value: 'green',     label: 'Green',     desc: 'Forest green & cream.',  swatch: '#2e7d32' },
-  { value: 'cyberpunk', label: 'Cyberpunk', desc: 'Neon magenta on indigo — always dark.', swatch: '#ff00c8' },
-  { value: 'matrix',    label: 'Matrix',    desc: 'Phosphor green on black — always dark.', swatch: '#00ff41' },
-  { value: 'mono',      label: 'Mono',      desc: 'Monochrome grayscale — always dark.',    swatch: '#a1a1aa' },
-  { value: 'neon-magenta', label: 'Neon Magenta', desc: 'Hot magenta on pure black — always dark.', swatch: '#ff2e9f' },
-  { value: 'twitter',   label: 'Twitter',   desc: 'Twitter blue — follows light/dark.', swatch: '#1d9bf2' },
+  { value: 'lusso', label: 'Lusso', desc: 'Warm bronze and ink.' },
+  { value: 'green', label: 'Green', desc: 'Forest green and cream.' },
+  { value: 'twitter', label: 'Twitter', desc: 'Blue and cool neutrals.' },
 ];
 
 export const THEME_OPTIONS = [

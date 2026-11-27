@@ -5,6 +5,7 @@
  * this one answers "what did we order last week" — across every job, with the
  * suppliers it went to.
  */
+import WorkspaceList from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo } from 'react';
 import { Search, X, History, PackageCheck } from 'lucide-react';
@@ -76,30 +77,8 @@ export default function PurchaseOrders() {
     return out;
   }, [filtered]);
 
-  const chip = (active) =>
-    `text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors ${
-      active ? 'bg-amber-500 border-amber-500 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-    }`;
-
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
-
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <PackageCheck size={22} /> Purchase Orders
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          {orders.length === 0
-            ? 'Every order sent to a workroom or supplier lands here.'
-            : [
-                filtered.length === orders.length
-                  ? `${orders.length} order${orders.length !== 1 ? 's' : ''}`
-                  : `${filtered.length} of ${orders.length} orders`,
-                curtainCount ? `${curtainCount} curtain${curtainCount !== 1 ? 's' : ''}` : '',
-              ].filter(Boolean).join(' · ')}
-        </p>
-      </div>
-
+    <WorkspaceList title="Purchase orders" icon={PackageCheck} subtitle={orders.length ? `${filtered.length} of ${orders.length} orders${curtainCount ? ` · ${curtainCount} curtain${curtainCount === 1 ? '' : 's'}` : ''}` : 'Workroom and supplier orders'} width="max-w-5xl">
       {orders.length > 0 && (
         <>
           {/* Search */}
@@ -108,7 +87,7 @@ export default function PurchaseOrders() {
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search by PO number, customer, job, supplier…"
+              data-list-search aria-label="Search purchase orders" placeholder="Search by PO number, customer, job, supplier…"
               className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
             {search && (
@@ -118,15 +97,14 @@ export default function PurchaseOrders() {
             )}
           </div>
 
-          {/* Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            {STATUS_FILTERS.map(f => (
-              <button key={f.key} onClick={() => setStatus(f.key)} className={chip(status === f.key)}>{f.label}</button>
-            ))}
-            <span className="w-px h-5 bg-slate-200 mx-1" />
-            {PERIODS.map(p => (
-              <button key={p.key} onClick={() => setPeriod(p.key)} className={chip(period === p.key)}>{p.label}</button>
-            ))}
+          <div className="workspace-list-search">
+            <div className="workspace-list-rail" role="group" aria-label="Order status">
+              {STATUS_FILTERS.map(f => <button type="button" key={f.key} aria-pressed={status === f.key} onClick={() => setStatus(f.key)}>{f.label}</button>)}
+            </div>
+            <select value={period} onChange={e => setPeriod(e.target.value)} aria-label="Order date range"
+              className="workspace-dashboard-control px-3 py-2 text-sm">
+              {PERIODS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+            </select>
           </div>
         </>
       )}
@@ -150,7 +128,7 @@ export default function PurchaseOrders() {
         <div className="space-y-4">
           {grouped.map(group => (
             <Card key={group.key}>
-              <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div className="workspace-list-group flex items-center justify-between gap-3">
                 <h2 className="font-semibold text-slate-700 text-sm flex items-center gap-2">
                   <History size={14} className="text-slate-400" /> {group.key}
                 </h2>
@@ -163,6 +141,6 @@ export default function PurchaseOrders() {
           ))}
         </div>
       )}
-    </div>
+    </WorkspaceList>
   );
 }

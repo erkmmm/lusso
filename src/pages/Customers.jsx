@@ -1,8 +1,9 @@
+import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Search, Users, Phone, Mail, MapPin, X, ChevronRight,
+  Search, Users, X, ChevronRight,
   Trash2, CheckSquare, Square, AlertTriangle, Plus, UserPlus, Edit3, Merge,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
@@ -224,46 +225,24 @@ export default function Customers() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5 pb-24">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Customers</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            {filtered.length} customer{filtered.length !== 1 ? 's' : ''}
-            {hasPossibleDuplicates && (
-              <>
-                {' · '}
-                {/* No count here on purpose: this is a cheap local check, and
-                    the review page does the real scoring. A number that
-                    disagreed with the page would just be noise. */}
-                <button
-                  onClick={() => navigate('/customers/duplicates')}
-                  className="inline-flex items-center gap-1 text-violet-600 hover:underline font-medium"
-                >
-                  <Merge size={13} /> Review possible duplicates
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap self-start">
+    <WorkspaceList title="Customers" icon={Users} subtitle={filtered.length + (filtered.length === 1 ? ' customer' : ' customers')} width="max-w-6xl"
+      actions={<>
           {customers.length > 0 && (
             selectMode ? (
               <>
                 <button onClick={toggleAll}
-                  className="flex items-center gap-1.5 text-sm text-slate-600 border border-slate-200 hover:bg-slate-50 px-3 py-2.5 rounded-lg transition-colors">
-                  {allSelected ? <CheckSquare size={14} className="text-amber-500" /> : <Square size={14} className="text-slate-400" />}
+                  className="mail-header-button">
+                  {allSelected ? <CheckSquare size={14} aria-hidden="true" /> : <Square size={14} aria-hidden="true" />}
                   {allSelected ? 'Deselect all' : 'Select all'}
                 </button>
                 <button onClick={exitSelectMode}
-                  className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
+                  className="mail-header-button">
                   Cancel
                 </button>
               </>
             ) : (
               <button onClick={() => setSelectMode(true)}
-                className="text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
+                className="mail-header-button">
                 Select
               </button>
             )
@@ -271,21 +250,24 @@ export default function Customers() {
           {!selectMode && (
             <button
               onClick={() => { setShowAdd(true); setNewCustomer(EMPTY_CUSTOMER()); setAddErrors({}); }}
-              className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-white text-sm font-semibold rounded-lg px-4 py-2.5 transition-colors"
+              className="mail-header-button"
             >
-              <Plus size={16} /> Add Customer
+              <Plus size={16} /> Add customer
             </button>
           )}
-        </div>
-      </div>
 
+      </>}>
+
+      {hasPossibleDuplicates && <button type="button" onClick={() => navigate('/customers/duplicates')} className="workspace-text-link inline-flex items-center gap-1 text-xs font-semibold">
+        <Merge size={13} aria-hidden="true" />Review possible duplicates
+      </button>}
       {/* Search */}
       <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search by name, phone, email, address…"
+          data-list-search aria-label="Search customers" placeholder="Search by name, phone, email, address…"
           className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
         />
         {search && (
@@ -318,76 +300,39 @@ export default function Customers() {
           <EmptyState icon={Users} title="No customers found" description="Try a different search term." />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="workspace-list-stack">
           {visible.map(customer => {
             const stats = jobStats.get(customer.id) || { total: 0, active: 0, latest: null };
             const jobCount = stats.total, activeCount = stats.active, latestJob = stats.latest;
             const isSelected = selected.has(customer.id);
 
             return (
-              <div
-                key={customer.id}
-                className={`relative bg-white rounded-xl border shadow-sm transition-all ${
-                  selectMode && isSelected
-                    ? 'border-amber-400 bg-amber-50/30 shadow-md'
-                    : 'border-slate-200 hover:shadow-md hover:border-slate-300'
-                }`}
-              >
-                {/* Checkbox overlay — top-left in select mode */}
-                {selectMode && (
-                  <button
-                    onClick={e => toggleSelect(customer.id, e)}
-                    className="absolute top-3 left-3 z-10"
-                  >
-                    {isSelected
-                      ? <CheckSquare size={17} className="text-amber-500" />
-                      : <Square size={17} className="text-slate-300 hover:text-slate-500 transition-colors" />}
-                  </button>
-                )}
-
-                {/* Options ⋯ — always visible top-right */}
-                {!selectMode && (
-                  <div className="absolute top-3 right-3 z-10" onClick={e => e.stopPropagation()}>
-                    <OptionsMenu
-                      align="right"
-                      items={[
-                        { label: 'View Profile', icon: ChevronRight, onClick: () => navigate(`/customers/${customer.id}`) },
-                        { label: 'Edit', icon: Edit3, onClick: () => navigate(`/customers/${customer.id}?edit=1`) },
-                        { divider: true },
-                        { label: 'Delete', icon: Trash2, danger: true, onClick: () => setDeleteTarget(customer.id) },
-                      ]}
-                    />
-                  </div>
-                )}
-
-                {/* Card content */}
-                <button
-                  onClick={() => selectMode ? toggleSelect(customer.id, { stopPropagation: () => {} }) : navigate(`/customers/${customer.id}`)}
-                  className={`w-full p-5 text-left ${selectMode ? 'pl-9' : ''}`}
-                >
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-11 h-11 rounded-xl bg-blue-100 flex items-center justify-center flex-shrink-0 text-blue-700 font-bold text-base">
-                      {customer.name?.charAt(0) || '?'}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-slate-900 text-sm truncate">{customer.name}</div>
-                      {customer.businessName && <div className="text-xs text-slate-500 truncate">{customer.businessName}</div>}
-                      <div className="text-xs text-slate-400">{jobCount} job{jobCount !== 1 ? 's' : ''} · {activeCount} active</div>
-                    </div>
-                    {!selectMode && <ChevronRight size={16} className="text-slate-300 group-hover:text-amber-500 flex-shrink-0 transition-colors" />}
-                  </div>
-                  <div className="space-y-1.5 text-xs text-slate-500">
-                    {customer.phone && <div className="flex items-center gap-1.5"><Phone size={11} />{customer.phone}</div>}
-                    {customer.email && <div className="flex items-center gap-1.5 truncate"><Mail size={11} /><span className="truncate">{customer.email}</span></div>}
-                    {customer.address && <div className="flex items-center gap-1.5"><MapPin size={11} /><span className="truncate">{customer.address}</span></div>}
-                  </div>
-                  {latestJob && (
-                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                      <span className="text-xs text-slate-400">{latestJob.jobNumber}</span>
-                      <StatusBadge status={latestJob.status} size="sm" />
-                    </div>
-                  )}
+              <div key={customer.id} className="workspace-list-row" data-selected={selectMode && isSelected}>
+                {selectMode && <button type="button" className="workspace-list-select" onClick={e => toggleSelect(customer.id, e)}
+                    aria-label={`Select ${customer.name || 'customer'}`} aria-pressed={isSelected}>
+                    {isSelected ? <CheckSquare size={17} aria-hidden="true" /> : <Square size={17} aria-hidden="true" />}
+                  </button>}
+                <button type="button" className="workspace-list-row-main" aria-pressed={selectMode ? isSelected : undefined}
+                  onClick={e => selectMode ? toggleSelect(customer.id, e) : navigate(`/customers/${customer.id}`)}>
+                  <ListAvatar>{customer.name?.trim().charAt(0).toUpperCase() || '?'}</ListAvatar>
+                  <span className="min-w-0 flex-1">
+                    <span className="workspace-list-title">{customer.name || 'Unnamed customer'}</span>
+                    <span className="workspace-list-meta">{[customer.businessName, customer.phone, customer.email].filter(Boolean).join(' · ') || 'No contact details'}</span>
+                    {customer.address && <span className="workspace-list-meta truncate" title={customer.address}>{customer.address}</span>}
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                      <span>{jobCount} project{jobCount !== 1 ? 's' : ''} · {activeCount} active</span>
+                      {latestJob && <><span>{latestJob.jobNumber}</span><StatusBadge status={latestJob.status} size="sm" /></>}
+                    </span>
+                  </span>
                 </button>
+                {!selectMode && <div className="workspace-list-side">
+                  <OptionsMenu align="right" items={[
+                    { label: 'View profile', icon: ChevronRight, onClick: () => navigate(`/customers/${customer.id}`) },
+                    { label: 'Edit', icon: Edit3, onClick: () => navigate(`/customers/${customer.id}?edit=1`) },
+                    { divider: true },
+                    { label: 'Delete', icon: Trash2, danger: true, onClick: () => setDeleteTarget(customer.id) },
+                  ]} />
+                </div>}
               </div>
             );
           })}
@@ -525,6 +470,6 @@ export default function Customers() {
         </div>
       )}
 
-    </div>
+    </WorkspaceList>
   );
 }

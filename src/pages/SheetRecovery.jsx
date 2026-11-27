@@ -1,3 +1,4 @@
+import WorkspaceList from '../components/WorkspaceList';
 /**
  * Recover a measure sheet from the local version journal.
  *
@@ -99,16 +100,7 @@ export default function SheetRecovery() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-5 pb-28">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <History size={19} className="text-amber-500" /> Recover a measure sheet
-        </h1>
-        <p className="text-sm text-slate-400 mt-0.5">
-          Every save on this device leaves a copy here. If a sheet looks wrong or empty, an earlier version is below.
-        </p>
-      </div>
-
+    <WorkspaceList title="Recover a measure sheet" icon={History} subtitle="Earlier versions saved on this device" width="max-w-3xl">
       <Card className="px-4 py-3 flex items-start gap-2.5 bg-slate-50/60">
         <HardDrive size={14} className="text-slate-400 flex-shrink-0 mt-0.5" />
         <p className="text-xs text-slate-500">
@@ -170,6 +162,6 @@ export default function SheetRecovery() {
           })}
         </div>
       )}
-    </div>
+    </WorkspaceList>
   );
 }
