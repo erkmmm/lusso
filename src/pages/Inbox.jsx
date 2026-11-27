@@ -1,3 +1,4 @@
+import MessageAttachments from '../components/MessageAttachments';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { replyTarget } from '../lib/conversation';
 import { supabase } from '../lib/supabase';
@@ -712,6 +713,7 @@ function MessageList({ messages, tone = 'violet', focusId }) {
             }`}>
               <p className="text-[11px] mb-1 opacity-70 break-all">{out ? 'Lusso' : m.from_address || 'Customer'}{m.subject ? ` · ${m.subject}` : ''}</p>
               <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{m.body}</p>
+              <MessageAttachments attachments={m.attachments} />
               <p className={`text-[10px] mt-1 text-right ${out ? t.stamp : 'text-slate-400'}`}>
                 {formatMessageStamp(m.created_at)}
                 <span className="ml-1">· {CHANNEL_LABEL[m.channel] ?? m.channel}</span>

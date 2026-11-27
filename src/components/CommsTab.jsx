@@ -1,3 +1,4 @@
+import MessageAttachments from './MessageAttachments';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -301,6 +302,7 @@ export default function CommsTab({ jobId, customerId, customerName, customerPhon
                 <p className="text-[11px] text-slate-500 mb-1 break-all">{m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : m.channel === 'call' ? 'Call' : m.channel} · {m.direction === 'outbound' ? 'Lusso' : m.from_address || customerName} · {m.created_at ? format(parseISO(m.created_at), 'd MMM h:mm a') : ''}</p>
                 {m.subject && <p className="text-xs font-medium mb-1">{m.subject}</p>}
                 <div className={`rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${m.direction === 'outbound' ? 'bg-amber-500 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}>{m.body}</div>
+                <MessageAttachments attachments={m.attachments} />
                 {m.direction === 'outbound' && <DeliveryStatus status={m.status} detail={m.status_detail}/>}
                 {m.direction === 'inbound' && ['email', 'sms'].includes(m.channel) && <button type="button" onClick={() => chooseReply(m)} className="text-xs text-amber-700 py-1">Reply{replyTo === m.id ? ' · selected' : ''}</button>}
               </div>

@@ -145,8 +145,28 @@ thread a token points at.
   signature, Resend by Svix signature, the JSON test paths by shared secret. An
   unverified route would be a bypass around the other two, not merely a gap of
   its own.
-- **Attachments are not stored.** Resend exposes them via its Attachments API;
-  `resend.ts` is where that would hook in.
+- **Incoming photos and PDFs are stored privately.** Resend attachment metadata
+  is resolved server-side, then bytes are copied into the private
+  `communication-attachments` bucket. The message row keeps storage paths,
+  names, MIME types and sizes, never expiring provider URLs or credentials.
+  Inbox and project conversations issue short-lived signed links for staff.
+- Apply `20261127030000_communication_attachments.sql` before deploying
+  `comms-inbound`, then publish the frontend. Existing text messages are
+  unaffected. New provider deliveries use `inbound_provider_id` for deduplication.
+- MMS uses authenticated Twilio media downloads, including photo-only replies.
+  The configured Twilio number must support MMS and route incoming messages
+  to this handler. Photos sent directly to a staff member's personal phone
+  do not pass through this handler and cannot appear automatically in the app.
+- Up to 20 attachments per message and 20 MB per file are accepted. Photos
+  (JPEG, PNG, GIF, WebP, HEIC/HEIF) and PDFs are supported; unsupported or
+  oversized files get a visible notice. HEIC/HEIF can be opened/downloaded
+  rather than relying on browser thumbnail support.
+- Transient download/storage failures return HTTP 500. Enable provider retries
+  (including 5xx retries for the Twilio webhook) and monitor failed events;
+  replay the provider event after resolving a persistent failure.
+- Regression checks: `node --experimental-vm-modules --test
+  scripts/incoming-attachments.test.mjs`. Use a personal email/phone for the
+  final provider test; never send unsolicited test messages to customers.
 - The Svix check enforces a 5-minute timestamp tolerance so a captured webhook
   can't be replayed later.
 

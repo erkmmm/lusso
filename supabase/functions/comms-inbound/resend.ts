@@ -20,6 +20,7 @@ export interface ResendWebhook {
     from?: string
     to?: string[]
     subject?: string
+    attachments?: { id: string }[]
   }
 }
 
@@ -95,12 +96,13 @@ export async function resendWebhookToInbound(
     from: extractAddress(d.from ?? ""),
     fromName: extractName(d.from ?? ""),
     subject: d.subject ?? "",
+    providerId: d.email_id ? `resend:${d.email_id}` : undefined,
   }
 
   const apiKey = Deno.env.get("RESEND_INBOUND_API_KEY") || Deno.env.get("RESEND_API_KEY") || ""
   const id = d.email_id ?? ""
   if (!apiKey || !id) {
-    return { ...base, text: bodyUnavailable(id, "no API key or email id") }
+    throw new Error("Incoming email key or id missing")
   }
 
   try {
@@ -108,30 +110,37 @@ export async function resendWebhookToInbound(
       headers: { Authorization: `Bearer ${apiKey}` },
     })
     if (!res.ok) {
-      // The send-only key returns 401/403 here. Record the message anyway
-      // rather than drop a customer reply on the floor.
+      // Retry rather than acknowledge a message whose body/photos were lost.
       const detail = await res.text().catch(() => "")
       console.error(`resend receiving fetch ${res.status}: ${detail.slice(0, 300)}`)
-      return { ...base, text: bodyUnavailable(id, `HTTP ${res.status}`) }
+      throw new Error(`Incoming email unavailable (${res.status})`)
     }
     const full = await res.json()
+    const metadata = full.attachments ?? d.attachments ?? []
+    const attachments = []
+    for (const item of metadata) {
+      if (!item.id) throw new Error("Missing attachment id")
+      const detail = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(id)}/attachments/${encodeURIComponent(item.id)}`, {
+        headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(15000),
+      })
+      if (!detail.ok) throw new Error(`Attachment metadata unavailable (${detail.status})`)
+      const file = await detail.json()
+      attachments.push({ id: item.id, filename: file.filename || item.filename || 'Attachment',
+        contentType: file.content_type || item.content_type || 'application/octet-stream',
+        size: file.size ?? item.size, url: file.download_url })
+    }
     return {
       ...base,
+      attachments,
       subject: full.subject ?? base.subject,
       text: full.text ?? "",
       html: full.html ?? "",
       messageId: full.message_id ?? id,
     }
   } catch (e) {
-    console.error("resend receiving fetch threw:", String(e))
-    return { ...base, text: bodyUnavailable(id, String(e)) }
+    console.error("resend receiving fetch failed")
+    throw new Error("Could not retrieve incoming email; provider should retry")
   }
-}
-
-// Losing the body is bad, but losing the fact that a customer replied at all
-// is worse. Leave something a human can act on and trace.
-function bodyUnavailable(id: string, why: string): string {
-  return `(Lusso could not retrieve this message's body — Resend id ${id || "unknown"}: ${why}. The customer did reply; open it in Resend.)`
 }
 
 // Every address at the reply domain reaches us, so prefer the one that

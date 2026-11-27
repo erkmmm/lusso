@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2"
+import { storeAttachments, type IncomingAttachment } from "./attachments.ts"
 import { noteMarketingReply } from "./marketing.ts"
 
 // Inbound email from the Cloudflare Email Routing worker on reply.lusso.com.au.
@@ -15,6 +16,8 @@ export interface InboundEmail {
   subject?: string
   text?: string
   html?: string
+  providerId?: string
+  attachments?: IncomingAttachment[]
   messageId?: string
 }
 
@@ -122,9 +125,10 @@ export async function parseInboundEmail(
   const raw = msg.text?.trim() || htmlToText(msg.html ?? "")
   // An unmatched or empty message is still recorded. A reply landing in the
   // wrong place is recoverable; a reply that vanishes is not.
-  const body = stripQuotedReply(raw) || raw || "(empty message)"
+  const attachments = await storeAttachments(admin, msg.providerId || msg.messageId || crypto.randomUUID(), msg.attachments ?? [])
+  const body = stripQuotedReply(raw) || raw || (attachments.length ? "" : "(empty message)")
 
-  const { error } = await admin.from("communications").insert({
+  const row = {
     job_id: jobId,
     customer_id: customerId,
     enquiry_id: enquiryId,
@@ -136,7 +140,13 @@ export async function parseInboundEmail(
     from_address: msg.fromName ? `${msg.fromName} <${from}>` : from,
     status: "received",
     external_id: msg.messageId ?? null,
-  })
+    ...(msg.providerId ? { inbound_provider_id: msg.providerId } : {}),
+    attachments,
+  }
+  const query = admin.from("communications")
+  const { error } = await (msg.providerId
+    ? query.upsert(row, { onConflict: "inbound_provider_id", ignoreDuplicates: true })
+    : query.insert(row))
 
   if (error) return json({ error: `DB error: ${error.message}` }, 500)
   return json({ ok: true, matchedBy, jobId, customerId })

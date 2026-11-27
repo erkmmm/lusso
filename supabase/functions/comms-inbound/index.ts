@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "jsr:@supabase/supabase-js@2"
+import { storeAttachments, twilioAttachments, type IncomingAttachment } from "./attachments.ts"
 import { parseInboundEmail } from "./email.ts"
 import { requireTwilioSignature, timingSafeEqual } from "./twilio.ts"
 import { verifyResendSignature, resendWebhookToInbound } from "./resend.ts"
@@ -51,7 +52,8 @@ Deno.serve(async (req: Request) => {
     const rawBody = await req.text()
     const contentType = req.headers.get("content-type") ?? ""
 
-    let from = "", body = "", to = ""
+    let from = "", body = "", to = "", messageId = ""
+    let media: IncomingAttachment[] = []
 
     if (contentType.includes("application/x-www-form-urlencoded")) {
       // Twilio's own format.
@@ -68,6 +70,8 @@ Deno.serve(async (req: Request) => {
       from = params.get("From") ?? ""
       body = params.get("Body") ?? ""
       to   = params.get("To")   ?? ""
+      messageId = params.get("MessageSid") || params.get("SmsSid") || ""
+      media = twilioAttachments(params, Deno.env.get("TWILIO_ACCOUNT_SID") || "", Deno.env.get("TWILIO_AUTH_TOKEN") || "")
     } else {
       const data = JSON.parse(rawBody || "{}")
 
@@ -105,7 +109,7 @@ Deno.serve(async (req: Request) => {
       to   = data.To   ?? ""
     }
 
-    if (!from || !body) return xml()
+    if (!from || (!body && !media.length)) return xml()
 
     // Who sent this? Postgres does the matching (see phone_matching.sql), so
     // both sides reduce to the same key — the last nine digits. The old
@@ -175,7 +179,8 @@ Deno.serve(async (req: Request) => {
     // rather than talking over the conversation they just started.
     const campaignId = await noteMarketingReply(admin, { mobile: from })
 
-    await admin.from("communications").insert({
+    const attachments = await storeAttachments(admin, `twilio:${messageId}`, media)
+    const row = {
       job_id: jobId,
       customer_id: customerId,
       channel: "sms",
@@ -185,11 +190,20 @@ Deno.serve(async (req: Request) => {
       to_address: to,
       from_address: from,
       status: "received",
-    })
+      external_id: messageId || null,
+      ...(messageId ? { inbound_provider_id: `twilio:${messageId}` } : {}),
+      attachments,
+    }
+    const query = admin.from("communications")
+    const { error } = await (messageId
+      ? query.upsert(row, { onConflict: "inbound_provider_id", ignoreDuplicates: true })
+      : query.insert(row))
+    if (error) throw new Error("Incoming message save failed")
 
     return xml()
   } catch {
-    return xml()
+    // Non-success lets the provider retry; never acknowledge and lose photos.
+    return json({ error: "Incoming message could not be saved; retry required" }, 500)
   }
 })
 
