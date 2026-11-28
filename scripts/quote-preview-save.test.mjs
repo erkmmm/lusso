@@ -21,7 +21,7 @@ function fixture({existing=false,fail=false}={}){
   createQuote:q=>{const saved={...q,id:'created',quoteNumber:'QT-TEST',motorisationPresets:{remote:42}};quotes.set(saved.id,saved);events.push(['create']);return saved;},
   setForm:q=>Object.assign(form,q),setSavedForm:()=>{},
   syncNow:async entries=>{events.push(['sync',entries[0].record.id]);return {errors:fail?['offline']:[]};},
-  deliverQuote:async q=>{events.push(['send',q.id]);return {quote:q};},sendUnconfirmedRef:{},SendFailed:class extends Error{},console:{error:()=>{}},
+  deliverQuote:async q=>{events.push(['send',q.id]);return {quote:q};},sendResultRef:{},SendFailed:class extends Error{},console:{error:()=>{}},
   isTestQuote:()=>false,showToast:(...args)=>events.push(['toast',...args]),
   MOTORISATION_PENDING:'pending',maxMotorisationAccessories:()=>[],resolveAccessoryPresets:()=>({}),pricedItems:[],
   setSendPreview:q=>events.push(['preview',q]),

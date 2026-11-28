@@ -1,3 +1,5 @@
+import QuoteSendDialog from '../components/QuoteSendDialog';
+import { quoteDeliveryNotice } from '../lib/quoteSms';
 import {quoteEditSnapshot,quoteConflictLabel,quoteConflictValue} from '../lib/quoteEditMerge';
 import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
@@ -1233,23 +1235,26 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
  * summary bar, so reaching it means scrolling through everything the customer
  * will read. That is the whole point of routing the send through here.
  */
-function SendPreviewOverlay({ quote, recipient, ccContact, saving, onSend, onClose }) {
+function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, onSend, onClose }) {
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const canSend = !isTestQuote(quote);
   const isDraft = quote.status === 'Draft';
 
   // Esc closes — the overlay covers the whole editor, so there has to be a way
   // out that isn't hunting for the button.
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !deliveryOpen && !saving) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, deliveryOpen, saving]);
 
 
   // The quote uses translucent panels. Give the preview its own opaque
   // wallpaper, above the editor, rather than compositing over the draft.
   return createPortal(
     <div className="quote-send-preview fixed inset-0 z-[60]" style={{ backgroundColor: 'var(--lq-under, #f3f4f6)', backgroundImage: 'var(--lq-backdrop, none)' }} role="dialog" aria-modal="true" aria-label="Customer preview">
+      {deliveryOpen && <QuoteSendDialog quote={quote} customer={getCustomer(quote.customerId)}
+        salesperson={salesperson} busy={saving} onConfirm={onSend} onClose={() => setDeliveryOpen(false)} />}
       <div className="absolute inset-0 overflow-y-auto overscroll-contain">
         {/* Staff bar — the only chrome over the customer's view */}
         <div data-quote-sticky-offset className="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 text-xs">
@@ -1290,7 +1295,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, onSend, onClo
                 <div className="mt-7 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={onSend}
+                    onClick={() => setDeliveryOpen(true)}
                     disabled={saving || !recipient}
                     className="flex items-center gap-2 rounded-full bg-white px-7 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -1426,7 +1431,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
   const [saving, setSaving]     = useState(false);
   // Set by doSave when the mail service accepted the request but didn't confirm
   // the send — read by handleSaveAndSend so the toast doesn't over-promise.
-  const sendUnconfirmedRef      = useRef(false);
+  const sendResultRef      = useRef(false);
   const [savedForm, setSavedForm] = useState(() => JSON.stringify(isEdit ? getQuote(id) : null));
   const [overviewTab, setOverviewTab] = useState('Customer');
   const [quotePanel,setQuotePanel]=useState(null);
@@ -1874,7 +1879,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
   // doSave: saves the quote (create or update), optionally sends it.
   // Returns the saved quote object on success, null on failure.
   // Does NOT navigate — callers decide what to do after.
-  const doSave = async (andSend = false,input=form) => {
+  const doSave = async (andSend = false,input=form,delivery) => {
     if (saveInFlight.current) return saveInFlight.current;
     if (!validate(input)) return null;
     const operation = async () => {
@@ -1929,12 +1934,9 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
         // when nothing reached the customer. A missing email address now stops
         // the send with a message instead of silently skipping it.
         try {
-          const { quote: sent, unconfirmed } = await deliverQuote(q, {
-            user: form.salesperson || 'Admin',
-            logActivity: true,
-          });
-          q = sent;
-          sendUnconfirmedRef.current = unconfirmed;
+          const result = await deliverQuote(q, { user: form.salesperson || 'Admin', delivery });
+          q = result.quote;
+          sendResultRef.current = result;
         } catch (emailErr) {
           console.error('[QuoteBuilder] Quote send failed:', emailErr);
           setSaving(false);
@@ -1981,11 +1983,11 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
     if (quote) onReview(quote.id,id ? {id,expanded:expandedItems.has(id)} : null);
   };
 
-  const handleSaveAndSend = async () => {
+  const handleSaveAndSend = async delivery => {
     let q = null;
-    sendUnconfirmedRef.current = false;
+    sendResultRef.current = false;
     try {
-      q = await doSave(true);
+      q = await doSave(true, form, delivery);
     } catch (err) {
       // The quote is saved and still a Draft — nothing went to the customer,
       // so say that plainly rather than implying it might have.
@@ -1996,15 +1998,15 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
       return;
     }
     if (q) {
-      const email = getCustomer(q.customerId)?.email || 'customer';
-      const msg = sendUnconfirmedRef.current
-        ? `Quote ${quoteReference(q)} was submitted, but delivery to ${email} wasn't confirmed.`
-        : isDraft
-          ? `Quote ${quoteReference(q)} sent to ${email}!`
-          : `Quote ${quoteReference(q)} updated and re-sent to ${email}!`;
-      showToast(sendUnconfirmedRef.current ? 'error' : 'success', msg);
+      const result = sendResultRef.current;
+      const warning = result?.unconfirmed || (result?.sms && result.sms.status !== 'submitted');
+      showToast(warning ? 'error' : 'success', result ? quoteDeliveryNotice(result, quoteReference(q)) : 'Quote saved.');
       setSendPreview(null);
-      setTimeout(() => navigate(`/quotes/${q.id}`), 900);
+      if (warning) {
+        navigate(`/quotes/${q.id}`, { state: { quoteDeliveryWarning: quoteDeliveryNotice(result, quoteReference(q)) } });
+      } else {
+        setTimeout(() => navigate(`/quotes/${q.id}`), 900);
+      }
     } else {
       showToast('error', 'Could not save or send. Please fix errors and try again.');
     }
@@ -2099,6 +2101,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
               : null;
           })()}
           saving={saving}
+          salesperson={sendPreview.salesperson}
           onSend={handleSaveAndSend}
           onClose={() => {
             setSendPreview(null);

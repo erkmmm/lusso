@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {quoteSmsMobile, quoteSmsText, quoteDeliveryNotice, submitQuoteSms} from '../src/lib/quoteSms.js';
+
+test('quote text goes only to an Australian mobile and prefers the mobile field',()=>{
+  assert.equal(quoteSmsMobile({mobile:'0412 345 678',phone:'0499 999 999'}),'+61412345678');
+  assert.equal(quoteSmsMobile({phone:'+61 (0)7 5550 1111'}),'');
+  assert.equal(quoteSmsMobile({phone:'+61 412 345 678'}),'+61412345678');
+  assert.equal(quoteSmsMobile({mobile:'0412 345 678 / 0499 999 999'}),'');
+});
+
+test('Lusso copy introduces Jett without “here” and offers replies by SMS or email',()=>{
+  const text=quoteSmsText({name:'Alex Doe'},'Jett Hopkins','https://app.lusso.com.au/quote');
+  assert.match(text,/^Hi Alex, it's Jett from Lusso\. I've emailed your quote\./);
+  assert.match(text,/reply to this text or to the email/);
+  assert.doesNotMatch(text,/Lusso here/);
+});
+
+test('the SMS transport posts once to the chosen project and treats accepted-but-unlogged as unknown',async()=>{
+  const calls=[];
+  const args={endpoint:'/test',accessToken:'fixture',quote:{jobId:'job-old'},customer:{id:'cust'},mobile:'+61412345678',link:'https://app.lusso.com.au/a'};
+  const request=async(url,req)=>{calls.push(JSON.parse(req.body));return new Response(JSON.stringify({error:'DB error'}),{status:500});};
+  assert.equal((await submitQuoteSms({...args,request})).status,'unknown');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].jobId,'job-old');
+  assert.equal(calls[0].to,'+61412345678');
+  assert.equal((await submitQuoteSms({...args,request:async()=>new Response(JSON.stringify({success:true,communication:{external_id:'fixture'}}))})).status,'submitted');
+  assert.equal((await submitQuoteSms({...args,request:async()=>new Response(JSON.stringify({error:'not configured'}),{status:400})})).status,'failed');
+});
+
+const source=readFileSync(new URL('../src/lib/quoteDelivery.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;$/gm,'').replace(/\bexport /g,'');
+function fixture({emailResponse={id:'provider-id'},emailError=false,failedPublish=false}={}){
+  let q={id:'q1',customerId:'c1',jobId:'job-old',status:'Draft',publicToken:'fixture'};
+  const customer={id:'c1',name:'Test Customer',email:'test@example.invalid',mobile:'0412345678'};
+  const events=[];
+  const ctx={
+    getQuote:()=>q,getCustomer:()=>customer,isTestQuote:()=>false,quoteSmsMobile,
+    getMessagePresets:()=>({}),sendQuoteEmail:async()=>{events.push('email');if(emailError)throw Error('email failed');return emailResponse;},
+    sendQuote:()=>{events.push('issue');q={...q,status:'Sent',sentAt:'now'};return q;},
+    syncNow:async()=>{events.push(q.status === 'Sent'?'sync-issued':'sync-draft');return {errors:failedPublish&&q.status==='Sent'?['offline']:[]};},
+    recordQuoteContact(){},addActivity(){},supabase:{auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})}},
+    fetch:()=>{throw Error('unmocked fetch');},window:{location:{origin:'https://app.lusso.com.au'}},
+    quoteSmsEndpoint:()=>'/sms',publicQuoteUrl:(quote,{origin})=>origin+'/quotes/'+quote.id+'/preview?t='+quote.publicToken,
+    submitQuoteSms:async(args)=>{events.push('sms');assert.equal(args.link,'https://app.lusso.com.au/quotes/q1/preview?t=fixture');return {status:'unknown'};},
+  };
+  vm.runInNewContext(source+'\nglobalThis.send=deliverQuote;',ctx);
+  return {events,customer,run:(mobile='+61412345678')=>ctx.send('q1',{user:'Jett',delivery:{email:'test@example.invalid',mobile}})};
+}
+test('email accepted first, then quote issued, then one SMS for the exact public revision',async()=>{
+  const f=fixture();
+  const result=await f.run();
+  assert.deepEqual(f.events,['sync-draft','email','issue','sync-issued','sms']);
+  assert.equal(result.quote.status,'Sent');
+  assert.match(quoteDeliveryNotice(result,'QT-1'),/emailed.*SMS status couldn’t be confirmed/);
+  await assert.rejects(f.run(),/no longer an unsent draft/);
+  assert.equal(f.events.filter(x=>x==='email').length,1);
+});
+test('email-only, unconfirmed email, failed send and offline publication never send a text',async()=>{
+  for (const [options,mobile] of [[{},''],[{emailResponse:{unconfirmed:true}},undefined],[{failedPublish:true},undefined]]) {
+    const f=fixture(options);await f.run(mobile);assert.ok(!f.events.includes('sms'));
+  }
+  const f=fixture({emailError:true});await assert.rejects(f.run(),/email failed/);
+  assert.deepEqual(f.events,['sync-draft','email']);
+});
+test('changed mobile fails before either channel and concurrent clicks do not send twice',async()=>{
+  const changed=fixture();changed.customer.mobile='0499999999';
+  await assert.rejects(changed.run(),/mobile number/);assert.ok(!changed.events.includes('email'));
+  const concurrent=fixture();const one=concurrent.run();
+  await assert.rejects(concurrent.run(),/already being sent/);await one;
+  assert.equal(concurrent.events.filter(x=>x==='sms').length,1);
+});

@@ -1,3 +1,6 @@
+import { useLocation } from 'react-router-dom';
+import QuoteSendDialog from '../components/QuoteSendDialog';
+import { quoteDeliveryNotice } from '../lib/quoteSms';
 import {quoteReference,quoteVersion} from '../lib/quoteVersions';
 import {isTestQuote} from '../lib/projectWorkspace';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
@@ -120,31 +123,36 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
 
   // ── Action state — MUST stay above the early return so hook order is stable ──
   const [sending, setSending] = useState(false);
+  const [sendDialog, setSendDialog] = useState(null);
+  const location = useLocation();
+  const [sendWarning, setSendWarning] = useState('');
+  const deliveryWarning = sendWarning || location.state?.quoteDeliveryWarning;
   const [sendError, setSendError] = useState(null);
   const [xeroWorking, setXeroWorking] = useState(false);
   const [xeroError, setXeroError]     = useState(null);
-  const handleSend = useCallback(async () => {
+  const handleSend = useCallback(async delivery => {
     const customer = getCustomer(quote?.customerId); // read lazily — quote is guaranteed on click
     if (!customer?.email) {
       setSendError('This customer has no email address on file. Please add an email to the customer record first.');
       return;
     }
-    if (!window.confirm(`Send quote ${quoteReference(quote) || ''} to ${customer.email}?`)) return;
     setSending(true);
     setSendError(null);
+    setSendWarning('');
     try {
       // deliverQuote emails first, then marks the quote Sent — the same order
       // every other send screen now uses. See lib/quoteDelivery.js.
-      const { unconfirmed } = await deliverQuote(quote, { user: 'Admin', logActivity: true });
+      const result = await deliverQuote(quote, { user: quote.salesperson || 'Admin', delivery });
       refresh();
-      toast(unconfirmed
-        ? `Quote ${quoteReference(quote) || ''} was submitted, but delivery wasn't confirmed. Check with ${customer.email}.`
-        : `Quote ${quoteReference(quote) || ''} sent to ${customer.email}.`);
+      const notice = quoteDeliveryNotice(result, quoteReference(result.quote));
+      if (result.unconfirmed || (result.sms && result.sms.status !== 'submitted')) setSendWarning(notice);
+      else toast(notice);
     } catch (err) {
       console.error('[QuoteView] Send quote error:', err);
       setSendError(err.message || 'Failed to send quote email. Please try again.');
     } finally {
       setSending(false);
+      setSendDialog(null);
     }
   }, [quote, refresh]);
 
@@ -341,6 +349,9 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
+      {sendDialog && <QuoteSendDialog quote={sendDialog} customer={getCustomer(sendDialog.customerId)}
+        salesperson={sendDialog.salesperson} busy={sending} onConfirm={handleSend} onClose={() => setSendDialog(null)} />}
+      {deliveryWarning && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{deliveryWarning}</p>}
       {/* Back */}
 
       {/* Send error / success banner */}
@@ -382,7 +393,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
                 <Edit3 size={13} /> Edit
               </button>}
               {!historical && quote.status === 'Draft' && (
-                <button onClick={handleSend} disabled={sending || isTestQuote(quote)}
+                <button onClick={() => setSendDialog(quote)} disabled={sending || isTestQuote(quote)}
                   className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-white text-sm font-medium px-3 py-2 rounded-lg transition-colors">
                   <Send size={13} /> {sending ? 'Sending…' : 'Send Quote'}
                 </button>

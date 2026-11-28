@@ -1,3 +1,5 @@
+import QuoteSendDialog from '../components/QuoteSendDialog';
+import { quoteDeliveryNotice } from '../lib/quoteSms';
 import {reportingQuotes,quoteReference,quoteTitle} from '../lib/quoteVersions';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
@@ -99,6 +101,7 @@ export default function Quotes() {
   const [selected, setSelected]         = useState(new Set());
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast]               = useState(null);
+  const [sendDialog, setSendDialog] = useState(null);
   const [sendingId, setSendingId]       = useState(null);
   const { isAM = true, displayName = '' } = useProfile() || {};
   const [quotes, setQuotes]             = useState(() => reportingQuotes(getQuotesFiltered(isAM, displayName)));
@@ -195,28 +198,26 @@ export default function Quotes() {
   // Send the email first and mark the quote Sent only once it's gone — see
   // lib/quoteDelivery.js. This used to call sendQuote() alone, which flipped
   // the status and started the expiry clock without emailing anybody.
-  const handleSend = async (q) => {
+  const handleSend = async (q, delivery) => {
     const customer = getCustomer(q.customerId);
     if (!customer?.email) {
       setToast({ tone: 'error', message: `${customer?.name || 'This customer'} has no email address on file. Add one to the customer record, then send the quote.` });
       return;
     }
-    if (!confirm(`Send quote ${quoteReference(q) || ''} to ${customer.email}?`)) return;
     setSendingId(q.id);
     try {
-      const { unconfirmed } = await deliverQuote(q, { user: displayName || 'Admin', logActivity: true });
+      const result = await deliverQuote(q, { user: displayName || q.salesperson || 'Admin', delivery });
       refresh();
       setToast({
-        tone: 'success',
-        message: unconfirmed
-          ? `Quote ${quoteReference(q)} was submitted to the mail service, but delivery wasn't confirmed. Check with ${customer.email}.`
-          : `Quote ${quoteReference(q)} sent to ${customer.email}.`,
+        tone: result.unconfirmed || (result.sms && result.sms.status !== 'submitted') ? 'error' : 'success',
+        message: quoteDeliveryNotice(result, quoteReference(result.quote)),
       });
     } catch (err) {
       console.error('[Quotes] Send quote failed:', err);
       setToast({ tone: 'error', message: `Quote ${quoteReference(q)} was not sent: ${err.message}` });
     } finally {
       setSendingId(null);
+      setSendDialog(null);
     }
   };
   const handleDuplicate = (q) => { duplicateQuote(q.id); refresh(); };
@@ -230,6 +231,9 @@ export default function Quotes() {
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5 pb-24" onClick={() => setOpenMenuId(null)}>
 
+      {sendDialog && <QuoteSendDialog quote={sendDialog} customer={getCustomer(sendDialog.customerId)}
+        salesperson={displayName || sendDialog.salesperson} busy={Boolean(sendingId)}
+        onConfirm={delivery => handleSend(sendDialog, delivery)} onClose={() => setSendDialog(null)} />}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -511,7 +515,7 @@ export default function Quotes() {
                           onClick={e => e.stopPropagation()}
                         >
                           {quote.status === 'Draft' && (
-                            <button onClick={() => { handleSend(quote); setOpenMenuId(null); }}
+                            <button onClick={() => { setSendDialog(quote); setOpenMenuId(null); }}
                               disabled={sendingId === quote.id}
                               className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50">
                               <Send size={13} /> {sendingId === quote.id ? 'Sending…' : 'Send Quote'}

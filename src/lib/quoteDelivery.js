@@ -22,10 +22,12 @@ import {isTestQuote} from './projectWorkspace';
 
 import {
   getQuote, getCustomer, sendQuote, recordQuoteContact, getMessagePresets, addActivity,
-  recordQuoteFollowUp, addQuoteActivity, isQuoteLive,
+  recordQuoteFollowUp, addQuoteActivity, isQuoteLive, publicQuoteUrl,
 } from '../store/data';
 import { sendQuoteEmail } from './email';
 import {syncNow} from '../store/db';
+import { supabase } from './supabase';
+import { quoteSmsEndpoint, quoteSmsMobile, submitQuoteSms } from './quoteSms';
 
 /**
  * Email a quote to its customer, then mark it Sent.
@@ -36,7 +38,19 @@ import {syncNow} from '../store/db';
  * @returns {Promise<{quote: object, customer: object, unconfirmed?: boolean}>}
  * @throws {Error} with a user-facing message if the quote can't be sent
  */
-export async function deliverQuote(quoteOrId, { user = 'Admin' } = {}) {
+const activeQuoteSends = new Set();
+export async function deliverQuote(quoteOrId, options = {}) {
+  const id = typeof quoteOrId === 'string' ? quoteOrId : quoteOrId?.id;
+  if (activeQuoteSends.has(id)) throw new Error('This quote is already being sent.');
+  activeQuoteSends.add(id);
+  try {
+    return await deliverQuoteOnce(quoteOrId, options);
+  } finally {
+    activeQuoteSends.delete(id);
+  }
+}
+
+async function deliverQuoteOnce(quoteOrId, { user = 'Admin', delivery } = {}) {
   let quote = typeof quoteOrId === 'string' ? getQuote(quoteOrId) : quoteOrId;
   if (!quote) throw new Error('Quote not found.');
   if(isTestQuote(quote))throw new Error('This is a TEST draft. Test quotes cannot be sent to a customer.');
@@ -48,6 +62,9 @@ export async function deliverQuote(quoteOrId, { user = 'Admin' } = {}) {
   quote=getQuote(quote.id);
   if(!quote)throw new Error('Could not confirm the saved quote. Nothing was sent.');
 
+  if (delivery && (quote.status !== 'Draft' || quote.sentAt || quote.deletedAt)) {
+    throw new Error('This quote is no longer an unsent draft. Refresh before continuing.');
+  }
   const customer = getCustomer(quote.customerId);
   if (!customer?.email) {
     throw new Error(
@@ -56,11 +73,18 @@ export async function deliverQuote(quoteOrId, { user = 'Admin' } = {}) {
     );
   }
 
+  if (delivery && String(customer.email).trim() !== delivery.email) {
+    throw new Error('The email address changed. Review the recipients and confirm again.');
+  }
+  if (delivery?.mobile && (quoteSmsMobile(customer) !== delivery.mobile || !quote.publicToken)) {
+    throw new Error('The mobile number or quote link changed. Review the recipients and confirm again.');
+  }
+
   // Throws on any provider failure — which is what keeps step 3 from running.
   const result = await sendQuoteEmail(quote, customer, getMessagePresets().quoteEmailIntro);
   if (result?.contactEmail) recordQuoteContact(quote.id, result.contactEmail);
 
-  sendQuote(quote.id, user);
+  const issued = sendQuote(quote.id, user);
 
   if (quote.jobId) {
     addActivity({
@@ -75,7 +99,36 @@ export async function deliverQuote(quoteOrId, { user = 'Admin' } = {}) {
   // confirms a send (see lib/email.js). The quote is marked Sent because the
   // request did go through, but the caller should say so rather than promise
   // the customer has it.
-  return { quote: getQuote(quote.id) || quote, customer, unconfirmed: !!result?.unconfirmed };
+  let sms;
+  if (delivery?.mobile) {
+    sms = { status: 'skipped', reason: 'Email submission could not be confirmed.' };
+    if (result?.id && !result.unconfirmed) {
+      // Ensure the first-send expiry/status have reached the public quote
+      // before giving the client a second path to open it.
+      sms = { status: 'skipped', reason: 'The latest quote status could not be confirmed online.' };
+      try {
+        const published = issued && await syncNow([{ table: 'quotes', record: issued }]);
+        const current = getQuote(quote.id);
+        if (published && !published.errors.length && current && !current.deletedAt
+          && current.publicToken === quote.publicToken) {
+          const { data } = await supabase.auth.getSession();
+          sms = await submitQuoteSms({
+            request: fetch,
+            endpoint: quoteSmsEndpoint(),
+            accessToken: data?.session?.access_token,
+            quote: issued, customer, mobile: delivery.mobile,
+            salesperson: user === 'Admin' ? issued.salesperson : user,
+            link: publicQuoteUrl(issued, { origin: window.location.origin }),
+          });
+        }
+      } catch {
+        // Only preflight can throw; submitQuoteSms distinguishes failures
+        // from ambiguous outcomes internally. Email is already issued.
+      }
+    }
+  }
+
+  return { quote: getQuote(quote.id) || quote, customer, unconfirmed: !!result?.unconfirmed, sms };
 }
 
 /**
