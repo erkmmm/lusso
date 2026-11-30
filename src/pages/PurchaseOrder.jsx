@@ -1,4 +1,4 @@
-import StickyActionBar from '../components/StickyActionBar';
+import {RecordToolbar} from '../components/RecordToolbar';
 import {approvedOrderSelection} from '../lib/workflowOverview';
 import {useEditorSaveShortcut} from '../hooks/useEditorSaveShortcut';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
@@ -24,7 +24,7 @@ import PoPreview from '../components/PoPreview';
 import PoHistoryList from '../components/PoHistoryList';
 import MeasureSheetTable from '../components/MeasureSheetTable';
 import {
-  PO_HEADERS, MOTOR_HEADER, rowCells, buildPoSnapshot, isCurtainLine,
+  orderStatusLabel, PO_HEADERS, MOTOR_HEADER, rowCells, buildPoSnapshot, isCurtainLine,
   wandIsEmpty, remoteIsEmpty,
   buildPoPdfBase64, downloadPoPdf, exportPoXlsx, printPoNode, poFileBase,
 } from '../lib/poDocument';
@@ -168,6 +168,8 @@ export default function PurchaseOrder() {
     // Keep only the not-yet-ordered curtains selected.
     setExcludedKeys(new Set(orderedKeys));
     setPoId(null); // a genuinely different order — files as its own PO
+    setSavedAt(null);
+    setSavedSignature(null);
     setRecipient('');
     setNextDismissed(true); // those items are now selected — hide the prompt until the next order
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -518,6 +520,7 @@ export default function PurchaseOrder() {
     const to = recipient.trim();
     if (!EMAIL_RE.test(to)) { toast('Enter a valid recipient email address.', 'error'); return; }
     if (!curtains.length) { toast('No curtains to send.', 'error'); return; }
+    if (!window.confirm(`Send this purchase order to ${to}?`)) return;
     setSending(true);
     try {
       const contentBase64 = await buildPoPdfBase64(snapshot);
@@ -573,58 +576,42 @@ export default function PurchaseOrder() {
 
   const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400';
 
+  const isSaved = savedSignature === JSON.stringify(snapshot);
+  const reviewOrder = () => {
+    reviewRef.current?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+    reviewRef.current?.focus({preventScroll:true});
+  };
+
   return (
-    <div ref={editorRef} className="order-editor p-4 sm:p-6 max-w-7xl mx-auto space-y-6 pb-28">
+    <div ref={editorRef} className="order-editor p-3 sm:p-5 w-full space-y-4 pb-12">
+      <RecordToolbar
+        heading={<h1 className="record-toolbar-heading"><FileText size={17} aria-hidden="true"/>{issued?.poNumber || 'Curtain purchase order'}</h1>}
+        meta={<>
+          <span className="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-semibold">{orderStatusLabel[issued?.status] || 'Draft'}</span>
+          <span role="status">{isSaved?'Saved':'Unsaved changes'}{savedAt && ` · ${isSaved?'':'last saved '}${new Date(savedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`}</span>
+          <span>{[customerName,jobNumber,`${curtains.length} curtain${curtains.length===1?'':'s'}`].filter(Boolean).join(' · ')}</span>
+        </>}
+        actions={<>
+          <button type="button" ref={saveButtonRef} onClick={handleSaveDraft} disabled={!curtains.length || sending} className="editor-tool-button" title="Ctrl/Cmd+S. Saves without issuing the order."><Save size={15}/> Save draft</button>
+          <button type="button" onClick={reviewOrder} disabled={!allCurtains.length} className="editor-tool-button editor-tool-primary"><Send size={15}/> Review &amp; send</button>
+        </>}
+      >
+        {!reopened && approvedSelection && <p className="mt-2 text-xs text-amber-700">Preselected from accepted quote {approvedSelection.quoteNumber}. Review the selected curtains before sending.{approvedSelection.unmatched>0?` ${approvedSelection.unmatched} approved item(s) need matching or an external order check.`:''}</p>}
+      </RecordToolbar>
 
-      {/* Header — review the PO before issuing it. */}
-      <Card className="p-5 project-view-toolbar">
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <FileText size={18} /> Curtain Purchase Order
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          {curtains.length === allCurtains.length
-            ? `${curtains.length} curtain${curtains.length !== 1 ? 's' : ''}`
-            : `${curtains.length} of ${allCurtains.length} curtains selected`} from {customerName || 'this sheet'}
-          {jobNumber ? ` · ${jobNumber}` : ''}
-        </p>
-        <p className="text-xs text-slate-400 mt-1.5">Review the selected items and order details before sending. Save now keeps your work without issuing the order.</p>
-        {!reopened && approvedSelection && <p className="mt-3 text-xs text-amber-700">Preselected from accepted quote {approvedSelection.quoteNumber}: approved openings without an issued order. Review the selected curtains before sending.{approvedSelection.unmatched>0?` ${approvedSelection.unmatched} approved item(s) need matching or an external order check.`:''}</p>}
-      </Card>
-
-      {/* Picking a saved order back up. A draft has not gone anywhere, so it
-          must not be dressed up as a re-issue — saying "the supplier will need
-          the new copy" about a document no supplier has ever seen is how you
-          get a needless phone call. */}
-      {issued && (
-        <div className={`rounded-xl px-4 py-3 border flex items-start gap-3 ${
-          issued.status === 'draft' ? 'bg-slate-50 border-slate-200' : 'bg-amber-50 border-amber-200'
-        }`}>
-          <History size={18} className={`mt-0.5 flex-shrink-0 ${issued.status === 'draft' ? 'text-slate-400' : 'text-amber-500'}`} />
-          <div className="flex-1 min-w-0">
-            <p className={`text-sm font-semibold ${issued.status === 'draft' ? 'text-slate-700' : 'text-amber-800'}`}>
-              {issued.status === 'draft'
-                ? `Picking up ${issued.poNumber || 'a saved draft'} — not sent yet`
-                : `Editing ${issued.poNumber || 'a purchase order'} that has already gone out`}
-            </p>
-            <p className={`text-xs mt-0.5 ${issued.status === 'draft' ? 'text-slate-500' : 'text-amber-700'}`}>
-              {issued.status === 'draft'
-                ? 'Saved but never issued. Keep editing and save again, or send it when it\'s ready.'
-                : <>
-                    {issued.status === 'sent' && issued.recipient ? `Sent to ${issued.recipient}. ` : ''}
-                    Send or download it again to re-issue — any change makes it revision {(issued.revision || 1) + 1},
-                    and the supplier will need the new copy.
-                  </>}
-            </p>
-            {missingLines > 0 && (
-              <p className="text-xs text-orange-700 font-medium mt-1">
-                {missingLines} curtain{missingLines === 1 ? '' : 's'} on the saved order {missingLines === 1 ? 'is' : 'are'} no
-                longer on the measure sheet, so {missingLines === 1 ? "it isn't" : "they aren't"} on this one.
-                {issued.status === 'draft' ? '' : ` The copy that went out still shows ${missingLines === 1 ? 'it' : 'them'}.`}
-              </p>
-            )}
-            <Link to={`/purchase-orders/${issued.id}`} className="text-xs font-medium text-amber-700 hover:underline mt-1 inline-block">
-              {issued.status === 'draft' ? 'Open the saved order' : 'See the copy that went out'}
-            </Link>
+      {/* A saved draft has not been issued; keep the larger warning for re-issues. */}
+      {issued?.status === 'draft' && <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+        <Link to={`/purchase-orders/${issued.id}`} className="font-medium text-amber-700 hover:underline">Open saved draft</Link>
+        {missingLines>0 && <p className="text-amber-700">{missingLines} curtain line(s) from the saved draft are no longer on the measure sheet.</p>}
+      </div>}
+      {issued && issued.status !== 'draft' && (
+        <div className="rounded-xl px-3 py-2 border flex items-start gap-2 bg-amber-50 border-amber-200 text-amber-800">
+          <History size={16} className="mt-0.5 shrink-0 text-amber-600" />
+          <div className="min-w-0 text-xs">
+            <p className="font-semibold">Editing an order that has already gone out</p>
+            <p>{issued.status==='sent' && issued.recipient ? `Sent to ${issued.recipient}. `:''}Issuing a changed copy makes revision {(issued.revision || 1)+1}. The supplier will need the new copy.</p>
+            {missingLines>0 && <p className="font-medium">{missingLines} curtain line(s) from the issued order are no longer on the measure sheet. The issued copy still contains them.</p>}
+            <Link to={`/purchase-orders/${issued.id}`} className="font-medium underline">See the issued copy</Link>
           </div>
         </div>
       )}
@@ -1162,25 +1149,25 @@ export default function PurchaseOrder() {
                 </div>
 
               {/* Actions */}
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="record-command-actions pt-1">
                 <button onClick={withAccessoryCheck('Send', handleSend)} disabled={sending || !curtains.length || blocked}
                   title={blocked ? 'Check-measure the plan-estimate lines first' : undefined}
-                  className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-white">
+                  className="editor-tool-button editor-tool-primary">
                   {sending ? <Loader size={14} className="animate-spin" /> : <Send size={14} />} Send PO
                 </button>
                 <button onClick={withAccessoryCheck('Print', handlePrint)} disabled={blocked}
                   title={blocked ? 'Check-measure the plan-estimate lines first' : undefined}
-                  className="flex items-center gap-1.5 text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">
+                  className="editor-tool-button">
                   <Printer size={14} /> Print
                 </button>
                 <button onClick={withAccessoryCheck('Download', handleDownloadPdf)} disabled={!curtains.length || blocked}
                   title={blocked ? 'Check-measure the plan-estimate lines first' : undefined}
-                  className="flex items-center gap-1.5 text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">
+                  className="editor-tool-button">
                   <FileText size={14} /> Download PDF
                 </button>
                 <button onClick={withAccessoryCheck('Export', handleExport)} disabled={blocked}
                   title={blocked ? 'Check-measure the plan-estimate lines first' : undefined}
-                  className="flex items-center gap-1.5 text-sm font-medium px-4 py-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">
+                  className="editor-tool-button">
                   <Download size={14} /> Export XLSX
                 </button>
               </div>
@@ -1227,7 +1214,6 @@ export default function PurchaseOrder() {
           </div>
         </div>
       )}
-      <StickyActionBar><div className="flex flex-wrap items-center justify-between gap-2"><div className="text-xs text-slate-500" role="status">{savedSignature===JSON.stringify(snapshot)?`Saved${savedAt?' · '+new Date(savedAt).toLocaleTimeString():''}`:'Unsaved order changes'}<p className="text-[10px] mt-1">Ctrl/Cmd+S · saving does not send the order</p></div><div className="flex gap-2"><button onClick={()=>{reviewRef.current?.scrollIntoView({behavior:'smooth',block:'start'});reviewRef.current?.focus({preventScroll:true});}} className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-600">Review &amp; send</button><button ref={saveButtonRef} onClick={handleSaveDraft} disabled={!curtains.length || sending} className="flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Save size={15}/>Save now</button></div></div></StickyActionBar>
     </div>
   );
 }

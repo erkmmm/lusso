@@ -99,3 +99,12 @@
   .project-measure-toolbar .project-measure-actions { width:100%; }
   .project-measure-toolbar .project-sheet-picker { flex:1 0 100%; max-width:none; }
 }
+
+.project-document-header { gap:6px 10px; }
+.project-document-header > .mail-header-button { flex:none; }
+.project-document-header .record-command-actions { margin-inline-start:auto; }
+@media (max-width:370px) {
+  .project-document-header { display:grid;grid-template-columns:1fr auto; }
+  .project-document-header .record-command-actions { grid-column:1/-1;grid-row:2;margin-inline-start:0; }
+  .project-document-header > .mail-header-button { grid-column:2;grid-row:1; }
+}

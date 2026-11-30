@@ -1,3 +1,4 @@
+import {RecordToolbar,RecordMore} from '../components/RecordToolbar';
 import PrintView from '../components/MeasureSheetPrint';
 import { printMeasureSheet } from '../lib/printMeasureSheet';
 import { useDataRefresh } from '../hooks/useDataRefresh';
@@ -115,78 +116,47 @@ export default function MeasureSheetView() {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3 sm:p-5 w-full space-y-4">
 
       {/* Print-only installer document — hidden on screen, shown on print */}
       <PrintView sheet={sheet} customer={customer} job={job} />
 
       {/* Screen-only content — hidden on print */}
-      <div className="screen-only">
+      <div className="screen-only space-y-4">
 
-      {/* Back */}
-
-      {/* Header */}
-      <Card className="p-5">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-xl font-bold text-slate-900">{customer?.name || 'Measure Sheet'}</h1>
-              <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${sheet.status === 'Submitted' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'}`}>
-                {sheet.status}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-              {customer?.phone && <span className="flex items-center gap-1.5"><Phone size={12} />{customer.phone}</span>}
-              {customer?.email && <span className="flex items-center gap-1.5"><Mail size={12} />{customer.email}</span>}
-              {sheet.siteAddress && <span className="flex items-center gap-1.5"><MapPin size={12} />{sheet.siteAddress}</span>}
-            </div>
-            <div className="flex flex-wrap gap-3 mt-3 text-xs text-slate-400">
-              {sheet.measurer && <span>👤 {sheet.measurer}</span>}
-              {sheet.measureDate && <span>📅 {format(parseISO(sheet.measureDate), 'd MMM yyyy')}</span>}
-              {(sheet.createdAt || sheet.updatedAt) && <span>Created {fmtDateTime(sheet.createdAt || sheet.updatedAt)}</span>}
-              {(sheet.updatedAt || sheet.createdAt) && <span>· Last edited {fmtDateTime(sheet.updatedAt || sheet.createdAt)}</span>}
-            </div>
+      <RecordToolbar
+        heading={<h1 className="record-toolbar-heading"><ClipboardList size={17} aria-hidden="true"/>{sheet.title || sheet.name || 'Measure sheet'}</h1>}
+        meta={<>
+          {sheet.status && <StatusBadge status={sheet.status}/>}
+          {customer?.name && <span>{customer.name}</span>}
+          {(sheet.updatedAt || sheet.createdAt) && <span>Last edited {fmtDateTime(sheet.updatedAt || sheet.createdAt)}</span>}
+        </>}
+        actions={<>
+          <button type="button" className="editor-tool-button editor-tool-primary" onClick={() => navigate(`/measure-sheets/${id}/edit`)}><Edit3 size={15}/> Edit</button>
+          <button type="button" className="editor-tool-button" onClick={handlePrint}><Printer size={15}/> Print</button>
+          {hasRollerBlinds && <button type="button" className="editor-tool-button" onClick={handleBuzExport}><FileDown size={15}/> Export to BUZ</button>}
+          <RecordMore>
+            {job && <button type="button" onClick={() => navigate(`/jobs/${job.id}`)}><Briefcase size={15}/> View project</button>}
+            {sheet.jobId && <button type="button" onClick={() => navigate(`/measure-sheets/${id}/openings`)}><Ruler size={15}/> Openings &amp; specs</button>}
+            {takeoff?.filePath && <button type="button" onClick={() => navigate(`/jobs/${sheet.jobId}/takeoff`)}><Ruler size={15}/> View / edit takeoff</button>}
+            {sheet.lineItems?.some(isCurtainLine) && <button type="button" onClick={() => navigate(`/measure-sheets/${id}/purchase-order`)}><ClipboardList size={15}/> Generate purchase order</button>}
+            <button type="button" onClick={handleDuplicate}><Copy size={15}/> Duplicate</button>
+            <button type="button" className="record-danger" onClick={() => setShowDelete(true)}><Trash2 size={15}/> Delete</button>
+          </RecordMore>
+        </>}
+      >
+        {(customer?.phone || customer?.email || sheet.siteAddress || sheet.measurer || sheet.measureDate || sheet.createdAt) && <details className="mt-1.5 text-xs text-slate-500">
+          <summary className="cursor-pointer w-fit">Measure details</summary>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 mt-2">
+            {customer?.phone && <span className="flex items-center gap-1"><Phone size={12}/>{customer.phone}</span>}
+            {customer?.email && <span className="flex items-center gap-1 break-all"><Mail size={12}/>{customer.email}</span>}
+            {sheet.siteAddress && <span className="flex items-center gap-1"><MapPin size={12}/>{sheet.siteAddress}</span>}
+            {sheet.measurer && <span>Measured by {sheet.measurer}</span>}
+            {sheet.measureDate && <span>Measured {fmtDateTime(sheet.measureDate).split(',')[0]}</span>}
+            {sheet.createdAt && <span>Created {fmtDateTime(sheet.createdAt)}</span>}
           </div>
-          <div className="flex gap-2 flex-shrink-0 flex-wrap">
-            {job && (
-              <button onClick={() => navigate(`/jobs/${job.id}`)}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-                <Briefcase size={13} /> View Job
-              </button>
-            )}
-            {takeoff?.filePath && <button onClick={()=>navigate(`/jobs/${sheet.jobId}/takeoff`)} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50"><Ruler size={13} /> View / edit takeoff</button>}
-            {sheet.jobId && <button onClick={()=>navigate(`/measure-sheets/${id}/openings`)} className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white">Openings & specs</button>}
-            <button onClick={() => navigate(`/measure-sheets/${id}/edit`)}
-              className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-              <Edit3 size={13} /> Edit
-            </button>
-            {sheet.lineItems?.some(isCurtainLine) && (
-              <button onClick={() => navigate(`/measure-sheets/${id}/purchase-order`)}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 no-print">
-                <ClipboardList size={13} /> Generate Purchase Order
-              </button>
-            )}
-            {hasRollerBlinds && (
-              <button onClick={handleBuzExport} title="Download roller blinds as a BUZ import file"
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 no-print">
-                <FileDown size={13} /> Export to BUZ
-              </button>
-            )}
-            <button onClick={handlePrint}
-              className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors no-print">
-              <Printer size={13} /> Print
-            </button>
-            <button onClick={handleDuplicate}
-              className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors no-print">
-              <Copy size={13} /> Duplicate
-            </button>
-            <button onClick={() => setShowDelete(true)}
-              className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors no-print">
-              <Trash2 size={13} /> Delete
-            </button>
-          </div>
-        </div>
-      </Card>
+        </details>}
+      </RecordToolbar>
 
       {/* ── No job linked — create or link ───────────────────────────────── */}
       {!job && (
@@ -263,7 +233,7 @@ export default function MeasureSheetView() {
         <Card className="lg:col-span-3 min-w-0 overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
             <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
-              <ClipboardList size={15} /> Product / Opening Details ({sheet.lineItems.length} item{sheet.lineItems.length !== 1 ? 's' : ''})
+              <ClipboardList size={15} /> Openings ({sheet.lineItems.length})
             </h2>
             <button
               onClick={() => setTableFull(true)}
@@ -382,7 +352,7 @@ export default function MeasureSheetView() {
           <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 flex-shrink-0">
             <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2 min-w-0">
               <ClipboardList size={15} className="flex-shrink-0" />
-              <span className="truncate">Product / Opening Details ({sheet.lineItems.length} item{sheet.lineItems.length !== 1 ? 's' : ''})</span>
+              <span className="truncate">Openings ({sheet.lineItems.length})</span>
             </h2>
             <button
               onClick={() => setTableFull(false)}

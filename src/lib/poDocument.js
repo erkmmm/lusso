@@ -28,6 +28,10 @@ export const PO_HEADERS = [
 ];
 export const MOTOR_HEADER = 'Motor side (L/R)';
 
+export const orderStatusLabel = {
+  draft:'Draft',sent:'Sent',printed:'Printed',downloaded:'Downloaded',exported:'Exported',
+};
+
 // Which measure-sheet lines belong on a curtain PO. Broader than "curt" so
 // sheers and drapery (which never contain "curt") aren't silently excluded —
 // the builder, the "Generate Purchase Order" button and the Orders tab all

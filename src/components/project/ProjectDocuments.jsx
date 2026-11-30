@@ -1,17 +1,19 @@
 import {useState} from 'react';
-import {Camera, FileText, Link2, Map as MapIcon, Paperclip, ChevronRight} from 'lucide-react';
+import {Camera, FileText, Link2, Map as MapIcon, Paperclip, ChevronRight, X} from 'lucide-react';
 import {attachmentDrafts} from '../../lib/projectWorkspace';
 import {quoteReference,quoteTitle,quoteVersion} from '../../lib/quoteVersions';
 import {quoteDocUrl} from '../../lib/quoteDocs';
 import {addNote,getNotes} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {useProfile} from '../../contexts/UserProfileContext';
+import '../../styles/quote-actions.css';
 import {PROJECT_DOCUMENT_NOTE,parseProjectDocumentLinks,projectDocumentLinks} from '../../lib/projectDocumentLinks';
 
 const draftLabel=quote=>[quoteReference(quote),`v${quoteVersion(quote).revision}`,quoteTitle(quote)].filter(Boolean).join(' · ');
 
-export default function ProjectDocuments({jobId,quotes,selectedQuoteId,plan,openingPhotos,onAttach,onOpenPlan,onOpenPhotos}) {
+export default function ProjectDocuments({jobId,quotes,selectedQuoteId,plan,openingPhotos,onAttach,onOpenPlan,onOpenPhotos,onClose}) {
   const [chosenId,setChosenId]=useState('');
+  const [choosingDraft,setChoosingDraft]=useState(false);
   const [addingLinks,setAddingLinks]=useState(false);
   const [linkInput,setLinkInput]=useState('');
   const [linkStatus,setLinkStatus]=useState('');
@@ -39,44 +41,49 @@ export default function ProjectDocuments({jobId,quotes,selectedQuoteId,plan,open
     finally {setSavingLinks(false);}
   }
   const {drafts,preferredId}=attachmentDrafts(quotes,selectedQuoteId);
+  const canAttachDirectly=drafts.length===1 && Boolean(preferredId);
   const draft=drafts.find(quote=>quote.id===chosenId) || drafts.find(quote=>quote.id===preferredId);
   const documents=quotes.flatMap(quote=>(quote.documents || []).map(file=>({quote,file})));
 
-  return <div className="space-y-4">
-    <section className="space-y-2 rounded-lg border border-slate-200 p-3" aria-label="Internal project documents">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><h3 className="text-sm font-semibold">Internal document links</h3><p className="text-xs text-slate-500">Staff only. These links are not added to quotes.</p></div>
-        <button type="button" className="editor-tool-button" disabled={savingLinks} aria-expanded={addingLinks} onClick={()=>{setAddingLinks(!addingLinks);setLinkStatus('');}}><Link2 size={15} aria-hidden="true"/> Add links</button>
+  return <>
+    <div className="project-drawer-header mail-workspace-header project-document-header">
+      <h2>Documents</h2>
+      <div className="record-command-actions">
+        <button type="button" className="editor-tool-button" disabled={savingLinks} aria-expanded={addingLinks} onClick={()=>{setAddingLinks(!addingLinks);setChoosingDraft(false);setLinkStatus('');}}><Link2 size={15} aria-hidden="true"/> Add links</button>
+        <button type="button" className="editor-tool-button" aria-expanded={drafts.length && !canAttachDirectly?choosingDraft:undefined}
+          disabled={!drafts.length} title={!drafts.length?'Create a working draft in Quote first':undefined}
+          onClick={()=>{if(canAttachDirectly)onAttach(preferredId);else {setChoosingDraft(!choosingDraft);setAddingLinks(false);}}}><Paperclip size={15} aria-hidden="true"/> Attach to quote</button>
       </div>
-      {addingLinks && <form onSubmit={saveLinks} className="space-y-2">
+      <button type="button" className="mail-header-button" aria-label="Close project panel" onClick={onClose}><X size={17} aria-hidden="true"/></button>
+    </div>
+    <div className="project-drawer-body space-y-3">
+      {choosingDraft && <form className="record-toolbar space-y-2" onSubmit={event=>{event.preventDefault();if(draft)onAttach(draft.id);}}>
+        <label className="block text-xs font-medium space-y-1"><span>Choose a draft quote</span>
+          <select autoFocus value={draft?.id || ''} onChange={event=>setChosenId(event.target.value)}
+            className="block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+            <option value="">Choose a draft</option>
+            {drafts.map(quote=><option key={quote.id} value={quote.id}>{draftLabel(quote)}</option>)}
+          </select>
+        </label>
+        <div className="record-command-actions"><button type="submit" disabled={!draft} className="editor-tool-button editor-tool-primary">Continue to quote</button></div>
+      </form>}
+      <section className="space-y-2" aria-label="Staff-only project links">
+        <h3 className="text-sm font-semibold">Staff-only links</h3>
+      {addingLinks && <form onSubmit={saveLinks} className="record-toolbar space-y-2">
         <label className="block text-xs text-slate-600">Document links, one per line
-          <textarea value={linkInput} onChange={e=>setLinkInput(e.target.value)} rows={5} placeholder="Tender drawings | https://…" className="mt-1 block w-full rounded-lg border border-slate-200 p-2 text-sm"/>
+          <textarea autoFocus value={linkInput} onChange={e=>setLinkInput(e.target.value)} rows={5} placeholder="Tender drawings | https://…" className="mt-1 block w-full rounded-lg border border-slate-200 p-2 text-sm"/>
         </label>
         <p className="text-xs text-slate-500">Paste a folder or file URL. To label it, use Name | URL.</p>
-        <button type="submit" disabled={savingLinks || !linkInput.trim()} className="editor-tool-button">Save project links</button>
+        <div className="record-command-actions"><button type="submit" disabled={savingLinks || !linkInput.trim()} className="editor-tool-button editor-tool-primary">Save links</button></div>
       </form>}
       {linkStatus && <p role="status" className="text-xs text-slate-600">{linkStatus}</p>}
       {!!staffLinks.length && <div className="lusso-row-stack">{staffLinks.map(link=><a key={link.url} href={link.url} target="_blank" rel="noreferrer" className="lusso-row-hit flex items-center gap-3 px-2 py-2">
         <span className="lusso-row-icon"><Link2 size={15} aria-hidden="true"/></span><span className="lusso-row-primary min-w-0 flex-1 break-words text-sm">{link.name}</span><ChevronRight size={14} aria-hidden="true"/>
       </a>)}</div>}
+      {!staffLinks.length && !addingLinks && <p className="text-xs text-slate-500">No staff-only links yet.</p>}
     </section>
-    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-      {drafts.length>1 || (drafts.length===1 && !preferredId) ? (
-        <label className="block space-y-1 text-xs font-medium text-slate-600">
-          <span>Draft quote</span>
-          <select value={draft?.id || ''} onChange={event=>setChosenId(event.target.value)}
-            className="block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-            <option value="">Choose a draft quote</option>
-            {drafts.map(quote=><option key={quote.id} value={quote.id}>{draftLabel(quote)}</option>)}
-          </select>
-        </label>
-      ) : <p className="text-xs text-slate-600">{draft ? draftLabel(draft) : 'Create a working draft in Quote to attach a customer file.'}</p>}
-      <button type="button" disabled={!draft} onClick={()=>onAttach(draft.id)}
-        className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-        <Paperclip size={15} aria-hidden="true"/> Attach to quote
-      </button>
-    </div>
-    <p className="text-sm text-slate-500">Plans and customer documents from this project’s quotes.</p>
+    <section className="space-y-2 border-t border-slate-200 pt-3" aria-label="Project plans and quote attachments">
+    <h3 className="text-sm font-semibold">Plans, opening photos &amp; quote attachments</h3>
     {(plan?.filePath || documents.length > 0 || openingPhotos.length > 0) && <div className="lusso-row-stack rounded-xl border border-slate-200">
       {plan?.filePath && <button type="button" onClick={onOpenPlan} className="lusso-row-hit flex w-full items-center gap-3 px-3 py-2.5 text-left">
         <span className="lusso-row-icon"><MapIcon size={16} aria-hidden="true" /></span>
@@ -104,6 +111,9 @@ export default function ProjectDocuments({jobId,quotes,selectedQuoteId,plan,open
         </button>
       ))}
     </div>}
-    {!plan?.filePath && !documents.length && !openingPhotos.length && <p className="text-sm text-slate-500">No project plans, quote attachments or opening photos yet.</p>}
-  </div>;
+    {!plan?.filePath && !documents.length && !openingPhotos.length && <p className="text-xs text-slate-500">No plans, attachments or opening photos yet.</p>}
+    {!drafts.length && <p className="text-xs text-slate-500">Create a draft in Quote to attach a customer file.</p>}
+    </section>
+    </div>
+  </>;
 }

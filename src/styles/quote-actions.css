@@ -1,13 +1,15 @@
 /* Match the command surface across staff review and edit, without styling
    the customer-facing quote or controls inside the action menus. */
-:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) {
+:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions,.record-command-actions) {
   --editor-surface:var(--card,#fff);
   --editor-ink:var(--foreground,#172839);
   --editor-border:var(--border,#dce4ec);
+  --editor-accent:var(--primary,#825738);
+  --editor-on-accent:var(--primary-foreground,#fff);
   --editor-soft:var(--muted,var(--workspace-pale,#f6f7f8));
 }
-:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-tool-button,
-:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-action-menu > .editor-tool-button,
+:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions,.record-command-actions) > .editor-tool-button,
+:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions,.record-command-actions) > .editor-action-menu > .editor-tool-button,
 .quote-editor-controls > .editor-item-jump > select,
 .measure-header-actions .project-sheet-picker,
 .measure-header-actions .project-measure-print > .editor-tool-button {
@@ -18,8 +20,8 @@
   font-weight:600;
 }
 @media (max-width:700px), (pointer:coarse) {
-  :is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-tool-button,
-  :is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-action-menu > .editor-tool-button,
+  :is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions,.record-command-actions) > .editor-tool-button,
+  :is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions,.record-command-actions) > .editor-action-menu > .editor-tool-button,
   .quote-editor-controls > .editor-item-jump > select,
   .measure-header-actions .project-sheet-picker,
   .measure-header-actions .project-measure-print > .editor-tool-button { min-height:44px; }
@@ -27,4 +29,26 @@
 @media (pointer:coarse) {
   .quote-editor-controls > .editor-item-jump > select,
   .measure-header-actions .project-sheet-picker { font-size:16px; }
+}
+
+.record-toolbar { padding:12px 14px;border:1px solid var(--border,#dce4ec);border-radius:12px;background:var(--card,#fff); }
+.record-toolbar-main { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px; }
+.record-toolbar-identity { flex:1 1 190px;min-width:0;overflow-wrap:anywhere; }
+.record-toolbar-heading { display:flex;align-items:center;gap:7px;font-size:1rem;font-weight:650;line-height:1.25;color:var(--foreground,#172839); }
+.record-toolbar-heading svg,.record-command-actions svg { flex:none; }
+.record-toolbar-meta { display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;margin-top:4px;font-size:12px;color:var(--muted-foreground,#536477); }
+.record-command-actions { display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0; }
+.record-command-actions > .editor-tool-button,.record-command-actions > .editor-action-menu > .editor-tool-button { padding-inline:10px; }
+.record-more .editor-action-list { width:230px; }
+.record-more[data-align="start"] .editor-action-list { right:auto;left:0; }
+.record-more .record-danger { color:var(--destructive,#b91c1c); }
+@media (max-width:700px) {
+  .record-toolbar { padding:10px; }
+  .record-toolbar-identity { flex-basis:100%; }
+  .record-command-actions > .editor-tool-button,.record-command-actions > .editor-action-menu > .editor-tool-button { padding-inline:8px;font-size:12px; }
+}
+/* Standalone headers can be narrower than the device, e.g. inside the project pane. */
+@media (max-width:390px) {
+  .record-command-actions { gap:4px; }
+  .record-command-actions > .editor-tool-button,.record-command-actions > .editor-action-menu > .editor-tool-button { padding-inline:6px;gap:4px; }
 }

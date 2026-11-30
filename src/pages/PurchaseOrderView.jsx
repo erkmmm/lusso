@@ -1,3 +1,4 @@
+import {RecordToolbar,RecordMore} from '../components/RecordToolbar';
 import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import {useProjectWorkspace,useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
 import {useProjectParams} from '../contexts/ProjectWorkspaceContext';
@@ -13,17 +14,13 @@ import {Link} from 'react-router-dom';
 import { useGoBack } from '../lib/navTrail';
 import { format, parseISO } from 'date-fns';
 import {
-  FileText, Printer, Download, Pencil, Trash2, History, Send, ArrowLeft, Mail, Loader,
+  FileText, Printer, Download, Pencil, Trash2, ArrowLeft, Loader,
 } from 'lucide-react';
 import { getPurchaseOrder, deletePurchaseOrder, getCustomer, getJob, getMeasureSheet } from '../store/data';
-import { downloadPoPdf, exportPoXlsx, printPoNode } from '../lib/poDocument';
+import { orderStatusLabel, downloadPoPdf, exportPoXlsx, printPoNode } from '../lib/poDocument';
 import { toast } from '../components/ToastContainer';
 import Card from '../components/Card';
 import PoPreview from '../components/PoPreview';
-
-const STATUS_LABEL = {
-  draft: 'Draft', sent: 'Sent', printed: 'Printed', downloaded: 'Downloaded', exported: 'Exported',
-};
 
 const when = (iso) => {
   if (!iso) return '';
@@ -72,72 +69,45 @@ export default function PurchaseOrderView({ active = true }) {
     navigate(sheet ? `/measure-sheets/${po.measureSheetId}` : '/measure-sheets');
   };
 
-  const btn = 'flex items-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50';
+  const isDraft = po.status === 'draft';
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
-
-      <Card className="p-5 project-view-toolbar">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="min-w-0">
-            <button onClick={goBack} className="flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 mb-2">
-              <ArrowLeft size={13} /> {workspace ? 'Back to supplier orders' : 'Back'}
-            </button>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <FileText size={18} /> {po.poNumber || 'Purchase order'}
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                {STATUS_LABEL[po.status] || 'Issued'}
-              </span>
-              {(po.revision || 1) > 1 && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">rev {po.revision}</span>
-              )}
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              {[snap.customerName || po.customerName, po.jobNumber, `${po.itemCount ?? snap.rows?.length ?? 0} curtain${(po.itemCount ?? 0) === 1 ? '' : 's'}`]
-                .filter(Boolean).join(' · ')}
-            </p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-slate-400">
-              {po.recipient && <span className="flex items-center gap-1.5"><Mail size={12} />{po.recipient}</span>}
-              {po.sentAt && <span className="flex items-center gap-1.5"><Send size={12} />Sent {when(po.sentAt)}</span>}
-              <span className="flex items-center gap-1.5"><History size={12} />Created {when(po.createdAt)}{po.createdBy ? ` by ${po.createdBy}` : ''}</span>
-              {po.updatedAt && po.updatedAt !== po.createdAt && <span>· Last issued {when(po.updatedAt)}</span>}
-            </div>
+    <div className="p-3 sm:p-5 w-full space-y-4">
+      <button type="button" onClick={goBack} className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700 no-print">
+        <ArrowLeft size={14}/> {workspace ? 'Back to supplier orders' : 'Back'}
+      </button>
+      <RecordToolbar
+        heading={<h1 className="record-toolbar-heading"><FileText size={17} aria-hidden="true"/>{po.poNumber || 'Purchase order'}</h1>}
+        meta={<>
+          <span className="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-semibold">{orderStatusLabel[po.status] || 'Issued'}{(po.revision || 1)>1 && ` · rev ${po.revision}`}</span>
+          <span>{[snap.customerName || po.customerName,po.jobNumber].filter(Boolean).join(' · ')}</span>
+          {po.sentAt && <span>Sent {when(po.sentAt)}</span>}
+          {isDraft && (po.updatedAt || po.createdAt) && <span>Saved {when(po.updatedAt || po.createdAt)}</span>}
+        </>}
+        actions={<>
+          {sheet && <button type="button" onClick={()=>navigate(`/measure-sheets/${po.measureSheetId}/purchase-order?po=${po.id}`)} className="editor-tool-button editor-tool-primary"><Pencil size={15}/> {isDraft?'Edit draft':'Edit & re-issue'}</button>}
+          <button type="button" onClick={handleDownload} disabled={busy} className="editor-tool-button">{busy?<Loader size={15} className="animate-spin"/>:<Download size={15}/>} PDF</button>
+          <button type="button" onClick={()=>printPoNode('po-history-print')} className="editor-tool-button"><Printer size={15}/> Print</button>
+          <RecordMore>
+            <button type="button" onClick={()=>exportPoXlsx(snap)}><Download size={15}/> Export XLSX</button>
+            {job && <button type="button" onClick={()=>navigate(`/jobs/${job.id}`)}>View project</button>}
+            {sheet && <button type="button" onClick={()=>navigate(`/measure-sheets/${po.measureSheetId}`)}>View measure sheet</button>}
+            {customer && <button type="button" onClick={()=>navigate(`/customers/${customer.id}`)}>View customer</button>}
+            <button type="button" className="record-danger" onClick={()=>setConfirmDelete(true)}><Trash2 size={15}/> Remove from history</button>
+          </RecordMore>
+        </>}
+      >
+        <details className="mt-1.5 text-xs text-slate-500 no-print">
+          <summary className="cursor-pointer w-fit">Order details</summary>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 mt-2">
+            {po.recipient && <span className="break-all">Recipient: {po.recipient}</span>}
+            {po.createdAt && <span>Created {when(po.createdAt)}{po.createdBy ? ` by ${po.createdBy}` : ''}</span>}
+            {!isDraft && po.updatedAt && po.updatedAt!==po.createdAt && <span>Last updated {when(po.updatedAt)}</span>}
+            {(po.itemCount ?? snap.rows?.length) != null && <span>{po.itemCount ?? snap.rows.length} curtain line(s)</span>}
           </div>
-
-          <div className="flex gap-2 flex-wrap flex-shrink-0 no-print">
-            {sheet && (
-              <button onClick={() => navigate(`/measure-sheets/${po.measureSheetId}/purchase-order?po=${po.id}`)}
-                className="flex items-center gap-1.5 text-sm font-semibold px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-white">
-                <Pencil size={13} /> Edit &amp; re-issue
-              </button>
-            )}
-            <button onClick={handleDownload} disabled={busy} className={btn}>
-              {busy ? <Loader size={13} className="animate-spin" /> : <FileText size={13} />} Download PDF
-            </button>
-            <button onClick={() => printPoNode('po-history-print')} className={btn}>
-              <Printer size={13} /> Print
-            </button>
-            <button onClick={() => exportPoXlsx(snap)} className={btn}>
-              <Download size={13} /> Export XLSX
-            </button>
-            <button onClick={() => setConfirmDelete(true)}
-              className="flex items-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg border border-red-200 text-red-500 hover:bg-red-50">
-              <Trash2 size={13} />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-3 mt-4 pt-3 border-t border-slate-100 text-xs no-print">
-          {job && <Link to={`/jobs/${job.id}`} className="font-medium text-amber-600 hover:underline">View job</Link>}
-          {sheet && <Link to={`/measure-sheets/${po.measureSheetId}`} className="font-medium text-amber-600 hover:underline">View measure sheet</Link>}
-          {customer && <Link to={`/customers/${customer.id}`} className="font-medium text-amber-600 hover:underline">View customer</Link>}
-        </div>
-      </Card>
-
-      <p className="text-xs text-slate-400 px-1">
-        This is the order exactly as it was issued. Later edits to the measure sheet don&rsquo;t change it —
-        to correct the order, edit and re-issue it.
-      </p>
+          <p className="mt-1">{isDraft?'This draft has not been issued.':'This is the copy as issued. Changes to the measure sheet do not change this copy.'}</p>
+        </details>
+      </RecordToolbar>
 
       {/* The document that went out */}
       <Card>
@@ -148,7 +118,7 @@ export default function PurchaseOrderView({ active = true }) {
       {(po.message || po.subject) && (
         <Card>
           <div className="px-5 py-4 border-b border-slate-100">
-            <h2 className="font-semibold text-slate-800 text-sm">Message sent with it</h2>
+            <h2 className="font-semibold text-slate-800 text-sm">{isDraft?'Draft supplier message':'Message sent with it'}</h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {[po.recipient && `To ${po.recipient}`, po.subject].filter(Boolean).join(' · ')}
             </p>
