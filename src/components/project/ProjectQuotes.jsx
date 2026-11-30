@@ -1,6 +1,7 @@
 import {quoteReference,quoteTitle,familyFor,sentVersion,workingVersion} from '../../lib/quoteVersions';
 import {EditorActionMenu} from '../EditorTools';
 import {useState,useEffect,useRef} from 'react';
+import {Edit3} from 'lucide-react';
 import {createPortal} from 'react-dom';
 import {useProfile} from '../../contexts/UserProfileContext';
 import {v4 as uuidv4} from 'uuid';
@@ -51,7 +52,7 @@ export default function ProjectQuotes({job,quotes,state,go,attachmentFocus,onAtt
  }
  async function removeDraft(){if(!deleteTarget || busy || supplierActive)return;setBusy(true);setDeleteError('');try{const fallback=quoteAfterDraftDeletion(quotes,deleteTarget);await deleteDraftQuote(deleteTarget.id,job.id,displayName || 'Staff');setDeleteTarget(null);go({quote:fallback,mode:'review'});}catch(e){setDeleteError(e.message);}finally{setBusy(false);}}
  const versionPicker=<EditorActionMenu label={selected?`${quoteReference(selected)} · v${quoteRevision(selected).revision}`:'Choose a quote'} className="quote-version-menu">{Object.entries(groups).filter(([,items])=>items.length).map(([key,items])=><div key={key}><p className="px-2 py-1 text-xs font-semibold text-slate-500">{{drafts:'Working drafts',sent:'Current customer versions',accepted:'Accepted customer versions',previous:'History — earlier versions',tests:'TEST drafts — not for sending'}[key]}</p>{items.map(q=><button type="button" key={q.id} aria-current={selected?.id===q.id?'true':undefined} onClick={()=>go({quote:q.id,mode:'review'})}>{quoteReference(q)} · v{quoteRevision(q).revision} · {q.status} · {quoteTitle(q)}</button>)}</div>)}</EditorActionMenu>;
- const editAction=selected && !creating && (isDraftQuote(selected)?<button className="editor-tool-button" onClick={()=>go({mode:'edit'})}>Edit draft</button>:<button disabled={busy} className="editor-tool-button" onClick={revise}>{busy?'Opening draft…':working?'Continue editing':'Edit quote'}</button>);
+ const editAction=selected && !creating && (isDraftQuote(selected)?<button type="button" className="editor-tool-button" onClick={()=>go({mode:'edit'})}><Edit3 size={14} aria-hidden="true"/> Edit draft</button>:<button type="button" disabled={busy} className="editor-tool-button" onClick={revise}><Edit3 size={14} aria-hidden="true"/>{busy?'Opening draft…':working?'Continue editing':'Edit quote'}</button>);
  const menuActions=<><button type="button" onClick={()=>go({ai:state.ai==='1'?'0':'1'})}>{state.ai==='1'?'Hide supplier pricing':'Supplier pricing'}</button><button type="button" onClick={()=>go({quote:'new',mode:'edit'})}>New draft</button>{selected && isAM && canDeleteDraftQuote(selected) && <button type="button" disabled={busy || supplierActive} onClick={()=>{setDeleteError('');setDeleteTarget(selected);}}>Delete draft revision</button>}</>;
  const versionNotice=<> {selected && !creating && (isTestQuote(selected) || working || (selected.id!==customerVersion?.id)) && <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 space-y-1">
   {isTestQuote(selected)?<p>TEST · Not for sending</p>:<>

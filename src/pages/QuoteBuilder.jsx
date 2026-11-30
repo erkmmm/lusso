@@ -22,6 +22,7 @@ import QuoteLibraryDialog from '../components/QuoteLibraryDialog';
 import {scrollToEditorItem} from '../lib/editorNavigation';
 import {EditorActionMenu,EditorDrawer,EditorItemJump} from '../components/EditorTools';
 import '../styles/quote-builder.css';
+import '../styles/quote-actions.css';
 import '../styles/workspace-mail.css';
 import useWorkspaceQuoteForm from '../hooks/useWorkspaceQuoteForm';
 import {isTestQuote,quoteRevisionOverrides} from '../lib/projectWorkspace';
@@ -1235,11 +1236,10 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
  * Keep the delivery confirmation separate from the editor and preview. The
  * sticky shortcut moves focus to the delivery section without sending.
  */
-function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, onSend, onClose }) {
-  const [deliveryOpen, setDeliveryOpen] = useState(false);
+function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, onSend, onClose, openDelivery }) {
+  const [deliveryOpen, setDeliveryOpen] = useState(openDelivery);
   const deliveryHeading = useRef(null);
-  const canSend = !isTestQuote(quote);
-  const isDraft = quote.status === 'Draft';
+  const canSend = !isTestQuote(quote) && quote.status === 'Draft' && !quote.sentAt && !quote.deletedAt;
 
   // Esc closes — the overlay covers the whole editor, so there has to be a way
   // out that isn't hunting for the button.
@@ -1255,13 +1255,13 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
   return createPortal(
     <div className="quote-send-preview fixed inset-0 z-[60]" style={{ backgroundColor: 'var(--lq-under, #f3f4f6)', backgroundImage: 'var(--lq-backdrop, none)' }} role="dialog" aria-modal="true" aria-label="Customer preview">
       {deliveryOpen && <QuoteSendDialog quote={quote} customer={getCustomer(quote.customerId)}
-        salesperson={salesperson} busy={saving} onConfirm={onSend} onClose={() => setDeliveryOpen(false)} />}
+        salesperson={salesperson} busy={saving} onConfirm={onSend} onClose={() => openDelivery ? onClose() : setDeliveryOpen(false)} />}
       <div className="absolute inset-0 overflow-y-auto overscroll-contain">
         {/* Staff bar — the only chrome over the customer's view */}
         <div data-quote-sticky-offset className="quote-preview-staff-bar mail-workspace-header sticky top-0 z-20 flex items-center gap-2 px-3 py-2 text-xs">
           <Eye size={14} className="flex-shrink-0 opacity-70" />
           <span className="flex-1 min-w-0 truncate">
-            {canSend ? 'Customer preview' : 'Customer preview · Test draft'}
+            {isTestQuote(quote) ? 'Customer preview · Test draft' : 'Customer preview'}
           </span>
           {canSend && <button type="button" className="mail-header-button"
             onClick={() => { deliveryHeading.current?.focus({ preventScroll: true }); deliveryHeading.current?.scrollIntoView({ block: 'start' }); }}>
@@ -1284,7 +1284,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
                   End of the customer&rsquo;s view
                 </p>
                 <h2 ref={deliveryHeading} tabIndex={-1} className="quote-preview-delivery-heading mt-3 text-2xl font-light tracking-tight text-white">
-                  {isDraft ? 'Send this quote?' : 'Re-send this quote?'}
+                  Send this quote?
                 </h2>
                 <p className="mt-2.5 max-w-[52ch] text-sm leading-relaxed text-slate-300">
                   {recipient
@@ -1292,7 +1292,6 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
                         ? <>, copied to <span className="text-white">{ccContact.name || ccContact.email}</span>{ccContact.name ? <> ({ccContact.email})</> : null}</>
                         : null}, as a link they can open, choose their options on, and accept.</>
                     : <>This customer has no email address on file, so there is nowhere to send it. Add one on the customer record first.</>}
-                  {!isDraft && ' They will see this version in place of the one they already have.'}
                 </p>
                 <div className="mt-7 flex flex-wrap items-center gap-3">
                   <button
@@ -1302,7 +1301,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
                     className="flex items-center gap-2 rounded-full bg-white px-7 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {saving ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                    {saving ? 'Sending…' : isDraft ? 'Send to customer' : 'Re-send to customer'}
+                    {saving ? 'Sending…' : 'Send to customer'}
                   </button>
                   <button
                     type="button"
@@ -2014,16 +2013,9 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
     }
   };
 
-  /**
-   * Sending goes through the customer's own view first.
-   *
-   * The old button saved and sent in one click from the top of a long editing
-   * form, which meant the last thing anyone looked at before it left was the
-   * form — not the quote. This opens what the customer will actually receive,
-   * and puts the send control past the end of it, so the quote gets read on
-   * the way out.
-   */
-  const openSendPreview = async () => {
+  // Both toolbar actions open the saved quote. Send starts at confirmation;
+  // Preview keeps the customer view available without opening confirmation.
+  const openSendPreview = async (openDelivery = false) => {
     const savedQuote = await doSave(false);
     if (!savedQuote) {
       showToast('error', 'Could not save the quote. Preview has not opened. Please try again.');
@@ -2040,7 +2032,11 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
         showToast('info', `Sending without ${pending.length} suggested accessory line${pending.length === 1 ? '' : 's'} — add them below the line items if they belong on this quote.`);
       }
     }
-    setSendPreview({...savedQuote, contactEmail:user?.email || savedQuote.contactEmail});
+    if (openDelivery && (isTestQuote(savedQuote) || savedQuote.status !== 'Draft' || savedQuote.sentAt || savedQuote.deletedAt)) {
+      showToast('error', 'Only an unsent draft can be sent from the editor.');
+      return;
+    }
+    setSendPreview({ quote: {...savedQuote, contactEmail:user?.email || savedQuote.contactEmail}, openDelivery });
   };
 
   const contentRows = quoteContentRows(form);
@@ -2094,16 +2090,17 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
       {/* Preview & send — the customer's view with the send control past its end */}
       {sendPreview && (
         <SendPreviewOverlay
-          quote={sendPreview}
-          recipient={getCustomer(sendPreview.customerId)?.email || ''}
+          quote={sendPreview.quote}
+          openDelivery={sendPreview.openDelivery}
+          recipient={getCustomer(sendPreview.quote.customerId)?.email || ''}
           ccContact={(() => {
-            const c = getCustomer(sendPreview.customerId);
+            const c = getCustomer(sendPreview.quote.customerId);
             return c?.secondaryEmail
               ? { email: c.secondaryEmail }
               : null;
           })()}
           saving={saving}
-          salesperson={sendPreview.salesperson}
+          salesperson={sendPreview.quote.salesperson}
           onSend={handleSaveAndSend}
           onClose={() => {
             setSendPreview(null);
@@ -2138,8 +2135,10 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
         <div className="quote-editor-heading"><div className="quote-editor-identity"><strong>{selectedCustomer?.name || 'New quote'}</strong>{versionPicker || <span>{quoteReference(form) || 'New draft'} · v{quoteVersion(form).revision}</span>}<span className="quote-editor-stage">{form.status || 'Draft'}</span></div><div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving changes…' : workspaceDraft.conflict ? 'Resolve conflicting edits' : errors.save ? 'Save failed' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div></div>
         {form.title && <button type="button" className="quote-editor-title" title="Edit quote title in Quote details" onClick={()=>{setOverviewTab('Customer');setQuotePanel('details');}}>{headerTitle}</button>}
         <div className="quote-editor-controls">
-        <button type="button" className="quote-primary" disabled={quoteWorkPending} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} {isTestQuote(form) ? 'Preview' : 'Preview & send'}</button>
-        <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
+        {!isTestQuote(form) && form.status === 'Draft' && !form.sentAt && !form.deletedAt &&
+          <button type="button" className="editor-tool-button" disabled={quoteWorkPending} onClick={() => openSendPreview(true)}><Send size={14} aria-hidden="true"/> Send</button>}
+        <button type="button" className="editor-tool-button" disabled={quoteWorkPending} onClick={() => openSendPreview()}><Eye size={14} aria-hidden="true"/> Preview</button>
+        <button ref={saveButtonRef} type="button" className="editor-tool-button" disabled={quoteWorkPending} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14} aria-hidden="true"/> Save</button>
         <EditorActionMenu label="Add item" icon={Plus}>
           <button type="button" onClick={addLineItem}>Priced item</button>
           <button type="button" onClick={()=>{setShowSavedItems(true);setItemLibSearch('');}}>From item library</button>
@@ -2148,7 +2147,7 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
           <button type="button" onClick={addTextItem}>Text item</button>
           <button type="button" onClick={()=>setQuotePanel('parts')}>Parts & accessories</button>
         </EditorActionMenu>
-        <button ref={attachmentButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} title="Attach a customer-facing file to this quote" onClick={()=>attachTo(null)}>
+        <button ref={attachmentButtonRef} type="button" className="editor-tool-button" disabled={quoteWorkPending} title="Attach a customer-facing file to this quote" onClick={()=>attachTo(null)}>
           {uploadingAttachment?<Loader2 size={14} className="animate-spin"/>:<Paperclip size={14}/>} {uploadingAttachment?'Attaching…':'Attach file'}
         </button>
         <EditorActionMenu label="More actions">

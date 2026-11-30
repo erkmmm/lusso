@@ -27,6 +27,7 @@ import {
 import Card from '../components/Card';
 import {EditorActionMenu} from '../components/EditorTools';
 import '../styles/quote-header.css';
+import '../styles/quote-actions.css';
 import { deliverQuote, resendQuote } from '../lib/quoteDelivery';
 import { supabase } from '../lib/supabase';
 import { xeroCreateInvoice, xeroSyncInvoice, xeroInvoiceStatusBadge } from '../lib/xero';
@@ -388,19 +389,16 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
         </div>
         <div className="quote-summary-actions">
           {editAction}
-              {!historical && !embedded && <button onClick={() => navigate(`/quotes/${quote.id}/edit`)}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-                <Edit3 size={13} /> Edit
+              {!historical && !embedded && <button type="button" onClick={() => navigate(`/quotes/${quote.id}/edit`)} className="editor-tool-button">
+                <Edit3 size={14} aria-hidden="true"/> Edit quote
               </button>}
               {!historical && quote.status === 'Draft' && (
-                <button onClick={() => setSendDialog(quote)} disabled={sending || isTestQuote(quote)}
-                  className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-white text-sm font-medium px-3 py-2 rounded-lg transition-colors">
-                  <Send size={13} /> {sending ? 'Sending…' : 'Send Quote'}
+                <button type="button" onClick={() => setSendDialog(quote)} disabled={sending || isTestQuote(quote)} className="editor-tool-button">
+                  <Send size={14} aria-hidden="true"/> {sending ? 'Sending…' : 'Send'}
                 </button>
               )}
-              <button onClick={() => window.open(publicQuoteUrl(quote, { preview: true }), '_blank')}
-                className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50">
-                <Eye size={13} /> Preview
+              <button type="button" onClick={() => window.open(publicQuoteUrl(quote, { preview: true }), '_blank')} className="editor-tool-button">
+                <Eye size={14} aria-hidden="true"/> Preview
               </button>
           <EditorActionMenu label="More actions">
             {menuActions}

@@ -32,12 +32,12 @@ function fixture({existing=false,fail=false}={}){
 test('Preview saves and confirms the online write before showing saved prices',async()=>{
  const f=fixture({existing:true});await f.preview();
  assert.deepEqual(f.events.filter(e=>['save','sync','preview','send'].includes(e[0])).map(e=>e[0]),['save','sync','preview']);
- const preview=f.events.find(e=>e[0]==='preview')[1];assert.equal(preview.contactEmail,'staff@lusso.com.au');assert.equal(preview.title,'Updated quote');assert.equal(preview.lineItems[0].price,3000);
+ const preview=f.events.find(e=>e[0]==='preview')[1].quote;assert.equal(preview.contactEmail,'staff@lusso.com.au');assert.equal(preview.title,'Updated quote');assert.equal(preview.lineItems[0].price,3000);
 });
 test('closing/reopening preview and sending a newly created quote reuse one draft',async()=>{
  const f=fixture();await f.preview();await f.preview();await f.context.doSave(true);
  assert.equal(f.events.filter(e=>e[0]==='create').length,1);assert.equal(f.quotes.size,1);
- assert.equal(f.events.find(e=>e[0]==='preview')[1].motorisationPresets.remote,42);
+ assert.equal(f.events.find(e=>e[0]==='preview')[1].quote.motorisationPresets.remote,42);
  assert.deepEqual(f.events.filter(e=>e[0]==='send'),[['send','created']]);
 });
 test('failed online save keeps a local draft and blocks both preview and delivery',async()=>{
@@ -56,7 +56,7 @@ test('preview and sending use the server-confirmed number instead of a provision
   f.quotes.set(id,{...q,quoteNumber:'QT-10001',revisionInfo:{familyId:id,reference:'QT-10001',revision:1}});
   return {errors:[]};
  };
- await f.preview();assert.equal(f.events.find(e=>e[0]==='preview')[1].quoteNumber,'QT-10001');
+ await f.preview();assert.equal(f.events.find(e=>e[0]==='preview')[1].quote.quoteNumber,'QT-10001');
  f.context.deliverQuote=async q=>{assert.equal(q.quoteNumber,'QT-10001');assert.equal(q.revisionInfo.reference,'QT-10001');return {quote:q};};
  await f.context.doSave(true);
 });
@@ -85,4 +85,23 @@ test('edits from an accepted editor are saved only to a new working revision',as
   assert.equal(id,'saved');const working={...accepted,...overrides,id:'working',status:'Draft',sentAt:null,acceptedAt:null,publicToken:'new-token',planSnapshot:null};f.quotes.set(working.id,working);return working;
  }});
  const result=await f.context.doSave(false);assert.equal(result.id,'working');assert.equal(result.title,'Updated quote');assert.equal(result.status,'Draft');assert.equal(result.publicToken,'new-token');assert.equal(JSON.stringify(f.quotes.get('saved')),before);assert.ok(!f.events.some(e=>e[0]==='send'));
+});
+
+test('editor Send saves the draft and opens confirmation without sending',async()=>{
+ const f=fixture({existing:true});await f.preview(true);
+ const state=f.events.find(e=>e[0]==='preview')[1];assert.equal(state.openDelivery,true);assert.equal(state.quote.status,'Draft');
+ assert.ok(!f.events.some(e=>e[0]==='send'));
+ const ordinary=fixture();await ordinary.preview();
+ assert.equal(ordinary.events.find(e=>e[0]==='preview')[1].openDelivery,false);
+});
+
+test('the editor cannot start confirmation for a test or already-sent record',async()=>{
+ const trial=fixture({existing:true});
+ trial.context.isTestQuote=()=>true;
+ await trial.preview(true);
+ assert.ok(!trial.events.some(e=>['preview','send'].includes(e[0])));
+ const stale=fixture({existing:true});
+ stale.context.form.sentAt='previously sent';
+ await stale.preview(true);
+ assert.ok(!stale.events.some(e=>['preview','send'].includes(e[0])));
 });
