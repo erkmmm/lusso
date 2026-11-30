@@ -26,6 +26,7 @@ import {
 } from '../../store/data';
 import { toast } from '../../components/ToastContainer';
 import SettingsCard from './SettingsCard';
+import { quoteSmsTemplateError, quoteSmsText } from '../../lib/quoteSms';
 
 const PRESET_FIELDS = [
   {
@@ -50,6 +51,13 @@ const PRESET_FIELDS = [
     group: 'Quote',
   },
   {
+    key: 'smsQuoteDelivery',
+    label: 'SMS: Quote Delivery',
+    description: 'Sent when staff confirm email + SMS on a new quote. Use {name} for the customer’s first name, {sender} for the salesperson’s first name and {link} for the quote link. Keep {link} in the message.',
+    rows: 8,
+    group: 'SMS',
+  },
+  {
     key: 'smsFollowUp',
     label: 'SMS: Follow-up',
     description: 'Use {name} as a placeholder for the customer\'s first name.',
@@ -59,7 +67,7 @@ const PRESET_FIELDS = [
   {
     key: 'smsQuoteReady',
     label: 'SMS: Quote Ready',
-    description: 'Use {name} and {link} as placeholders.',
+    description: 'Quick message for Inbox. Use {name} and {link} as placeholders.',
     rows: 3,
     group: 'SMS',
   },
@@ -432,7 +440,9 @@ function MessagePresetsSection() {
   // included — so passing it wholesale wrote a row for every preset on the
   // first edit, materialising all nine built-in defaults into the shared table
   // and freezing today's wording there permanently.
+  const smsError = editingKey === 'smsQuoteDelivery' ? quoteSmsTemplateError(draft) : '';
   const saveEdit = (key) => {
+    if (key === 'smsQuoteDelivery' && smsError) return;
     setPresets(saveMessagePresets({ [key]: draft }));
     setEditing(null);
     setSavedAt(Date.now());
@@ -483,13 +493,13 @@ function MessagePresetsSection() {
               </div>
               {editingKey !== key && (
                 <div className="flex gap-1.5 flex-shrink-0">
-                  <button onClick={() => startEdit(key)}
+                  <button aria-label={`Edit ${label}`} onClick={() => startEdit(key)}
                     className="flex items-center gap-1 text-xs text-slate-500 hover:text-amber-600 border border-slate-200 hover:border-amber-300 px-2 min-h-[36px] rounded-lg transition-colors relative before:absolute before:content-[''] before:-inset-x-1 before:-inset-y-1">
                     <Edit3 size={11} /> Edit
                   </button>
                   <button onClick={() => resetField(key)}
                     className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 border border-slate-200 px-2 min-h-[36px] rounded-lg transition-colors relative before:absolute before:content-[''] before:-inset-x-1 before:-inset-y-1"
-                    title="Reset to default">
+                    aria-label={`Reset ${label} to default`} title="Reset to default">
                     <RefreshCw size={11} />
                   </button>
                 </div>
@@ -499,14 +509,20 @@ function MessagePresetsSection() {
             {editingKey === key ? (
               <div className="space-y-2">
                 <textarea
+                  aria-label={label}
+                  aria-invalid={key === 'smsQuoteDelivery' && Boolean(smsError) || undefined}
+                  aria-describedby={key === 'smsQuoteDelivery' && smsError ? 'quote-sms-template-error' : undefined}
                   value={draft}
                   onChange={e => setDraft(e.target.value)}
                   rows={rows}
                   className="w-full px-3 py-2.5 text-sm rounded-lg border border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-y font-mono leading-relaxed"
                 />
+                {key === 'smsQuoteDelivery' && (smsError
+                  ? <p id="quote-sms-template-error" className="text-xs text-red-700" role="status">{smsError}</p>
+                  : <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"><p className="font-semibold">Example preview</p><p className="mt-1 whitespace-pre-wrap break-words">{quoteSmsText({ name: 'Alex' }, 'Jett', '[quote link]', draft)}</p></div>)}
                 <div className="flex gap-2">
-                  <button onClick={() => saveEdit(key)}
-                    className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors">
+                  <button type="button" onClick={() => saveEdit(key)} disabled={Boolean(smsError)}
+                    className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50">
                     <Save size={12} /> Save
                   </button>
                   <button onClick={cancelEdit}

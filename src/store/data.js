@@ -1,3 +1,4 @@
+import {DEFAULT_QUOTE_DELIVERY_SMS} from '../lib/quoteSms';
 import {quoteReference} from '../lib/quoteVersions';
 import {projectTitle,canAdvanceProject,hasRecordedMeasurements} from '../lib/projectLifecycle';
 import {arrangeOpenings,arrangePlan} from '../lib/planOpeningActions';
@@ -4312,6 +4313,7 @@ export const DEFAULT_MESSAGE_PRESETS = {
   quoteFollowUpIntro: `I wanted to follow up on the quote we sent you — I've included it again below so it's easy to find.\n\nNothing has changed in it, and it's still valid. If you'd like anything adjusted — a different fabric, a change to the sizes, or a revised scope — just let me know and I'll rework it for you.\n\nIf now isn't the right time, that's no problem at all. Just reply and let me know, and I'll follow up again later.`,
   smsFollowUp: `Hi {name}, just following up on the quote we sent you for your window treatments. Happy to answer any questions or make any changes. Give us a call or reply here 😊`,
   smsAppointmentReminder: `Hi {name}, this is a reminder of your appointment with Lusso tomorrow. Please let us know if you need to reschedule. See you then!`,
+  smsQuoteDelivery: DEFAULT_QUOTE_DELIVERY_SMS,
   smsQuoteReady: `Hi {name}, your quote from Lusso is ready to view. Click here to see the details: {link}`,
   smsOrderConfirmed: `Hi {name}, great news — your order has been confirmed! We'll be in touch soon with your installation date. Thanks for choosing Lusso 🎉`,
   smsInstallationBooked: `Hi {name}, your installation has been booked for {date}. Our team will arrive between {time}. Please ensure access to the property. See you then!`,

@@ -11,12 +11,33 @@ export function quoteSmsMobile(customer) {
   return '';
 }
 
-export function quoteSmsText(customer, salesperson, link) {
+export const DEFAULT_QUOTE_DELIVERY_SMS = "Hi {name}, it's {sender} from Lusso. I've emailed your Lusso quote. You can also view it here: {link}\n\nIf you have any questions, please let me know. You can reply to this text or to the quote email.\n\nThanks,\n{sender}";
+const TEAM_QUOTE_DELIVERY_SMS = "Hi {name}, this is the Lusso team. We've emailed your Lusso quote. You can also view it here: {link}\n\nIf you have any questions, please let us know. You can reply to this text or to the quote email.\n\nThanks,\nThe Lusso team";
+
+export function quoteSmsTemplateError(template) {
+  const value = typeof template === 'string' ? template.trim() : '';
+  const tokens = value.match(/\{[^{}]*\}/g) || [];
+  if (!value) return 'Enter a message or reset to the default.';
+  if (tokens.filter(token => token === '{link}').length !== 1) return 'Include {link} once so the customer can open the quote.';
+  const unknown = tokens.find(token => !['{link}', '{name}', '{sender}'].includes(token));
+  if (unknown || /[{}]/.test(value.replace(/\{(?:link|name|sender)\}/g, ''))) {
+    return 'Use only {name}, {sender} and {link} as placeholders.';
+  }
+  return '';
+}
+
+export function effectiveQuoteSmsTemplate(template) {
+  return quoteSmsTemplateError(template) ? DEFAULT_QUOTE_DELIVERY_SMS : template.trim();
+}
+
+export function quoteSmsText(customer, salesperson, link, template) {
   const first = String(customer?.name || '').trim().split(/\s+/)[0];
   const sender = String(salesperson || '').trim().split(/\s+/)[0];
   const named = sender && !/^(admin|system|staff|lusso)$/i.test(sender);
-  const introduction = named ? `it's ${sender} from Lusso. I've` : "this is the Lusso team. We've";
-  return `Hi${first ? ' ' + first : ''}, ${introduction} emailed your Lusso quote. You can also view it here: ${link}\n\nIf you have any questions, please let ${named ? 'me' : 'us'} know. You can reply to this text or to the quote email.`;
+  const copy = effectiveQuoteSmsTemplate(template);
+  const values = { name: first || 'there', sender: named ? sender : 'the Lusso team', link };
+  return (!named && copy === DEFAULT_QUOTE_DELIVERY_SMS ? TEAM_QUOTE_DELIVERY_SMS : copy)
+    .replace(/\{(name|sender|link)\}/g, (_, token) => values[token]);
 }
 
 export function quoteDeliveryNotice(result, reference) {
@@ -34,7 +55,7 @@ export function quoteSmsEndpoint(base = import.meta.env?.VITE_SUPABASE_URL) {
   return base ? `${base.replace(/\/$/, '')}/functions/v1/send-communication` : '';
 }
 
-export async function submitQuoteSms({ request, endpoint, accessToken, quote, customer, mobile, salesperson, link }) {
+export async function submitQuoteSms({ request, endpoint, accessToken, quote, customer, mobile, salesperson, link, template }) {
   if (!endpoint || !accessToken) return { status: 'skipped', reason: 'Sign in again to text the link from Inbox.' };
   try {
     const res = await request(endpoint, {
@@ -42,7 +63,7 @@ export async function submitQuoteSms({ request, endpoint, accessToken, quote, cu
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         channel: 'sms', customerId: customer.id, jobId: quote.jobId || null, to: mobile,
-        body: quoteSmsText(customer, salesperson, link),
+        body: quoteSmsText(customer, salesperson, link, template),
       }),
     });
     const data = await res.json().catch(() => null);

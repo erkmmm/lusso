@@ -50,7 +50,7 @@ export const SEARCH_ENTRIES = [
 
   // ── Message templates ──
   { section: 'messages', card: 'message-presets', label: 'Quote email & SMS presets',
-    terms: 'message preset template quote email introduction terms conditions sms follow up quote ready order confirmed appointment reminder installation booked' },
+    terms: 'message preset template quote email introduction terms conditions sms follow up quote delivery automatic quote text signature sign off quote ready order confirmed appointment reminder installation booked' },
   { section: 'messages', card: 'po-email-presets', label: 'Purchase order email presets',
     terms: 'purchase order po supplier email preset pre-written body' },
   { section: 'messages', card: 'website-auto-reply', label: 'Website lead auto-reply',

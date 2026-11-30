@@ -27,7 +27,7 @@ import {
 import { sendQuoteEmail } from './email';
 import {syncNow} from '../store/db';
 import { supabase } from './supabase';
-import { quoteSmsEndpoint, quoteSmsMobile, submitQuoteSms } from './quoteSms';
+import { effectiveQuoteSmsTemplate, quoteSmsEndpoint, quoteSmsMobile, submitQuoteSms } from './quoteSms';
 
 /**
  * Email a quote to its customer, then mark it Sent.
@@ -80,8 +80,14 @@ async function deliverQuoteOnce(quoteOrId, { user = 'Admin', delivery } = {}) {
     throw new Error('The mobile number or quote link changed. Review the recipients and confirm again.');
   }
 
+  const presets = getMessagePresets();
+  const smsTemplate = delivery?.mobile ? effectiveQuoteSmsTemplate(presets.smsQuoteDelivery) : undefined;
+  if (delivery?.mobile && delivery.smsTemplate !== undefined && delivery.smsTemplate !== smsTemplate) {
+    throw new Error('The quote text preset changed. Reopen delivery to review the new wording before sending.');
+  }
+
   // Throws on any provider failure — which is what keeps step 3 from running.
-  const result = await sendQuoteEmail(quote, customer, getMessagePresets().quoteEmailIntro);
+  const result = await sendQuoteEmail(quote, customer, presets.quoteEmailIntro);
   if (result?.contactEmail) recordQuoteContact(quote.id, result.contactEmail);
 
   const issued = sendQuote(quote.id, user);
@@ -117,6 +123,7 @@ async function deliverQuoteOnce(quoteOrId, { user = 'Admin', delivery } = {}) {
             endpoint: quoteSmsEndpoint(),
             accessToken: data?.session?.access_token,
             quote: issued, customer, mobile: delivery.mobile,
+            template: smsTemplate,
             salesperson: user === 'Admin' ? issued.salesperson : user,
             link: publicQuoteUrl(issued, { origin: window.location.origin }),
           });
