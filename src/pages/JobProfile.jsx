@@ -1,3 +1,4 @@
+import { splitWorkNotes } from '../lib/workNotes';
 import {reportingQuotes,quoteReference} from '../lib/quoteVersions';
 import {projectStatusLabel} from '../lib/projectLifecycle';
 import {useProjectNavigate} from '../contexts/ProjectWorkspaceContext';
@@ -19,7 +20,7 @@ import ConsultRecordings from '../components/ConsultRecordings';
 import { useActiveSalespeople } from '../hooks/useActiveSalespeople';
 import {
   getJob, getCustomer, getMeasureSheetsByJob, getActivityByJob,
-  getNotes, isTaskOpen,
+  getNotes,
   updateJobStatus, saveJob, JOB_STATUSES, getQuotesByJob,
   deleteQuote, deleteJob, quoteValue,
   installProgress, getPurchaseOrdersByJob, JOB_EXIT_STATUSES,
@@ -87,7 +88,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
     installProgress(measureSheets.flatMap(ms => ms.lineItems || []));
   const activity     = getActivityByJob(id);
   const quotes       = reportingQuotes(getQuotesByJob(id));
-  const openNotes    = getNotes({ jobId: id }).filter(isTaskOpen).length;
+  const openNotes    = splitWorkNotes(getNotes({jobId:id,customerId:job?.customerId}),id).open.length;
 
   const [localTab,setLocalTab]=useState('overview');
   const activeTab=controlledTab || localTab;

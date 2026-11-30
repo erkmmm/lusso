@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {parseISO} from 'date-fns';
+import {QUOTE_VIEWED_PROJECT_STATUS} from '../src/lib/projectLifecycle.js';
 const store = readFileSync(new URL('../src/store/data.js', import.meta.url), 'utf8');
 const closed = vm.runInNewContext(store.match(/export const CLOSED_JOB_STATUSES = (\[[^;]+\]);/)[1]);
 const source = readFileSync(new URL('../src/lib/dashboardOverview.js', import.meta.url), 'utf8');
 const {activeWorkStages, upcomingWork} = vm.runInNewContext(
   source.replace(/^import .+;\n/gm, '').replace(/export /g, '') + '\n({activeWorkStages,upcomingWork})',
-  {Date,parseISO,isJobOpen:job=>!!job && !closed.includes(job.status)},
+  {Date,parseISO,QUOTE_VIEWED_PROJECT_STATUS,isJobOpen:job=>!!job && !closed.includes(job.status)},
 );
 const now = new Date(2026, 10, 10, 12);
 const jobs = [{id:'visible', status:'Measure Booked'}, {id:'done',status:'Completed'}, {id:'removed',status:'Ordered',deletedAt:'yes'}];
@@ -40,4 +41,9 @@ test('installation visits deduplicate on the local calendar date and proposed vi
   assert.equal(result[1].id,'request:proposal');
   assert.equal(result[1].tentative,true);
   assert.equal(result[1].timeUnset,true);
+});
+
+test('viewed quotes stay in the With customer dashboard stage',()=>{
+ const result=activeWorkStages([{id:'viewed',status:QUOTE_VIEWED_PROJECT_STATUS}]);
+ assert.equal(result.stages.find(s=>s.key==='decision').jobs[0].id,'viewed');
 });

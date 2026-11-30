@@ -2,7 +2,7 @@ import { HeaderFilters, HeaderFilterSelect, HeaderSearch } from '../components/W
 import { DashboardViews } from '../components/WorkspaceDashboard';
 import WorkspaceList, { ListAvatar } from '../components/WorkspaceList';
 import {reportingQuotes} from '../lib/quoteVersions';
-import {projectStatusLabel} from '../lib/projectLifecycle';
+import {projectStatusLabel,projectsWithQuoteStatus,QUOTE_VIEWED_PROJECT_STATUS} from '../lib/projectLifecycle';
 import {projectReminderFilter} from '../lib/workflowOverview';
 import {PROJECT_VIEWS,matchesProjectView} from '../lib/workflowOverview';
 import {projectNextAction,projectWorkspaceUrl,isTestQuote} from '../lib/projectWorkspace';
@@ -187,7 +187,6 @@ export default function Jobs() {
   const [toast, setToast]           = useState(null);
 
   const { isAM = true, displayName = '' } = useProfile() || {};
-  const jobs      = getJobsFiltered(isAM, displayName);
   const customers = getCustomers();
   const staffList = getActiveEmployees();
   const requests=getInstallRequests(),events=getCalendarEvents();
@@ -199,6 +198,7 @@ export default function Jobs() {
   // bumps the quote's updatedAt, so a signature of (count + newest updatedAt)
   // catches edits while staying cheap enough to skip on every keystroke.
   const allProjectQuotes = getQuotes().filter(q=>!q.deletedAt && !isTestQuote(q));
+  const jobs = projectsWithQuoteStatus(getJobsFiltered(isAM, displayName), allProjectQuotes);
   const quotes = reportingQuotes(allProjectQuotes);
   const workspaceSheets=new Map(),workspaceQuotes=new Map();
   for(const sheet of getMeasureSheets()){if(sheet.deletedAt)continue;if(!workspaceSheets.has(sheet.jobId))workspaceSheets.set(sheet.jobId,[]);workspaceSheets.get(sheet.jobId).push(sheet);}
@@ -397,7 +397,7 @@ export default function Jobs() {
           </HeaderFilterSelect>
           <HeaderFilterSelect label="Status" value={status} onChange={setStatus}>
             <option value="">All statuses</option>
-            {JOB_STATUSES.map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
+            {JOB_STATUSES.flatMap(s => s === 'Awaiting Approval' ? [s, QUOTE_VIEWED_PROJECT_STATUS] : [s]).map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
           </HeaderFilterSelect>
           <HeaderFilterSelect label="Assigned staff" value={staff} onChange={setStaff}>
             <option value="">All staff</option>

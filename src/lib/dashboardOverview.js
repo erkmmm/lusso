@@ -1,10 +1,11 @@
 import { parseISO } from 'date-fns';
+import { QUOTE_VIEWED_PROJECT_STATUS } from './projectLifecycle.js';
 import { isJobOpen } from '../store/data.js';
 
 export const WORK_STAGES = [
   { key: 'measure', label: 'To measure', statuses: ['New Enquiry', 'New', 'Measure Booked'] },
   { key: 'quote', label: 'To quote', statuses: ['Measured', 'Quote Required', 'Draft quote'] },
-  { key: 'decision', label: 'With customer', statuses: ['Quoted', 'Awaiting Approval', 'Quoted — awaiting response'] },
+  { key: 'decision', label: 'With customer', statuses: ['Quoted', 'Awaiting Approval', 'Quoted — awaiting response', QUOTE_VIEWED_PROJECT_STATUS] },
   { key: 'order', label: 'To order', statuses: ['Approved'] },
   { key: 'supply', label: 'In supply', statuses: ['Ordered', 'Received'] },
   { key: 'install', label: 'Installation', statuses: ['Installation Booked', 'Installed', 'Rework'] },

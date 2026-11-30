@@ -1,6 +1,6 @@
 import {DEFAULT_QUOTE_DELIVERY_SMS} from '../lib/quoteSms';
 import {quoteReference} from '../lib/quoteVersions';
-import {projectTitle,canAdvanceProject,hasRecordedMeasurements} from '../lib/projectLifecycle';
+import {projectTitle,canAdvanceProject,hasRecordedMeasurements,QUOTE_VIEWED_PROJECT_STATUS} from '../lib/projectLifecycle';
 import {arrangeOpenings,arrangePlan} from '../lib/planOpeningActions';
 import {isTestQuote,canDeleteDraftQuote} from '../lib/projectWorkspace';
 import {quoteGst} from '../lib/quoteGst';
@@ -2014,6 +2014,7 @@ export const STATUS_COLORS = {
   'Quote Required':     'bg-yellow-100 text-yellow-700',
   'Quoted':             'bg-orange-100 text-orange-700',
   'Awaiting Approval':  'bg-amber-100 text-amber-700',
+  [QUOTE_VIEWED_PROJECT_STATUS]: 'bg-sky-100 text-sky-800',
   'Approved':           'bg-lime-100 text-lime-700',
   'Ordered':            'bg-purple-100 text-purple-700',
   'Received':           'bg-violet-100 text-violet-700',
@@ -5197,7 +5198,7 @@ export const saveTask = (task) => {
 export const addNote = ({
   text,
   jobId = null, customerId = null, quoteId = null, measureSheetId = null,
-  dueDate = null, priority = 'normal',
+  dueDate = null, kind = 'note', priority = 'normal',
   assignedTo = null, authorName = '',
   photoPaths = [],
   id = null,
@@ -5207,7 +5208,7 @@ export const addNote = ({
   const now = new Date().toISOString();
   return saveTask({
     id: id || uuidv4(),
-    kind: dueDate ? 'todo' : 'note',
+    kind: dueDate || kind === 'todo' ? 'todo' : 'note',
     title: summarise(body),
     description: body,
     jobId, customerId, quoteId, measureSheetId,
@@ -5231,11 +5232,11 @@ export const updateNoteText = (id, text) => {
   return saveTask({ ...t, title: summarise(body), description: body });
 };
 
-/** Set (or clear, with null) the due date — this is what promotes a note to a to-do. */
+/** A date promotes a note to a to-do; clearing the date keeps an existing to-do. */
 export const setNoteDueDate = (id, dueDate) => {
   const t = getTask(id);
   if (!t) return null;
-  return saveTask({ ...t, dueDate: dueDate || null, kind: dueDate ? 'todo' : 'note' });
+  return saveTask({ ...t, dueDate: dueDate || null, kind: dueDate || t.kind === 'todo' ? 'todo' : 'note' });
 };
 
 export const setNotePhotos = (id, photoPaths) => {

@@ -1,6 +1,7 @@
+import { splitWorkNotes } from '../lib/workNotes';
 import '../styles/workspace-mail.css';
 import '../styles/project-workspace.css';
-import {projectStatusLabel} from '../lib/projectLifecycle';
+import {projectStatusLabel,projectDisplayStatus,QUOTE_VIEWED_PROJECT_STATUS} from '../lib/projectLifecycle';
 import DeliveryChecklist from '../components/project/DeliveryChecklist';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {useNavigate,useParams,useSearchParams,Link} from 'react-router-dom';
@@ -8,7 +9,7 @@ import {X,User,StickyNote,MessageSquare,Files,Mic,Briefcase,ClipboardList,FileTe
 import {useAuth} from '../contexts/AuthContext';
 import {ProjectWorkspaceContext} from '../contexts/ProjectWorkspaceContext';
 import {useDataRefresh} from '../hooks/useDataRefresh';
-import {getJob,getCustomer,getMeasureSheetsByJob,getQuotesByJob,getTakeoffByJob,getPurchaseOrdersByJob,getNotes,isTaskOpen,JOB_STATUSES,updateJobStatus} from '../store/data';
+import {getJob,getCustomer,getMeasureSheetsByJob,getQuotesByJob,getTakeoffByJob,getPurchaseOrdersByJob,getNotes,JOB_STATUSES,updateJobStatus} from '../store/data';
 import {projectNextAction,projectWorkspaceUrl,PROJECT_SECTIONS} from '../lib/projectWorkspace';
 import {readQuoteSession} from '../lib/quoteSession';
 import StatusBadge from '../components/StatusBadge';
@@ -26,7 +27,7 @@ const sections=[['overview','Overview',Briefcase],['measurements','Measurements'
 const tools=[['customer','Customer',User],['notes','Notes',StickyNote],['comms','Messages',MessageSquare],['documents','Documents',Files],['consults','Consultations',Mic]];
 function rememberedWorkspaceState(state) {
  const retained={...state,panel:''};
- for(const key of ['planReturnSection','planReturnView','opening','page','place','dimension','order'])delete retained[key];
+ for(const key of ['planReturnSection','planReturnView','opening','page','place','dimension','order','noteView'])delete retained[key];
  return retained;
 }
 function readState(key){try{return rememberedWorkspaceState(JSON.parse(localStorage.getItem(key)) || {});}catch{return {};}}
@@ -52,7 +53,8 @@ function ProjectWorkspaceForJob({jobId}){
  useEffect(()=>{try{localStorage.setItem(cacheKey,JSON.stringify(rememberedWorkspaceState(state)));}catch{/* private mode */}},[cacheKey,state]);
  useEffect(()=>{if(!state.panel)return;const close=e=>{if(e.key==='Escape')go({panel:''});};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[state.panel,go]);
  if(!job || job.deletedAt)return <div className="p-6">Project not found. <Link to="/jobs" className="underline">Back to Projects</Link></div>;
- const next=projectNextAction(job,sheets,quotes),notes=getNotes({jobId}).filter(isTaskOpen).length;
+ const shownStatus=projectDisplayStatus(job,quotes);
+ const next=projectNextAction(job,sheets,quotes),notes=splitWorkNotes(getNotes({jobId,customerId}),jobId).open.length;
  const plan=getTakeoffByJob(jobId),orders=getPurchaseOrdersByJob(jobId);
  const openingPhotos=sheets.map(sheet=>({sheet,count:sheet.lineItems?.reduce((sum,line)=>sum+(line.photoPaths?.length || 0),0) || 0})).filter(entry=>entry.count);
  const reviewingNextQuote = state.section === 'quote' &&
@@ -65,7 +67,7 @@ function ProjectWorkspaceForJob({jobId}){
      <div className="project-breadcrumb"><Link to="/jobs">Projects</Link><ChevronRight size={12} aria-hidden="true"/><span>{job.jobNumber}</span></div>
      <div className="mail-header-title">
       <span className="mail-title-icon" aria-hidden="true"><Briefcase size={16}/></span>
-      <h1>{customer?.name || 'Project'}</h1><StatusBadge status={job.status}/>
+      <h1>{customer?.name || 'Project'}</h1><StatusBadge status={shownStatus}/>
      </div>
      <p className="project-site">{job.siteAddress || customer?.address || 'Address needed'}{job.assignedStaff?` · ${job.assignedStaff}`:''}</p>
     </div>
@@ -74,7 +76,7 @@ function ProjectWorkspaceForJob({jobId}){
       <summary className="mail-header-button">Actions <ChevronDown size={13} aria-hidden="true"/></summary>
       <div className="mail-filter-popover">
        <label className="workspace-filter-field p-2">Project status
-        <select value={job.status} onChange={e=>{updateJobStatus(jobId,e.target.value,'Staff');e.target.closest('details').open=false;}}>{JOB_STATUSES.map(status=><option key={status} value={status}>{projectStatusLabel(status)}</option>)}</select>
+        <select value={shownStatus} onChange={e=>{updateJobStatus(jobId,e.target.value,'Staff');e.target.closest('details').open=false;}}>{shownStatus===QUOTE_VIEWED_PROJECT_STATUS && <option disabled value={shownStatus}>Quote viewed (automatic)</option>}{JOB_STATUSES.map(status=><option key={status} value={status}>{projectStatusLabel(status)}</option>)}</select>
        </label>
       </div>
      </details>
@@ -86,7 +88,7 @@ function ProjectWorkspaceForJob({jobId}){
    </nav>
   </header>
   <div className="project-shared-tools" role="group" aria-label="Project tools">
-   {tools.map(([key,label,Icon])=><button key={key} type="button" aria-label={key==='notes' && notes>0?`Notes, ${notes} open`:label} aria-expanded={state.panel===key} onClick={()=>go({panel:state.panel===key?'':key})}><Icon size={16} aria-hidden="true"/><span className="project-label-short">{key==='consults'?'Consults':key==='documents'?'Docs':label}</span><span className="project-label-full">{label}</span>{key==='notes' && notes>0 && <span className="project-tool-count" aria-hidden="true">{notes>99?'99+':notes}</span>}</button>)}
+   {tools.map(([key,label,Icon])=><button key={key} type="button" aria-label={key==='notes' && notes>0?`Notes, ${notes} open to-dos`:label} aria-expanded={state.panel===key} onClick={()=>go({panel:state.panel===key?'':key,noteView:''})}><Icon size={16} aria-hidden="true"/><span className="project-label-short">{key==='consults'?'Consults':key==='documents'?'Docs':label}</span><span className="project-label-full">{label}</span>{key==='notes' && notes>0 && <span className="project-tool-count" aria-hidden="true">{notes>99?'99+':notes}</span>}</button>)}
   </div>
   <div className="project-reading-pane">
   <KeepProjectPanel section="overview" active={state.section==='overview'}><JobProfile embedded tab="overview" onTabChange={tab=>go({section:tab==='measures'?'measurements':tab==='quotes'?'quote':tab==='orders' || tab==='install'?'delivery':'overview',panel:['notes','comms','consults'].includes(tab)?tab:''})}/></KeepProjectPanel>

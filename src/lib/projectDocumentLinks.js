@@ -13,12 +13,14 @@ export function parseProjectDocumentLinks(text) {
   });
 }
 
+export const isProjectDocumentNote = note => Boolean(note?.jobId && !note.quoteId && !note.deletedAt &&
+  String(note.description || '').split(/\r?\n/,1)[0] === PROJECT_DOCUMENT_NOTE);
+
 export function projectDocumentLinks(notes, jobId) {
   const links = new Map();
   for (const note of notes) {
-    if (note.jobId !== jobId || note.quoteId || note.deletedAt) continue;
-    const [heading, ...body] = String(note.description || '').split(/\r?\n/);
-    if (heading !== PROJECT_DOCUMENT_NOTE) continue;
+    if (note.jobId !== jobId || !isProjectDocumentNote(note)) continue;
+    const body = String(note.description || '').split(/\r?\n/).slice(1);
     for (const link of parseProjectDocumentLinks(body.join('\n'))) {
       if (!links.has(link.url)) links.set(link.url, link);
     }

@@ -1,3 +1,4 @@
+import {splitWorkNotes} from '../lib/workNotes';
 import OpeningReorderHandle from '../components/takeoff/OpeningReorderHandle';
 import {arrangeOpenings,moveOpeningOrder} from '../lib/planOpeningActions';
 import MeasureSheetPrint from '../components/MeasureSheetPrint';
@@ -20,7 +21,7 @@ import {
   UserCheck, UserPlus, AlertTriangle, Phone, Mail,
   Maximize2, Minimize2, StickyNote, History, RotateCcw,
 } from 'lucide-react';
-import { saveMeasureSheet, getMeasureSheet, findOrCreateCustomer, getCustomer, getJob, getNotes, isTaskOpen, linkNotesToJob, getCustomers, getJobs, createJobFromMeasureSheet, getActiveProductTypes, URGENCY_LEVELS, MS_SPEC_FIELDS, isPlanEstimate, markLineCheckMeasured, markLinePlanEstimate, buildLimitsResolver, getProductDocument, sheetContentScore, getMeasureSheets, searchMatchAnywhere } from '../store/data';
+import { saveMeasureSheet, getMeasureSheet, findOrCreateCustomer, getCustomer, getJob, getNotes, linkNotesToJob, getCustomers, getJobs, createJobFromMeasureSheet, getActiveProductTypes, URGENCY_LEVELS, MS_SPEC_FIELDS, isPlanEstimate, markLineCheckMeasured, markLinePlanEstimate, buildLimitsResolver, getProductDocument, sheetContentScore, getMeasureSheets, searchMatchAnywhere } from '../store/data';
 import { evaluateLine } from '../lib/productLimits';
 import { familyMapFor, } from '../lib/optionFamilies';
 import { resolveMeasureEntry } from '../lib/measureMath';
@@ -1166,7 +1167,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
   // notesVersion) and when the drawer closes. The badge is still right the
   // instant the drawer saves one.
   const sheetNotes = useMemo(
-    () => getNotes({ measureSheetId: sheet.id }).filter(isTaskOpen).length,
+    () => { const {notes,open}=splitWorkNotes(getNotes({measureSheetId:sheet.id})); return notes.length+open.length; },
     // notesVersion is a deliberate cache-buster: notes live outside this
     // component's state, so nothing else here changes when one is written.
     // eslint-disable-next-line react-hooks/exhaustive-deps

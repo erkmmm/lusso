@@ -1,3 +1,4 @@
+import { projectsWithQuoteStatus } from '../lib/projectLifecycle';
 import ScreenLoading from '../components/ScreenLoading';
 import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { Link } from 'react-router-dom';
@@ -28,7 +29,7 @@ import {
   Globe,
 } from 'lucide-react';
 import {
-  getJobsFiltered, getCustomersFiltered,
+  getJobsFiltered, getCustomersFiltered, getQuotes,
   getQuotesFiltered, computeQuoteTotals, linePricing,
   getInstallRequests, getCalendarEvents, isStalledJob,
   getDismissedSchedulingIds, isJobOpen,
@@ -1281,8 +1282,9 @@ export default function Dashboard() {
     ...getJobsFiltered(isAM, displayName).map(j => j.assignedStaff),
     ...getQuotesFiltered(isAM, displayName).map(q => (q.salesperson || '').trim()),
   ].filter(Boolean))].sort();
-  const jobs   = salesFilter === 'all' ? getJobsFiltered(isAM, displayName)   : getJobsFiltered(false, salesFilter);
-  const reportableQuotes = reportingQuotes(getQuotesFiltered(isAM, displayName));
+  const staffQuotes = getQuotesFiltered(isAM, displayName);
+  const jobs = projectsWithQuoteStatus(salesFilter === 'all' ? getJobsFiltered(isAM, displayName) : getJobsFiltered(false, salesFilter), getQuotes());
+  const reportableQuotes = reportingQuotes(staffQuotes);
   const quotes = salesFilter === 'all' ? reportableQuotes : reportableQuotes.filter(q => q.salesperson === salesFilter);
 
   const updateLarp = (v) => { setLarpMode(v); saveLarp(v); };
