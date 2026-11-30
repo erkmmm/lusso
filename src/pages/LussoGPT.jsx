@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
-import {ArrowUp, ArrowUpRight, Briefcase, Clipboard, ClipboardCheck, FileSearch, FileText, Plus, Sparkles} from 'lucide-react';
+import {ArrowUp, ArrowUpRight, Briefcase, Clipboard, ClipboardCheck, FileSearch, FileText, Inbox, Plus, Sparkles, ListChecks} from 'lucide-react';
 import {v4 as uuidv4} from 'uuid';
 import {addActivity,createQuote,getCurtainRates,getCustomer,getJob,getJobs,getMeasureSheet,getMeasureSheetsByJob,getPricedItems,getQuote,getQuotesByJob} from '../store/data';
 import {pendingIds,syncNow} from '../store/db';
@@ -13,12 +13,18 @@ import {draftFromMeasure} from '../lib/lussoDraft';
 import {
   buildPricingHandoff, findWorkingDraft, gptLineIssues, isWorkingDraft, projectOpeningsPath, projectQuotePath, quoteSheetId, revisionChanged,
 } from '../lib/lussoGptQuote';
+import {splitLussoChatLinks} from '../lib/lussoChatLinks';
 import '../styles/lusso-gpt.css';
 
 const EXAMPLES=[
   {key:'draft', icon:FileText,title:'Prepare a draft quote',sub:'Start from the project’s saved measurements'},
   {key:'review',icon:FileSearch,title:'Check what’s missing',sub:'Find specs or decisions holding up pricing'},
   {key:'handoff',icon:Clipboard,title:'Finish supplier pricing',sub:'Copy a scoped prompt for ChatGPT'},
+];
+const WORKSPACE_PROMPTS=[
+  {key:'priorities',icon:ListChecks,title:'What should I do right now?',sub:'See today’s priorities across Lusso',prompt:'What should I do right now?'},
+  {key:'inbox',icon:Inbox,title:'What needs a reply?',sub:'Check new messages and leads',prompt:'Check Lusso for unread inbound messages and new website leads that need a reply. Give me the most important ones and link to the relevant places.'},
+  {key:'find',icon:FileSearch,title:'Find a quote or project',sub:'Search by name or reference',fill:'Find the latest update for '},
 ];
 const standard='rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 const main='rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50';
@@ -87,17 +93,18 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor}){
     setMessages([]);setTask('');setPrompt('');setError('');setProvider('');setCopy('');setManual(false);setBusy('');
     composer.current?.focus();
   }
-  async function submit(event){
-    event.preventDefault();
-    const message=prompt.trim();
+  function submit(event){event.preventDefault();void sendPrompt(prompt);}
+  async function sendPrompt(value){
+    const message=value.trim();
     if(!message || lock.current)return;
     lock.current=true; const run=++life.current;
     setPrompt('');setError('');setBusy('chat');
     setMessages(current=>[...current,{role:'user',text:message}]);scroll();
     // Quote requests open the safe, structured action; text never changes any
     // project record or acts as approval to send or to use unverified rates.
-    const localTask = /\b(quote|price|pricing|cost|estimate)\b/i.test(message) ? (/\b(missing|check|review)\b/i.test(message)?'review':/\b(finish|handoff|copy|supplier pricing)\b/i.test(message)?'handoff':'draft') : '';
-    if(localTask) setTask(localTask);
+    const explicitDraft=/\b(?:prepare|create|start|build|draft)\b.{0,30}\bquote\b/i.test(message);
+    const localTask = explicitDraft ? 'draft' : job && /\b(?:finish pricing|copy prompt|supplier pricing|handoff)\b/i.test(message)?'handoff' : job && /\b(?:what(?:’s|'s| is) missing|missing spec|check opening)\b/i.test(message)?'review':'';
+    setTask(localTask);
     try{
       const result=await askLusso({jobId:job?.id || null,sheetId:selectedSheet?.id || null,message,history:messages.slice(-8)});
       if(run!==life.current)return;
@@ -171,16 +178,16 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor}){
       {!messages.length && !task && <div className="text-center">
         <div className="lusso-gpt-mark"><Sparkles size={27} aria-hidden="true"/></div>
         <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900">What can I help with?</h1>
-        <p className="mt-3 text-sm text-slate-500">Prepare project quotes, check specifications and pick up pricing where you left off.</p>
+        <p className="mt-3 text-sm text-slate-500"> {job?'Ask about this project, review the specs or prepare a quote.':'Ask across Lusso, find a record or see what needs your attention today.'} </p>
       </div>}
       {messages.length>0 && <section className="space-y-5" aria-label="Conversation" aria-live="polite">
         {messages.map((m,i)=><div key={i} className={m.role==='user'?'lusso-gpt-message lusso-gpt-user':'lusso-gpt-message'}>
-          <span className="sr-only">{m.role==='user'?'You:':'Lusso GPT:'}</span>{m.text}
+          <span className="sr-only">{m.role==='user'?'You:':'Lusso GPT:'}</span>{m.role==='user'?m.text:splitLussoChatLinks(m.text).map((part,j)=>part.path?<Link className="font-medium text-sky-800 underline underline-offset-2" key={j} to={part.path}>{part.text}</Link>:<span key={j}>{part.text}</span>)}
         </div>)}
         {busy==='chat' && <p role="status" className="text-sm text-slate-500">Looking into that…</p>}
       </section>}
       {!task && <div className="lusso-gpt-suggestions" aria-label="Prompt suggestions">
-        {EXAMPLES.map(({key,title,sub,icon:Icon})=><button type="button" key={key} onClick={()=>turn(key)}><Icon size={19} aria-hidden="true"/><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15} aria-hidden="true" className="lusso-gpt-arrow"/></button>)}
+        {(job?EXAMPLES:WORKSPACE_PROMPTS).map(({key,title,sub,icon:Icon,prompt:example,fill})=><button type="button" key={key} disabled={!!busy} onClick={()=>{if(example)void sendPrompt(example);else if(fill){setPrompt(fill);composer.current?.focus();}else turn(key);}}><Icon size={19} aria-hidden="true"/><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15} aria-hidden="true" className="lusso-gpt-arrow"/></button>)}
       </div>}
       <section className={task?'lusso-gpt-panel':'lusso-gpt-context'} aria-label="Project context">
         {task && <div className="flex justify-between items-start gap-3"><h2 className="font-semibold text-slate-900">{EXAMPLES.find(x=>x.key===task)?.title}</h2>
@@ -189,7 +196,7 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor}){
         {job ? <div className="flex flex-wrap items-center gap-2 text-sm"><Briefcase size={16} aria-hidden="true"/><Link to={`/jobs/${job.id}`} className="font-medium underline underline-offset-2">{job.jobNumber} · {job.title}</Link><button type="button" onClick={()=>onJob('',task)} disabled={!!busy} className="text-xs text-slate-500 px-2 py-2">Change project</button></div> :
           <label className="inline-flex items-center gap-2 text-sm"><Briefcase size={16} aria-hidden="true"/><span className="sr-only">Project</span>
           <select ref={sheetSelect} className={field} value="" disabled={!!busy} onChange={e=>{if(e.target.value) onJob(e.target.value,task);}}>
-            <option value="">{jobSearch && !filteredJobs.length?'No matching project':'Choose a project'}</option>{shownJobs.map(j=><option key={j.id} value={j.id}>{j.jobNumber} · {j.title}</option>)}
+            <option value="">{jobSearch && !filteredJobs.length?'No matching project':'All Lusso · optional project filter'}</option>{shownJobs.map(j=><option key={j.id} value={j.id}>{j.jobNumber} · {j.title}</option>)}
           </select></label>}
         {task && job && <>
           {sheets.length>1 && <label className="block text-sm">Measure sheet
@@ -232,12 +239,12 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor}){
       </section>
       <form onSubmit={submit} className="lusso-gpt-composer">
         <textarea ref={composer} aria-label="Ask Lusso GPT" rows={1} maxLength={1200} value={prompt}
-          onChange={e=>setPrompt(e.target.value)} placeholder="Ask Lusso GPT"
+          onChange={e=>setPrompt(e.target.value)} placeholder={job?'Ask about this project':'Ask anything about your Lusso work'}
           onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}/>
         <button type="submit" aria-label="Send message" disabled={!prompt.trim() || !!busy}><ArrowUp size={20}/></button>
       </form>
       {error && <p role="alert" className="text-sm text-amber-800">{error}</p>}
-      <p className="text-xs text-slate-500 text-center">Staff only. Quotes stay in draft until you review and send them.{provider ? ` AI replies via ${provider}.` : ''}</p>
+      <p className="text-xs text-slate-500 text-center">Staff only · Read-only chat. Draft tools never send or order.{provider && provider!=='Lusso work queue' ? ` AI replies via ${provider}.` : ''}</p>
       <div ref={bottom}/>
     </main>
   </div>;
