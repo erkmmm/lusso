@@ -1,3 +1,4 @@
+import {hasUncheckedPlanSize} from '../lib/measureSheetSource';
 import {DEFAULT_QUOTE_DELIVERY_SMS} from '../lib/quoteSms';
 import {quoteReference} from '../lib/quoteVersions';
 import {projectTitle,canAdvanceProject,hasRecordedMeasurements,QUOTE_VIEWED_PROJECT_STATUS} from '../lib/projectLifecycle';
@@ -1651,8 +1652,8 @@ export const installProgress = (lineItems = []) => {
  * Ordering gate for a set of lines: which are still plan estimates.
  * `blocked` is what a purchase order should refuse to send.
  */
-export const orderGate = (lineItems = []) => {
-  const pending = lineItems.filter(isPlanEstimate);
+export const orderGate = (lineItems = [], sheet) => {
+  const pending = lineItems.filter(line=>isPlanEstimate(line) || hasUncheckedPlanSize(line,sheet?.measurementSource));
   return {
     pending,
     blocked: pending.length > 0,

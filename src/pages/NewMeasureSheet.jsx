@@ -21,7 +21,7 @@ import {
   UserCheck, UserPlus, AlertTriangle, Phone, Mail,
   Maximize2, Minimize2, StickyNote, History, RotateCcw,
 } from 'lucide-react';
-import { saveMeasureSheet, getMeasureSheet, findOrCreateCustomer, getCustomer, getJob, getNotes, linkNotesToJob, getCustomers, getJobs, createJobFromMeasureSheet, getActiveProductTypes, URGENCY_LEVELS, MS_SPEC_FIELDS, isPlanEstimate, markLineCheckMeasured, markLinePlanEstimate, buildLimitsResolver, getProductDocument, sheetContentScore, getMeasureSheets, searchMatchAnywhere } from '../store/data';
+import { saveMeasureSheet, getMeasureSheet, findOrCreateCustomer, getCustomer, getJob, getNotes, linkNotesToJob, getCustomers, getJobs, createJobFromMeasureSheet, getActiveProductTypes, URGENCY_LEVELS, MS_SPEC_FIELDS, orderGate, markLineCheckMeasured, markLinePlanEstimate, buildLimitsResolver, getProductDocument, sheetContentScore, getMeasureSheets, searchMatchAnywhere } from '../store/data';
 import { evaluateLine } from '../lib/productLimits';
 import { familyMapFor, } from '../lib/optionFamilies';
 import { resolveMeasureEntry } from '../lib/measureMath';
@@ -32,7 +32,7 @@ import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import ConsultRecorder from '../components/ConsultRecorder';
 import MeasureSheetTable from '../components/MeasureSheetTable';
-import { CheckMeasureBanner } from '../components/CheckMeasureControl';
+import MeasurementSourceControl from '../components/MeasurementSourceControl';
 import AddressAutocomplete from '../components/AddressAutocomplete';
 import { toast } from '../components/ToastContainer';
 import NoteDrawer from '../components/NoteDrawer';
@@ -956,11 +956,11 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
     return { ...s, lineItems: items };
   }), []);
   const confirmAllMeasured = useCallback(() => {
-    if (!window.confirm('Confirm all plan estimates on this sheet were measured on site?')) return;
-    setSheet(s => ({
-      ...s,
-      lineItems: s.lineItems.map(li => isPlanEstimate(li) ? markLineCheckMeasured(li, { by: displayName }) : li),
-    }));
+    if (!window.confirm('Confirm all flagged dimensions were measured on site? Plan revisions and incomplete openings still need review.')) return;
+    setSheet(s => {
+      const pending=new Set(orderGate(s.lineItems,s).pending);
+      return {...s,lineItems:s.lineItems.map(line=>pending.has(line) && line.measureSource!=='site' && Number(line.widthMm)>0 && Number(line.dropMm)>0 ? markLineCheckMeasured(line,{by:displayName}) : line)};
+    });
   }, [displayName]);
 
   // A new line inherits the product and specs of the one above it — see
@@ -1356,6 +1356,8 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
         <button type="button" onClick={()=>{document.activeElement?.blur();requestAnimationFrame(()=>printMeasureSheet(printDocumentRef.current?.querySelector('.print-only')));}} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50"><Printer size={15}/>Print</button>
       </div>
 
+      <MeasurementSourceControl sheet={sheet} onChange={source=>setField('measurementSource',source)} onConfirmAll={confirmAllMeasured}/>
+
       {/* Somebody else saved this sheet while it was open here. The edit on
           screen has NOT been filed — it is deliberately still unsaved, so the
           choice is the user's rather than whoever happened to type last. */}
@@ -1728,11 +1730,6 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
       >
         {openSections.items && (
           <div className="space-y-4">
-            {/* Lines scaled off a plan can't go to a supplier until someone
-                has confirmed them with a tape — say so before the sheet is
-                saved, not when the purchase order refuses to send. */}
-            <CheckMeasureBanner lineItems={sheet.lineItems} onConfirmAll={confirmAllMeasured} />
-
             {/* On a twenty-line sheet a breach on line 14 is off screen. Say it
                 once at the top, with the count. */}
             {limitErrorCount > 0 && (
@@ -1789,7 +1786,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
                   copyLineItem={copyLineItem}
                   productTypes={productTypes}
                   errors={errors}
-                  onConfirmMeasured={confirmLineMeasured}
+                  sheetSource={sheet.measurementSource} onConfirmMeasured={confirmLineMeasured}
                   onRevertToPlan={revertLineToPlan}
                 />
               </div>
@@ -1857,7 +1854,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
                   copyLineItem={copyLineItem}
                   productTypes={productTypes}
                   errors={errors}
-                  onConfirmMeasured={confirmLineMeasured}
+                  sheetSource={sheet.measurementSource} onConfirmMeasured={confirmLineMeasured}
                   onRevertToPlan={revertLineToPlan}
                 />
               </div>,
@@ -1868,7 +1865,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
               <div key={item.id} data-opening-order-id={item.id} className={`relative rounded-xl ${cardDragTarget?.id===item.id ? (cardDragTarget.after ? 'after:absolute after:inset-x-0 after:-bottom-2 after:border-b-2 after:border-amber-500' : 'before:absolute before:inset-x-0 before:-top-2 before:border-t-2 before:border-amber-500') : ''}`}>
               <MeasureSheetOpeningCard dragHandle={sheet.lineItems.length>1?<OpeningReorderHandle id={item.id} label={item.location || `item ${idx+1}`} onDrop={reorderCard} onTarget={setCardDragTarget} onNudge={direction=>{const target=sheet.lineItems[idx+direction];if(target)reorderCard(item.id,target.id,direction>0);}}/>:null} item={item} idx={idx} productTypes={productTypes} errors={errors}
                 isExpanded={expandedItems.has(item.id)} otherOpen={otherSpecsOpen.has(item.id)} cardOpen={openCards.has(item.id)}
-                nextItem={sheet.lineItems[idx + 1]} sheetId={sheet.id} lineCount={sheet.lineItems.length}
+                nextItem={sheet.lineItems[idx + 1]} sheetId={sheet.id} sheetSource={sheet.measurementSource} lineCount={sheet.lineItems.length}
                 {...{limitIssues,setLimitDocId,setLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem}} />
               </div>
             ))}</div>}

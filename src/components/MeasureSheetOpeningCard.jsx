@@ -339,7 +339,7 @@ function specSummary(item, productType) {
 }
 
 
-export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,specActions,dragHandle,showExtras=true,children}) {
+export default function MeasureSheetOpeningCard({item,idx,productTypes,errors={},isExpanded,otherOpen,cardOpen,nextItem,sheetId,sheetSource,lineCount,limitIssues={},setLimitDocId,setLineItem:writeLineItem,commitMeasure,confirmLineMeasured,revertLineToPlan,toggleCard,toggleItemExpand,toggleOtherSpecs,addAlternative,addOptionFamilies,copyLineItem,setLinePhotos,confirmDelete,setConfirmDelete,removeLineItem,openOnly,addLineItem,onMeasurePlan,specActions,dragHandle,showExtras=true,children}) {
   const [evidenceOpen,setEvidenceOpen]=useState(false);
   const evidenceRef=useRef(null);
   const openEvidence=()=>{
@@ -416,7 +416,7 @@ return (
                         phone instead of squeezing. */}
                     <div className="flex flex-wrap items-center gap-2 mt-3">
                       <CheckMeasureControl
-                        item={item}
+                        item={item} sheetSource={sheetSource}
                         onConfirm={() => confirmLineMeasured(idx)}
                         onRevert={() => revertLineToPlan(idx)}
                       />

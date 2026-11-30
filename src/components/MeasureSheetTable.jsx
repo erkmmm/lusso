@@ -124,7 +124,7 @@ function Sel({ value, onChange, options, density }) {
 const Row = memo(function Row({
   item, idx, cols, productTypes, errors, issues,
   selC1, selC2, selTop, selBottom, anchorCol, handleCol, previewC1, previewC2, active,
-  hasTakeoffLines, sheetId, canRemove, density, pinned, locW, pinRight,
+  hasTakeoffLines, sheetSource, sheetId, canRemove, density, pinned, locW, pinRight,
   setLineItem, removeLineItem, copyLineItem, setLinePhotos,
   onConfirmMeasured, onRevertToPlan, onOpenLimitDoc,
   cellRefs, onCellMouseDown, onCellFocus, onHandleDown,
@@ -282,7 +282,7 @@ const Row = memo(function Row({
       {hasTakeoffLines && (
         <td className="border-r border-b border-slate-100 align-middle" style={{ minWidth: 120 }}>
           <div className="px-1.5">
-            <CheckMeasureControl item={item} compact
+            <CheckMeasureControl item={item} sheetSource={sheetSource} compact
               onConfirm={() => onConfirmMeasured?.(idx)}
               onRevert={() => onRevertToPlan?.(idx)} />
           </div>
@@ -333,7 +333,7 @@ const Row = memo(function Row({
 });
 
 export default function MeasureSheetTable({
-  lineItems, setLineItem, removeLineItem, productTypes, errors = {},
+  lineItems, sheetSource, setLineItem, removeLineItem, productTypes, errors = {},
   onConfirmMeasured, onRevertToPlan, addLineItem, copyLineItem,
   // Spec-sheet breaches per line id — see src/lib/productLimits.js.
   limitIssues = {}, onOpenLimitDoc = null,
@@ -356,11 +356,11 @@ export default function MeasureSheetTable({
     const specCols = MS_SPEC_FIELDS.filter(f => shown.has(f.key)); // canonical order
     return {
       // Only worth a column when the sheet actually has plan-derived lines.
-      hasTakeoffLines: lineItems.some(li => li.source === 'takeoff'),
+      hasTakeoffLines: sheetSource==='plan' || lineItems.some(li => li.source === 'takeoff' || li.measureSource==='plan'),
       liningShown: shown.has('lining'),
       dropdownKeys: specCols.filter(f => f.key !== 'lining').map(f => f.key).join(','),
     };
-  }, [lineItems, productTypes]);
+  }, [lineItems, productTypes, sheetSource]);
 
   // ── Column model ────────────────────────────────────────────────────────
   // One descriptor per selectable cell, in render order. Everything the grid
@@ -842,7 +842,7 @@ export default function MeasureSheetTable({
                 issues={limitIssues[item.id]}
                 onOpenLimitDoc={onOpenLimitDoc}
                 {...rowSel(idx)}
-                hasTakeoffLines={hasTakeoffLines}
+                hasTakeoffLines={hasTakeoffLines} sheetSource={sheetSource}
                 sheetId={sheetId}
                 canRemove={rowCount > 1}
                 density={density}

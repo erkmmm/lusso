@@ -1,3 +1,4 @@
+import {MEASUREMENT_SOURCES,measureSheetSource,hasUncheckedPlanSize} from '../lib/measureSheetSource';
 import { format, parseISO } from 'date-fns';
 const fmtDateTime = dateStr => {
   try { return format(parseISO(dateStr), 'd MMM yyyy, h:mm a'); } catch { return ''; }
@@ -97,6 +98,7 @@ export default function MeasureSheetPrint({ sheet, customer, job }) {
             <tbody>
               {job?.jobNumber    && <tr><td style={{ color: '#666', paddingBottom: '3px', width: '45%' }}>Job Number</td><td style={{ fontWeight: 'bold', paddingBottom: '3px' }}>{job.jobNumber}</td></tr>}
               {sheet.measurer   && <tr><td style={{ color: '#666', paddingBottom: '3px' }}>Measurer</td><td style={{ fontWeight: 'bold', paddingBottom: '3px' }}>{sheet.measurer}</td></tr>}
+              {measureSheetSource(sheet) && <tr><td style={{ color: '#666', paddingBottom: '3px' }}>Measurement source</td><td style={{fontWeight:'bold',paddingBottom:'3px'}}>{MEASUREMENT_SOURCES[measureSheetSource(sheet)]}</td></tr>}
               {sheet.measureDate && <tr><td style={{ color: '#666', paddingBottom: '3px' }}>Measure Date</td><td style={{ fontWeight: 'bold', paddingBottom: '3px' }}>{fmt(sheet.measureDate)}</td></tr>}
               {(sheet.createdAt || sheet.updatedAt) && <tr><td style={{ color: '#666', paddingBottom: '3px' }}>Sheet Created</td><td style={{ paddingBottom: '3px' }}>{fmtDateTime(sheet.createdAt || sheet.updatedAt)}</td></tr>}
               {(sheet.updatedAt || sheet.createdAt) && <tr><td style={{ color: '#666', paddingBottom: '3px' }}>Last Edited</td><td style={{ paddingBottom: '3px' }}>{fmtDateTime(sheet.updatedAt || sheet.createdAt)}</td></tr>}
@@ -149,7 +151,7 @@ export default function MeasureSheetPrint({ sheet, customer, job }) {
         // This sheet is what gets carried on site and handed to the workroom, so
         // a dimension that was only ever scaled off a plan has to say so here —
         // it's the one place someone might otherwise order straight from it.
-        const planEstimate = item.source === 'takeoff' && item.measureSource !== 'site';
+        const planEstimate = ((item.source === 'takeoff' || item.measureSource === 'plan') && item.measureSource !== 'site') || hasUncheckedPlanSize(item,sheet.measurementSource);
 
         return (
           <div key={item.id || i} style={{ border: '1px solid #ddd', borderRadius: '4px', marginBottom: '8px', breakInside: 'avoid', pageBreakInside: 'avoid' }}>

@@ -139,7 +139,7 @@ export default function PurchaseOrder() {
   // scaled off a plan is an estimate, so ordering against one is how a whole
   // job becomes scrap. The gate covers only the curtains ON THIS ORDER, and it
   // can be overridden — but only deliberately, and the override is logged.
-  const gate = orderGate(curtains);
+  const gate = orderGate(curtains,sheet);
   const [gateOverride, setGateOverride] = useState(false);
   const blocked = gate.blocked && !gateOverride;
 
