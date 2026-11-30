@@ -14,6 +14,8 @@ import {projectNextAction,projectWorkspaceUrl,PROJECT_SECTIONS} from '../lib/pro
 import {readQuoteSession} from '../lib/quoteSession';
 import StatusBadge from '../components/StatusBadge';
 import JobProfile from './JobProfile';
+import ProjectBrief from '../components/project/ProjectBrief';
+import ProjectBriefDetails from '../components/project/ProjectBriefDetails';
 import PurchaseOrder from './PurchaseOrder';
 import PurchaseOrderView from './PurchaseOrderView';
 import ProjectMeasurements from '../components/project/ProjectMeasurements';
@@ -54,7 +56,7 @@ function ProjectWorkspaceForJob({jobId}){
  useEffect(()=>{if(!state.panel)return;const close=e=>{if(e.key==='Escape')go({panel:''});};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[state.panel,go]);
  if(!job || job.deletedAt)return <div className="p-6">Project not found. <Link to="/jobs" className="underline">Back to Projects</Link></div>;
  const shownStatus=projectDisplayStatus(job,quotes);
- const next=projectNextAction(job,sheets,quotes),notes=splitWorkNotes(getNotes({jobId,customerId}),jobId).open.length;
+ const next=projectNextAction(job,sheets,quotes),openTasks=splitWorkNotes(getNotes({jobId,customerId}),jobId).open,notes=openTasks.length;
  const plan=getTakeoffByJob(jobId),orders=getPurchaseOrdersByJob(jobId);
  const openingPhotos=sheets.map(sheet=>({sheet,count:sheet.lineItems?.reduce((sum,line)=>sum+(line.photoPaths?.length || 0),0) || 0})).filter(entry=>entry.count);
  const reviewingNextQuote = state.section === 'quote' &&
@@ -80,7 +82,7 @@ function ProjectWorkspaceForJob({jobId}){
        </label>
       </div>
      </details>
-     {!reviewingNextQuote && <button type="button" onClick={openNext} className="mail-header-button project-next-action">{next.label}<ChevronRight size={14} aria-hidden="true"/></button>}
+     {state.section!=='overview' && !reviewingNextQuote && <button type="button" onClick={openNext} className="mail-header-button project-next-action">{next.label}<ChevronRight size={14} aria-hidden="true"/></button>}
     </div>
    </div>
    <nav aria-label="Project sections" className="project-section-tabs">
@@ -91,15 +93,15 @@ function ProjectWorkspaceForJob({jobId}){
    {tools.map(([key,label,Icon])=><button key={key} type="button" aria-label={key==='notes' && notes>0?`Notes, ${notes} open to-dos`:label} aria-expanded={state.panel===key} onClick={()=>go({panel:state.panel===key?'':key,noteView:''})}><Icon size={16} aria-hidden="true"/><span className="project-label-short">{key==='consults'?'Consults':key==='documents'?'Docs':label}</span><span className="project-label-full">{label}</span>{key==='notes' && notes>0 && <span className="project-tool-count" aria-hidden="true">{notes>99?'99+':notes}</span>}</button>)}
   </div>
   <div className="project-reading-pane">
-  <KeepProjectPanel section="overview" active={state.section==='overview'}><JobProfile embedded tab="overview" onTabChange={tab=>go({section:tab==='measures'?'measurements':tab==='quotes'?'quote':tab==='orders' || tab==='install'?'delivery':'overview',panel:['notes','comms','consults'].includes(tab)?tab:''})}/></KeepProjectPanel>
+  <KeepProjectPanel section="overview" active={state.section==='overview'}><ProjectBrief job={job} quotes={quotes} sheets={sheets} orders={orders} tasks={openTasks} go={go} active={state.section==='overview'}/></KeepProjectPanel>
   <KeepProjectPanel section="measurements" active={state.section==='measurements'}><ProjectMeasurements job={job} sheets={sheets} state={state} go={go}/></KeepProjectPanel>
   <KeepProjectPanel section="quote" active={state.section==='quote'}><ProjectQuotes job={job} quotes={quotes} state={state} go={go} attachmentFocus={attachmentFocus} onAttachmentFocused={clearAttachmentFocus}/></KeepProjectPanel>
   <KeepProjectPanel section="delivery" active={state.section==='delivery'}><div className="project-embedded space-y-4"><DeliveryChecklist job={job} quotes={quotes} sheets={sheets} orders={orders} activeView={state.delivery} go={go}/>{state.order==='new' && state.sheet?<ProjectScope params={{id:state.sheet}}><PurchaseOrder key={`${state.sheet}:${state.po || 'new'}`}/></ProjectScope>:state.order?<ProjectScope params={{id:state.order}}><PurchaseOrderView active={state.section==='delivery'}/></ProjectScope>:<JobProfile embedded tab={state.delivery==='install'?'install':'orders'} onTabChange={tab=>go({section:tab==='measures'?'measurements':'delivery',delivery:tab==='install'?'install':'orders'})}/>}</div></KeepProjectPanel>
   </div>
-  {state.panel && <div className="fixed inset-0 z-[80] bg-slate-900/30" onClick={()=>go({panel:''})}><aside role="dialog" aria-modal="true" aria-label={tools.find(t=>t[0]===state.panel)?.[1] || 'Project details'} onClick={e=>e.stopPropagation()} className="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-white shadow-xl overflow-y-auto project-tool-drawer">{state.panel==='documents'?<ProjectDocuments jobId={jobId} quotes={quotes} selectedQuoteId={state.quote} plan={plan} openingPhotos={openingPhotos}
+  {state.panel && <div className="fixed inset-0 z-[80] bg-slate-900/30" onClick={()=>go({panel:''})}><aside role="dialog" aria-modal="true" aria-label={(state.panel==='details'?'Project details':tools.find(t=>t[0]===state.panel)?.[1]) || 'Project details'} onClick={e=>e.stopPropagation()} className="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-white shadow-xl overflow-y-auto project-tool-drawer">{state.panel==='documents'?<ProjectDocuments jobId={jobId} quotes={quotes} selectedQuoteId={state.quote} plan={plan} openingPhotos={openingPhotos}
     onClose={()=>go({panel:''})}
     onAttach={openDraftAttachment}
     onOpenPlan={()=>go({panel:'',section:'measurements',view:'plan',planReturnSection:'measurements',planReturnView:state.view==='table'?'table':'cards',page:'',opening:''})}
-    onOpenPhotos={sheet=>go({panel:'',section:'measurements',view:'cards',sheet})}/>:<><div className="project-drawer-header mail-workspace-header"><h2>{tools.find(t=>t[0]===state.panel)?.[1]}</h2><button type="button" className="mail-header-button" aria-label="Close project panel" onClick={()=>go({panel:''})}><X size={17} aria-hidden="true"/></button></div><div className="project-drawer-body">{state.panel==='customer'?<ProjectCustomerPanel customer={customer} job={job}/>:<JobProfile key={state.panel} embedded tab={state.panel} onTabChange={tab=>go({panel:tab})}/>}</div></>}</aside></div>}
+    onOpenPhotos={sheet=>go({panel:'',section:'measurements',view:'cards',sheet})}/>:<><div className="project-drawer-header mail-workspace-header"><h2>{(state.panel==='details'?'Project details':tools.find(t=>t[0]===state.panel)?.[1])}</h2><button type="button" className="mail-header-button" aria-label="Close project panel" onClick={()=>go({panel:''})}><X size={17} aria-hidden="true"/></button></div><div className="project-drawer-body">{state.panel==='customer'?<ProjectCustomerPanel customer={customer} job={job}/>:state.panel==='details'?<ProjectBriefDetails job={job}/>:<JobProfile key={state.panel} embedded tab={state.panel} onTabChange={tab=>go({panel:tab})}/>}</div></>}</aside></div>}
  </div></ProjectWorkspaceContext.Provider>;
 }

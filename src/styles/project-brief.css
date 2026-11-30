@@ -1,0 +1,26 @@
+.project-brief { display:grid;gap:12px;width:100%; }
+.brief-next,.brief-section { border:1px solid var(--border,#dce4ec);border-radius:12px;background:var(--card,#fff);min-width:0; }
+.brief-next { display:flex;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px;flex-wrap:wrap; }
+.brief-next-main { display:flex;align-items:center;gap:11px;flex:1 1 200px;min-width:0; }
+.brief-next-icon { display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:10px;background:var(--muted,#f2f5f8);color:var(--primary,#79533e); }
+.brief-next h2 { font-size:1.05rem;font-weight:680;line-height:1.25;text-wrap:pretty; }
+.brief-kicker { font-size:11px;font-weight:650;color:var(--muted-foreground,#536477); }
+.brief-secondary,.brief-time { font-size:12px;color:var(--muted-foreground,#536477); }
+.brief-section h2 { display:flex;align-items:center;gap:7px;padding:10px 12px;font-size:14px;font-weight:650; }
+.brief-section h2 svg { color:var(--primary,#79533e); }
+.brief-row { display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;gap:8px;min-height:48px;padding:7px 12px; }
+.brief-row>svg,.brief-row>.lusso-row-icon { flex:none; }
+.brief-row-text { flex:1;min-width:0;font-size:13px; }
+.brief-row-detail { display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.brief-time { flex:none;font-size:11px; }
+.brief-details { min-height:44px;width:fit-content;display:inline-flex;align-items:center;gap:6px;color:var(--muted-foreground,#536477);font-size:12px;font-weight:600;text-align:left;padding:0 4px; }
+.brief-details:hover { color:var(--foreground,#172839); }
+.brief-details:focus-visible,.brief-row:focus-visible { outline:2px solid var(--ring,#79533e);outline-offset:-2px; }
+@media(max-width:480px) {
+  .project-brief { gap:9px; }
+  .brief-next { padding:10px;gap:7px; }
+  .brief-next-main { flex-basis:155px;gap:8px; }
+  .brief-next-icon { width:32px;height:32px; }
+  .brief-next h2 { font-size:.96rem; }
+  .brief-row { gap:6px;padding-inline:8px; }
+}
