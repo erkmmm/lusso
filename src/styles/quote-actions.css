@@ -1,14 +1,16 @@
 /* Match the command surface across staff review and edit, without styling
    the customer-facing quote or controls inside the action menus. */
-:is(.quote-editor-controls,.quote-summary-actions) {
+:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) {
   --editor-surface:var(--card,#fff);
   --editor-ink:var(--foreground,#172839);
   --editor-border:var(--border,#dce4ec);
   --editor-soft:var(--muted,var(--workspace-pale,#f6f7f8));
 }
-:is(.quote-editor-controls,.quote-summary-actions) > .editor-tool-button,
-:is(.quote-editor-controls,.quote-summary-actions) > .editor-action-menu > .editor-tool-button,
-.quote-editor-controls > .editor-item-jump > select {
+:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-tool-button,
+:is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-action-menu > .editor-tool-button,
+.quote-editor-controls > .editor-item-jump > select,
+.measure-header-actions .project-sheet-picker,
+.measure-header-actions .project-measure-print > .editor-tool-button {
   min-height:40px;
   border-radius:8px;
   padding-block:8px;
@@ -16,10 +18,13 @@
   font-weight:600;
 }
 @media (max-width:700px), (pointer:coarse) {
-  :is(.quote-editor-controls,.quote-summary-actions) > .editor-tool-button,
-  :is(.quote-editor-controls,.quote-summary-actions) > .editor-action-menu > .editor-tool-button,
-  .quote-editor-controls > .editor-item-jump > select { min-height:44px; }
+  :is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-tool-button,
+  :is(.quote-editor-controls,.quote-summary-actions,.measure-header-actions) > .editor-action-menu > .editor-tool-button,
+  .quote-editor-controls > .editor-item-jump > select,
+  .measure-header-actions .project-sheet-picker,
+  .measure-header-actions .project-measure-print > .editor-tool-button { min-height:44px; }
 }
 @media (pointer:coarse) {
-  .quote-editor-controls > .editor-item-jump > select { font-size:16px; }
+  .quote-editor-controls > .editor-item-jump > select,
+  .measure-header-actions .project-sheet-picker { font-size:16px; }
 }

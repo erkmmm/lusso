@@ -483,7 +483,7 @@ const clearDraftPin = (customerId, jobId) => {
  * handing this component a STALE match when navigating between the new and edit
  * routes, which made an existing sheet render as one blank line.
  */
-export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch = undefined,embedded=false,layout:workspaceLayout,onSubmitted }) {
+export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch = undefined,headerSlots=null,embedded=false,layout:workspaceLayout,onSubmitted }) {
   const { id: paramId }  = useProjectParams();
   const [searchParamsHook] = useProjectSearchParams();
   const id = routeSheetId !== undefined ? routeSheetId : paramId;
@@ -1347,17 +1347,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
   const lastLine    = sheet.lineItems[sheet.lineItems.length - 1];
   const lastLineHasSpecs = !!lastLine?.productTypeId || !!lastLine?.productNameSnapshot;
 
-  return (
-    <div ref={editorRef} className={embedded?'measure-editor space-y-5 pb-28':'measure-editor p-4 sm:p-6 max-w-4xl mx-auto space-y-5 pb-40 lg:pb-24'}>
-
-      <div ref={printDocumentRef} style={{display:'none'}} aria-hidden="true"><MeasureSheetPrint sheet={sheet} customer={lockedCustomer || selectedCustomer || {name:sheet.customerName,phone:sheet.phone,email:sheet.email}} job={getJob(sheet.jobId) || prelinkedJob}/></div>
-      {/* Header */}
-      <div className={`flex items-center gap-3 ${embedded ? 'project-view-toolbar' : ''}`}>
-        <div className="flex-1">
-          <h1 className="text-xl font-bold text-slate-900">
-            {embedded?'Openings & measurements':isEdit ? 'Edit Measure Sheet' : prelinkedCustomer ? `New Measure Sheet — ${prelinkedCustomer.name}` : 'New Measure Sheet'}
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
+  const headerStatus = <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
             <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${sheet.status === 'Submitted' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
               {sheet.status}
             </span>
@@ -1368,10 +1358,25 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
               title={`Check before ordering: ${checkGate.labels.slice(0,4).join(', ')}`}>
               <AlertTriangle size={12} aria-hidden="true"/> {checkGate.count} {checkGate.count===1?'site check':'site checks'}
             </button>}
-          </div>
+          </div>;
+  const printButton = <button type="button" onClick={()=>{document.activeElement?.blur();requestAnimationFrame(()=>printMeasureSheet(printDocumentRef.current?.querySelector('.print-only')));}} className="editor-tool-button"><Printer size={14} aria-hidden="true"/> Print</button>;
+
+  return (
+    <div ref={editorRef} className={embedded?'measure-editor space-y-5 pb-28':'measure-editor p-4 sm:p-6 max-w-4xl mx-auto space-y-5 pb-40 lg:pb-24'}>
+
+      <div ref={printDocumentRef} style={{display:'none'}} aria-hidden="true"><MeasureSheetPrint sheet={sheet} customer={lockedCustomer || selectedCustomer || {name:sheet.customerName,phone:sheet.phone,email:sheet.email}} job={getJob(sheet.jobId) || prelinkedJob}/></div>
+      {/* The embedded editor owns the live draft and print snapshot, while the
+          project header owns their position. Keep standalone editing intact. */}
+      {embedded ? <>
+        {headerSlots?.statusHost && createPortal(headerStatus,headerSlots.statusHost)}
+        {headerSlots?.printHost && createPortal(printButton,headerSlots.printHost)}
+      </> : <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-slate-900">{isEdit?'Edit Measure Sheet':prelinkedCustomer?`New Measure Sheet — ${prelinkedCustomer.name}`:'New Measure Sheet'}</h1>
+          {headerStatus}
         </div>
-        <button type="button" onClick={()=>{document.activeElement?.blur();requestAnimationFrame(()=>printMeasureSheet(printDocumentRef.current?.querySelector('.print-only')));}} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50"><Printer size={15}/>Print</button>
-      </div>
+        {printButton}
+      </div>}
 
       {/* Somebody else saved this sheet while it was open here. The edit on
           screen has NOT been filed — it is deliberately still unsaved, so the
@@ -1933,10 +1938,10 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
           </p>
         )}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="min-w-0"><SaveState dirty={dirty} error={saveError} savedAt={savedAt}/><p className="text-[10px] text-slate-400 mt-1">Saves automatically · Ctrl/Cmd+S to save now</p></div>
+          <div className="min-w-0">{!embedded && <SaveState dirty={dirty} error={saveError} savedAt={savedAt}/>}<p className="text-[10px] text-slate-400 mt-1">Saves automatically · Ctrl/Cmd+S to save now</p></div>
           <div className="flex items-center gap-2 ml-auto">
-            {(!isEdit || sheet.status==='Draft') && <button onClick={handleSubmit} disabled={submitting || !!conflict} title="Mark this draft as measured after checking required fields" className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-600 disabled:opacity-50">{submitting?'Finishing…':prelinkedJobId || isEdit?'Finish measuring':'Finish & create project'}</button>}
-            <button ref={saveButtonRef} onClick={handleSaveDraft} disabled={submitting || !!conflict} title="Save measurements (Ctrl/Cmd+S)" className="flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Save size={15}/>Save now</button>
+            {(!isEdit || sheet.status==='Draft') && <button onClick={handleSubmit} disabled={submitting || !!conflict} title="Mark this draft as measured after checking required fields" className="editor-tool-button">{submitting?'Finishing…':prelinkedJobId || isEdit?'Finish measuring':'Finish & create project'}</button>}
+            <button ref={saveButtonRef} onClick={handleSaveDraft} disabled={submitting || !!conflict} title="Save measurements (Ctrl/Cmd+S)" className="editor-tool-button"><Save size={15}/>Save now</button>
           </div>
         </div>
       </StickyActionBar>
