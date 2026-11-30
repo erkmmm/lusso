@@ -593,6 +593,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
 
 
   const printDocumentRef = useRef(null);
+  const measureDetailsRef = useRef(null);
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [savedAt,setSavedAt]=useState(()=>{const stored=getMeasureSheet(sheet.id);const time=Date.parse(stored?.updatedAt || stored?.createdAt || '');return Number.isFinite(time)?new Date(time):null;});
@@ -1331,6 +1332,16 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
   }
 
   const MeasureDetails=embedded?'details':Card;
+  const checkGate=orderGate(sheet.lineItems,sheet);
+  const sourceField=<MeasurementSourceControl sheet={sheet} pending={checkGate.pending} onChange={source=>setField('measurementSource',source)} onConfirmAll={confirmAllMeasured}/>;
+  const showMeasureDetails=()=>{
+    if (prelinkedJob && embedded && measureDetailsRef.current) measureDetailsRef.current.open=true;
+    else if (!prelinkedJob) setOpenSections(current=>({...current,job:true}));
+    requestAnimationFrame(()=>{
+      const select=editorRef.current?.querySelector('select[data-measure-source]');
+      select?.focus();
+    });
+  };
   const hasErrors   = Object.keys(errors).length > 0;
   const highDuplicate = duplicates.some(d => d.confidence === 'high');
   const lastLine    = sheet.lineItems[sheet.lineItems.length - 1];
@@ -1346,17 +1357,21 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
           <h1 className="text-xl font-bold text-slate-900">
             {embedded?'Openings & measurements':isEdit ? 'Edit Measure Sheet' : prelinkedCustomer ? `New Measure Sheet — ${prelinkedCustomer.name}` : 'New Measure Sheet'}
           </h1>
-          <div className="flex items-center gap-3 mt-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
             <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${sheet.status === 'Submitted' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
               {sheet.status}
             </span>
             <SaveState dirty={dirty} error={saveError} savedAt={savedAt} />
+            {checkGate.blocked && <button type="button" onClick={showMeasureDetails}
+              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-800"
+              aria-label={`${checkGate.count} ${checkGate.count===1?'opening needs':'openings need'} a site check before ordering. Open measure details.`}
+              title={`Check before ordering: ${checkGate.labels.slice(0,4).join(', ')}`}>
+              <AlertTriangle size={12} aria-hidden="true"/> {checkGate.count} {checkGate.count===1?'site check':'site checks'}
+            </button>}
           </div>
         </div>
         <button type="button" onClick={()=>{document.activeElement?.blur();requestAnimationFrame(()=>printMeasureSheet(printDocumentRef.current?.querySelector('.print-only')));}} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50"><Printer size={15}/>Print</button>
       </div>
-
-      <MeasurementSourceControl sheet={sheet} onChange={source=>setField('measurementSource',source)} onConfirmAll={confirmAllMeasured}/>
 
       {/* Somebody else saved this sheet while it was open here. The edit on
           screen has NOT been filed — it is deliberately still unsaved, so the
@@ -1647,8 +1662,8 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
       {/* ── SECTION 2: Job Details ──────────────────────────────────────────── */}
       {prelinkedJob ? (
         /* Coming from a Job Workspace — show locked job summary + only measure-specific fields */
-        <MeasureDetails open={embedded && errors.measurer?true:undefined} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {embedded && <summary className="cursor-pointer px-5 py-3 text-sm font-medium">Measure visit details</summary>}
+        <MeasureDetails {...(embedded?{ref:measureDetailsRef}:{})} open={embedded && errors.measurer?true:undefined} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {embedded && <summary className="cursor-pointer px-5 py-3 text-sm font-medium">Measure details</summary>}
           {/* Locked job info banner */}
           <div className="px-5 py-3 bg-teal-900/30 border-b border-teal-700/30 flex items-center gap-2">
             <Briefcase size={14} className="text-teal-400 flex-shrink-0" />
@@ -1673,6 +1688,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
                 ))}
               </select>
             </FormField>
+            {sourceField}
             <FormField label="Internal Notes" className="sm:col-span-2">
               <textarea value={sheet.internalNotes} onChange={e => setField('internalNotes', e.target.value)}
                 rows={2} placeholder="Notes for this measure visit…" className={inputCls() + ' resize-none'} />
@@ -1701,6 +1717,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
                 ))}
               </select>
             </FormField>
+            {sourceField}
             <FormField label="Access Instructions" className="sm:col-span-2">
               <input value={sheet.accessInstructions} onChange={e => setField('accessInstructions', e.target.value)}
                 placeholder="Key location, gate codes, contact on arrival…" className={inputCls()} />
