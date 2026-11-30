@@ -1222,28 +1222,32 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
             <span>Check before sending — {needs}</span>
           </div>
         )}
-        <AutoTextarea
-          value={reply}
-          onChange={e => { setReply(e.target.value); if (needs) setNeeds(''); }}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-          placeholder={canSend ? `Reply via ${channel === 'sms' ? 'SMS' : 'email'}…` : 'No contact info available'}
-          disabled={!canSend}
-          className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:bg-slate-50 disabled:text-slate-400"
-        />
-        <div className="flex justify-end gap-2">
-          <button onClick={suggestReply}
-            disabled={!canSend || suggesting || sending || !canSuggest}
-            title={!canSuggest
-              ? 'This thread is not linked to a customer yet'
-              : (reply.trim() ? 'Draft a reply covering what you have typed' : 'Draft a reply')}
-            aria-label="Suggest a reply"
-            className="w-10 h-10 flex items-center justify-center border border-slate-200 text-slate-500 hover:text-violet-500 hover:border-violet-300 disabled:opacity-40 rounded-xl transition-colors flex-shrink-0">
-            {suggesting ? <Loader size={16} className="animate-spin" /> : <Sparkles size={16} />}
-          </button>
-          <button onClick={handleSend} disabled={!reply.trim() || !canSend || sending}
-            className="w-10 h-10 flex items-center justify-center bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-white rounded-xl transition-colors flex-shrink-0">
-            {sending ? <Loader size={16} className="animate-spin" /> : <Send size={16} />}
-          </button>
+        <div className={channel === 'sms' ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-1' : 'grid min-w-0 gap-2'}>
+          <AutoTextarea
+            value={reply}
+            onChange={e => { setReply(e.target.value); if (needs) setNeeds(''); }}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+            aria-label={channel === 'sms' ? 'SMS reply' : 'Email reply'}
+            placeholder={canSend ? (channel === 'sms' ? 'Reply via SMS…' : 'Reply via email…') : 'No contact info available'}
+            disabled={!canSend}
+            className="block min-h-11 w-full min-w-0 border border-slate-200 rounded-xl px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:bg-slate-50 disabled:text-slate-400"
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={suggestReply}
+              disabled={!canSend || suggesting || sending || !canSuggest}
+              title={!canSuggest
+                ? 'This thread is not linked to a customer yet'
+                : (reply.trim() ? 'Draft a reply covering what you have typed' : 'Draft a reply')}
+              aria-label="Suggest a reply"
+              className="w-11 h-11 sm:w-10 sm:h-10 flex items-center justify-center border border-slate-200 text-slate-500 hover:text-violet-500 hover:border-violet-300 disabled:opacity-40 rounded-xl transition-colors flex-shrink-0">
+              {suggesting ? <Loader size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            </button>
+            <button type="button" onClick={handleSend} disabled={!reply.trim() || !canSend || sending}
+              aria-label={channel === 'sms' ? 'Send SMS' : 'Send email'}
+              className="w-11 h-11 sm:w-10 sm:h-10 flex items-center justify-center bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-white rounded-xl transition-colors flex-shrink-0">
+              {sending ? <Loader size={16} className="animate-spin" /> : <Send size={16} />}
+            </button>
+          </div>
         </div>
       </div>
     </div>
