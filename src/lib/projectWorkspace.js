@@ -63,7 +63,7 @@ export function mapProjectDestination(jobId,to){
  if((match=p.match(/^\/quotes\/([^/]+)(\/edit)?$/)))return projectWorkspaceUrl(jobId,{section:'quote',quote:match[1],mode:match[2]?'edit':'review'});
  if(p==='/measure-sheets/import')return projectWorkspaceUrl(jobId,{section:'measurements',view:'import'});
  if(p==='/measure-sheets/new')return projectWorkspaceUrl(jobId,{section:'measurements',sheet:'new',view:'cards'});
- if((match=p.match(/^\/measure-sheets\/([^/]+)(?:\/(edit|openings|purchase-order))?$/))){if(['new','import','recover'].includes(match[1]))return to;return projectWorkspaceUrl(jobId,match[2]==='purchase-order'?{section:'delivery',order:'new',sheet:match[1]}:{section:'measurements',sheet:match[1],view:'cards'});}
+ if((match=p.match(/^\/measure-sheets\/([^/]+)(?:\/(edit|openings|purchase-order))?$/))){if(['new','import','recover'].includes(match[1]))return to;return projectWorkspaceUrl(jobId,match[2]==='purchase-order'?{section:'delivery',delivery:'orders',order:'new',sheet:match[1],po:u.searchParams.get('po')}:{section:'measurements',sheet:match[1],view:'cards'});}
  if((match=p.match(/^\/purchase-orders\/([^/]+)$/)))return projectWorkspaceUrl(jobId,{section:'delivery',order:match[1]});
  return to;
 }

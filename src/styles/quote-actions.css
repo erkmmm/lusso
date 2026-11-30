@@ -45,6 +45,7 @@
 @media (max-width:700px) {
   .record-toolbar { padding:10px; }
   .record-toolbar-identity { flex-basis:100%; }
+  .opening-workspace-heading .record-toolbar-identity { flex-basis:140px; }
   .record-command-actions > .editor-tool-button,.record-command-actions > .editor-action-menu > .editor-tool-button { padding-inline:8px;font-size:12px; }
 }
 /* Standalone headers can be narrower than the device, e.g. inside the project pane. */

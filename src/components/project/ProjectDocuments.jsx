@@ -6,6 +6,7 @@ import {quoteDocUrl} from '../../lib/quoteDocs';
 import {addNote,getNotes} from '../../store/data';
 import {syncNow} from '../../store/db';
 import {useProfile} from '../../contexts/UserProfileContext';
+import '../../styles/editor-tools.css';
 import '../../styles/quote-actions.css';
 import {PROJECT_DOCUMENT_NOTE,parseProjectDocumentLinks,projectDocumentLinks} from '../../lib/projectDocumentLinks';
 

@@ -15,6 +15,12 @@ test('old editors return to the same project, while customer preview links stay 
  assert.equal(mapProjectDestination('j','/jobs/other'),'/jobs/other');
  const plan=new URL(mapProjectDestination('j','/jobs/j/takeoff?page=4&opening=a'),'https://example.com');assert.equal(plan.searchParams.get('page'),'4');assert.equal(plan.searchParams.get('opening'),'a');
 });
+test('editing a saved supplier order keeps its reference and sheet in the project route',()=>{
+ const reopen=new URL(mapProjectDestination('j','/measure-sheets/s/purchase-order?po=order-6'),'https://example.com');
+ assert.deepEqual(Object.fromEntries(reopen.searchParams),{section:'delivery',delivery:'orders',order:'new',sheet:'s',po:'order-6'});
+ const fresh=new URL(mapProjectDestination('j','/measure-sheets/s/purchase-order'),'https://example.com');
+ assert.equal(fresh.searchParams.has('po'),false);
+});
 test('returning from an order explicitly clears the selected order without changing projects',()=>{
  const url=new URL(mapProjectDestination('j','/jobs/j?section=delivery&order='),'https://example.com');
  assert.equal(url.pathname,'/jobs/j');

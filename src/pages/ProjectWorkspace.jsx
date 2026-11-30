@@ -27,7 +27,7 @@ const sections=[['overview','Overview',Briefcase],['measurements','Measurements'
 const tools=[['customer','Customer',User],['notes','Notes',StickyNote],['comms','Messages',MessageSquare],['documents','Documents',Files],['consults','Consultations',Mic]];
 function rememberedWorkspaceState(state) {
  const retained={...state,panel:''};
- for(const key of ['planReturnSection','planReturnView','opening','page','place','dimension','order','noteView'])delete retained[key];
+ for(const key of ['planReturnSection','planReturnView','opening','page','place','dimension','order','po','noteView'])delete retained[key];
  return retained;
 }
 function readState(key){try{return rememberedWorkspaceState(JSON.parse(localStorage.getItem(key)) || {});}catch{return {};}}
@@ -94,7 +94,7 @@ function ProjectWorkspaceForJob({jobId}){
   <KeepProjectPanel section="overview" active={state.section==='overview'}><JobProfile embedded tab="overview" onTabChange={tab=>go({section:tab==='measures'?'measurements':tab==='quotes'?'quote':tab==='orders' || tab==='install'?'delivery':'overview',panel:['notes','comms','consults'].includes(tab)?tab:''})}/></KeepProjectPanel>
   <KeepProjectPanel section="measurements" active={state.section==='measurements'}><ProjectMeasurements job={job} sheets={sheets} state={state} go={go}/></KeepProjectPanel>
   <KeepProjectPanel section="quote" active={state.section==='quote'}><ProjectQuotes job={job} quotes={quotes} state={state} go={go} attachmentFocus={attachmentFocus} onAttachmentFocused={clearAttachmentFocus}/></KeepProjectPanel>
-  <KeepProjectPanel section="delivery" active={state.section==='delivery'}><div className="project-embedded space-y-4"><DeliveryChecklist job={job} quotes={quotes} sheets={sheets} orders={orders} activeView={state.delivery} go={go}/>{state.order==='new' && state.sheet?<ProjectScope params={{id:state.sheet}}><PurchaseOrder/></ProjectScope>:state.order?<ProjectScope params={{id:state.order}}><PurchaseOrderView active={state.section==='delivery'}/></ProjectScope>:<JobProfile embedded tab={state.delivery==='install'?'install':'orders'} onTabChange={tab=>go({section:tab==='measures'?'measurements':'delivery',delivery:tab==='install'?'install':'orders'})}/>}</div></KeepProjectPanel>
+  <KeepProjectPanel section="delivery" active={state.section==='delivery'}><div className="project-embedded space-y-4"><DeliveryChecklist job={job} quotes={quotes} sheets={sheets} orders={orders} activeView={state.delivery} go={go}/>{state.order==='new' && state.sheet?<ProjectScope params={{id:state.sheet}}><PurchaseOrder key={`${state.sheet}:${state.po || 'new'}`}/></ProjectScope>:state.order?<ProjectScope params={{id:state.order}}><PurchaseOrderView active={state.section==='delivery'}/></ProjectScope>:<JobProfile embedded tab={state.delivery==='install'?'install':'orders'} onTabChange={tab=>go({section:tab==='measures'?'measurements':'delivery',delivery:tab==='install'?'install':'orders'})}/>}</div></KeepProjectPanel>
   </div>
   {state.panel && <div className="fixed inset-0 z-[80] bg-slate-900/30" onClick={()=>go({panel:''})}><aside role="dialog" aria-modal="true" aria-label={tools.find(t=>t[0]===state.panel)?.[1] || 'Project details'} onClick={e=>e.stopPropagation()} className="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-white shadow-xl overflow-y-auto project-tool-drawer">{state.panel==='documents'?<ProjectDocuments jobId={jobId} quotes={quotes} selectedQuoteId={state.quote} plan={plan} openingPhotos={openingPhotos}
     onClose={()=>go({panel:''})}

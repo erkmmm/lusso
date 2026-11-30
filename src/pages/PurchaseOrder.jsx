@@ -95,7 +95,8 @@ export default function PurchaseOrder() {
   // gone out. Every input is restored from the stored copy, so the edit starts
   // from the document you had rather than from a blank order.
   const reopenedId = searchParams.get('po') || null;
-  const reopened = reopenedId ? getPurchaseOrder(reopenedId) : null;
+  const existingOrder = reopenedId ? getPurchaseOrder(reopenedId) : null;
+  const reopened = existingOrder?.measureSheetId === id ? existingOrder : null;
   // A saved draft is where you left off; `snapshot` is the last document that
   // actually went out. Prefer the draft — that's the whole point of saving one.
   const reopenedSnap = reopened?.draftSnapshot || reopened?.snapshot || null;
@@ -344,10 +345,10 @@ export default function PurchaseOrder() {
   const [accessoryPrompt, setAccessoryPrompt] = useState(null);
   const [accessoryAcked, setAccessoryAcked] = useState({});
 
-  if (!sheet) {
+  if (!sheet || (reopenedId && !reopened)) {
     return (
       <div className="p-6 max-w-7xl mx-auto">
-        <p className="mt-6 text-slate-500">Measure sheet not found.</p>
+        <p className="mt-6 text-slate-500">{!sheet?'Measure sheet not found.':'This order could not be reopened for the selected measure sheet.'}</p>
       </div>
     );
   }
