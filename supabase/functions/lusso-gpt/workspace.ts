@@ -176,6 +176,15 @@ export function priorityReply(work:Awaited<ReturnType<typeof getWork>>,inboxOnly
  if(!items.length)return work.warnings.length
   ?`I couldn’t check ${work.warnings.join(', ')}. No priority items surfaced in the sources I could read. Check [Today](/today) before assuming you’re clear.`
   :'No urgent items surfaced in the work I checked. See [Today](/today) for the wider list.'
- const list=items.map((item,i)=>`${i+1}. [${safe(item.title)}](${item.path}) · ${safe(item.detail)}`)
- return [inboxOnly?'Here are recent unread messages and new leads worth checking. Unread does not necessarily mean unanswered.':'Here’s what I’d do first, based on Lusso right now:',...list,...(work.warnings.length?[`Couldn’t check: ${work.warnings.join(', ')}.`]:[])].join('\n')
+ const headings:Record<string,string>={
+  calendar:'Today’s appointments','to-do':'Due to-dos',inbox:'Unread messages','new lead':'New leads',
+  'quote due':'Quotes due',pricing:'Ready to quote','follow-up':'Quote follow-ups',
+ }
+ const groups=new Map<string,typeof items>()
+ for(const item of items){
+  const heading=headings[item.kind] || 'Other priorities'
+  groups.set(heading,[...(groups.get(heading)||[]),item])
+ }
+ const list=[...groups].flatMap(([heading,rows])=>['',`## ${heading}`,...rows.map(item=>`- [${safe(item.title)}](${item.path}) · ${safe(item.detail)}`)])
+ return [inboxOnly?'Here are recent unread messages and new leads worth checking. Unread does not necessarily mean unanswered.':'Here’s what I’d do first, based on Lusso right now:',...list,...(work.warnings.length?['',`Couldn’t check: ${work.warnings.join(', ')}.`]:[])].join('\n')
 }

@@ -80,3 +80,27 @@
  .lusso-gpt-project-main>svg{grid-column:3;grid-row:1}
  .lusso-gpt-project-status{grid-column:2;justify-self:start}
 }
+
+/* The transcript scrolls, not the composer. The app reserves room for its tabs. */
+.app-shell:has(.lusso-gpt){height:100dvh}
+.app-main:has(.lusso-gpt){min-height:0;overflow:hidden}
+.lusso-gpt{height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0}
+.lusso-gpt-top{min-height:52px;border-bottom:1px solid #e2e8f0}
+.lusso-gpt-scroll{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+.lusso-gpt-main{width:min(100% - 1.5rem,46rem);margin:clamp(2rem,10dvh,7rem) auto 0;padding-bottom:1rem}
+.lusso-gpt-active{margin-top:clamp(.7rem,2.4dvh,1.6rem)}
+.lusso-gpt-footer{position:relative;width:min(100% - 1.5rem,46rem);min-width:0;margin:0 auto;padding:.55rem 0 .45rem;display:grid;gap:.32rem}
+.lusso-gpt-footer p{margin:0}
+.lusso-gpt-composer button{width:44px;height:44px}
+.lusso-gpt-latest{position:absolute;bottom:100%;justify-self:center;min-height:44px;padding:.45rem .8rem;color:#24364e;background:#fff;border:1px solid #cbd5e1;border-radius:2rem;box-shadow:0 3px 14px #1522361c;font-size:.8rem;font-weight:650}
+.lusso-gpt-latest:focus-visible{outline:2px solid #315a87;outline-offset:2px}
+.lusso-gpt-answer-section+.lusso-gpt-answer-section{margin-top:1.2rem}
+.lusso-gpt-card-details{padding:0 .8rem .3rem 3.65rem;color:#465a72;font-size:.84rem;line-height:1.48}
+.lusso-gpt-card-details li+li{margin-top:.25rem}
+.lusso-gpt-card-details strong{font-weight:650;color:#253950}
+@media(max-width:600px){
+ .lusso-gpt-main,.lusso-gpt-footer{width:calc(100% - 1rem)}
+ .lusso-gpt-main:not(.lusso-gpt-active){margin-top:clamp(1.1rem,6dvh,3rem)}
+ .lusso-gpt-footer{padding-top:.3rem}
+}
+.lusso-gpt-queue-main{grid-template-columns:auto minmax(0,1fr) auto}

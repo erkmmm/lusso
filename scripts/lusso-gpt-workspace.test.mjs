@@ -68,3 +68,16 @@ test('assistant links never navigate to unapproved or external paths',()=>{
  for(const value of ['//evil.example','https://another.example/','/admin','/jobs/../settings','/today?delete=true','/jobs/'+id(1)+'?quote=https%3A%2F%2Fevil.test','/jobs\\evil'])assert.equal(lussoChatPath(value),null,value);
  assert.deepEqual(splitLussoChatLinks('Go to [Today](/today) or [other](https://example.com).'),[{text:'Go to ',path:null},{text:'Today',path:'/today'},{text:' or ',path:null},{text:'other',path:null},{text:'.',path:null}]);
 });
+
+
+test('inbox priorities give unread messages and new leads separate stable headings',()=>{
+ const work={day:'2026-11-30',warnings:[],items:[
+  {kind:'new lead',title:'Website lead',path:'/inbox',detail:'New'},
+  {kind:'inbox',title:'Latest reply',path:'/jobs/'+id(1)+'?section=overview&panel=messages',detail:'Unread'},
+  {kind:'follow-up',title:'Other quote',path:'/jobs/'+id(4),detail:'Seen'},
+ ]};
+ const result=priorityReply(work,true);
+ assert.match(result,/## New leads\n- \[Website lead\]/);
+ assert.match(result,/## Unread messages\n- \[Latest reply\]/);
+ assert.doesNotMatch(result,/Other quote/);
+});

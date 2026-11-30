@@ -65,6 +65,7 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor,scop
   // Keep only the latest conversation per scope in memory. Do not put customer
   // conversations into browser storage or reuse them under another account.
   useEffect(()=>{rememberScope(scopeKey,{messages,prompt,provider});},[rememberScope,scopeKey,messages,prompt,provider]);
+  const [awayFromLatest,setAwayFromLatest]=useState(false);
   const [copy,setCopy]=useState('');
   const [manual,setManual]=useState(false);
   const [unsynced,setUnsynced]=useState(false);
@@ -93,7 +94,9 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor,scop
   const jobs=getJobs().filter(j=>!j.deletedAt);
   const filteredJobs=jobs.filter(j=>!jobSearch.trim() || `${j.jobNumber || ''} ${j.title || ''} ${getCustomer(j.customerId)?.name || ''}`.toLowerCase().includes(jobSearch.trim().toLowerCase()));
   const shownJobs=(jobSearch?filteredJobs:jobs.slice(-30).reverse()).slice(0,30);
-  const scroll=()=>requestAnimationFrame(()=>bottom.current?.scrollIntoView({behavior:'smooth',block:'nearest'}));
+  const scroll=()=>requestAnimationFrame(()=>bottom.current?.scrollIntoView({
+    behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'nearest',
+  }));
   const turn = (key) => {
     setTask(key);setError('');setCopy('');setManual(false);
     if(!job) requestAnimationFrame(()=>sheetSelect.current?.focus());
@@ -182,26 +185,31 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor,scop
     catch{setManual(true);setCopy('Select and copy the prompt below.');}
   }
 
+  const conversation=messages.length>0 && <section className="lusso-gpt-conversation" aria-label="Conversation" role="log">
+        {messages.map((m,i)=><div key={i} className={m.role==='user'?'lusso-gpt-message lusso-gpt-user':'lusso-gpt-message'}>
+          <span className="sr-only">{m.role==='user'?'You:':'Lusso GPT:'}</span>{m.role==='user'?m.text:<LussoChatAnswer text={m.text} onJob={onJob} currentJobId={job?.id} projectActionsDisabled={!!busy}/>}
+        </div>)}
+        {busy==='chat' && <p role="status" className="text-sm text-slate-500">Looking into that…</p>}
+      </section>;
   return <div className="lusso-gpt">
     <header className="lusso-gpt-top">
       <Link to="/lusso-gpt" className="inline-flex items-center gap-2 font-semibold tracking-tight text-slate-800"><Sparkles size={17} aria-hidden="true"/> Lusso GPT</Link>
       <button type="button" onClick={clear} className={standard} disabled={busy==='draft'}><Plus className="inline" size={16} aria-hidden="true"/> New chat</button>
     </header>
+    <div className="lusso-gpt-scroll" onScroll={e=>{
+      const el=e.currentTarget;
+      setAwayFromLatest(el.scrollHeight-el.scrollTop-el.clientHeight>220);
+    }}>
     <section aria-label="Lusso GPT workspace" className={messages.length || task?'lusso-gpt-main lusso-gpt-active':'lusso-gpt-main'}>
       {!messages.length && !task && <div className="text-center">
         <div className="lusso-gpt-mark"><Sparkles size={27} aria-hidden="true"/></div>
         <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900">What can I help with?</h1>
         <p className="mt-3 text-sm text-slate-500"> {job?'Ask about this project, review the specs or prepare a quote.':'Ask across Lusso, find a record or see what needs your attention today.'} </p>
       </div>}
-      {messages.length>0 && <section className="lusso-gpt-conversation" aria-label="Conversation" role="log">
-        {messages.map((m,i)=><div key={i} className={m.role==='user'?'lusso-gpt-message lusso-gpt-user':'lusso-gpt-message'}>
-          <span className="sr-only">{m.role==='user'?'You:':'Lusso GPT:'}</span>{m.role==='user'?m.text:<LussoChatAnswer text={m.text} onJob={onJob} currentJobId={job?.id} projectActionsDisabled={!!busy}/>}
-        </div>)}
-        {busy==='chat' && <p role="status" className="text-sm text-slate-500">Looking into that…</p>}
-      </section>}
       {!task && <div className="lusso-gpt-suggestions" aria-label="Prompt suggestions">
         {(job?EXAMPLES:WORKSPACE_PROMPTS).map(({key,title,sub,icon:Icon,prompt:example,fill})=><button type="button" key={key} disabled={!!busy} onClick={()=>{if(example)void sendPrompt(example);else if(fill){setPrompt(fill);composer.current?.focus();}else turn(key);}}><Icon size={19} aria-hidden="true"/><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15} aria-hidden="true" className="lusso-gpt-arrow"/></button>)}
       </div>}
+      {task&&conversation}
       <section className={task?'lusso-gpt-panel':'lusso-gpt-context'} aria-label="Project context">
         {task && <div className="flex justify-between items-start gap-3"><h2 className="font-semibold text-slate-900">{EXAMPLES.find(x=>x.key===task)?.title}</h2>
         <button type="button" className="text-sm underline text-slate-500" onClick={()=>setTask('')} disabled={busy==='draft'}>Close</button></div>}
@@ -250,15 +258,20 @@ function LussoChat({job,onJob,initialQuote,initialSheet,initialIntent,actor,scop
           </div>}
         </>}
       </section>
+      {!task&&conversation}
+      {error && <div className="lusso-gpt-error"><p role="alert">{error}</p>{failedChat&&<button type="button" className={standard} disabled={!!busy} onClick={()=>void sendPrompt(failedChat.message,failedChat.history)}>Retry response</button>}</div>}
+      <div ref={bottom}/>
+    </section>
+    </div>
+    <footer className="lusso-gpt-footer">
+      {messages.length>0&&awayFromLatest&&<button type="button" className="lusso-gpt-latest" onClick={scroll}>↓ Jump to latest</button>}
       <form onSubmit={submit} className="lusso-gpt-composer">
         <textarea ref={composer} aria-label="Ask Lusso GPT" rows={1} maxLength={1200} value={prompt}
           onChange={e=>setPrompt(e.target.value)} placeholder={job?'Ask about this project':'Ask anything about your Lusso work'}
           onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing){e.preventDefault();void sendPrompt(e.currentTarget.value);}}}/>
         <button type="submit" aria-label="Send message" disabled={!prompt.trim() || !!busy}><ArrowUp size={20}/></button>
       </form>
-      {error && <div className="lusso-gpt-error"><p role="alert">{error}</p>{failedChat&&<button type="button" className={standard} disabled={!!busy} onClick={()=>void sendPrompt(failedChat.message,failedChat.history)}>Retry response</button>}</div>}
       <p className="text-xs text-slate-500 text-center">Staff only · Read-only chat. Draft tools never send or order.{provider && provider!=='Lusso work queue' ? ` AI replies via ${provider}.` : ''}</p>
-      <div ref={bottom}/>
-    </section>
+    </footer>
   </div>;
 }

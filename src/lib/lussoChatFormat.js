@@ -102,6 +102,13 @@ export function projectCardActions(paths,id,{getQuote,getMeasureSheet}){
   if(url.pathname!==`/jobs/${id}`)continue;
   const section=url.searchParams.get('section');
   const quoteId=url.searchParams.get('quote'),sheetId=url.searchParams.get('sheet');
+  const panel=url.searchParams.get('panel');
+  const generic=section==='quote'&&!quoteId?'View quotes'
+   :panel==='messages'?'View messages'
+   :panel==='notes'?(url.searchParams.get('noteView')==='todo'?'View to-dos':'View notes')
+   :section==='delivery'?(url.searchParams.get('delivery')==='install'?'View installation':'View orders & installation')
+   :panel==='documents'?'View documents':panel==='customer'?'View customer':panel==='consultations'?'View consultations':null;
+  if(generic)results.set(safe,{path:safe,label:generic});
   if(section==='quote' && quoteId){
    const q=getQuote(quoteId);
    if(q?.jobId===id&&!q.deletedAt)results.set('quote-'+quoteId,{label:q.quoteNumber?`View ${q.quoteNumber}`:'View quote',path:`/jobs/${id}?section=quote&mode=review&quote=${quoteId}`});
@@ -112,4 +119,34 @@ export function projectCardActions(paths,id,{getQuote,getMeasureSheet}){
   }
  }
  return [...results.values()];
+}
+
+export function chatAnswerSections(blocks){
+ const sections=[];
+ let current={heading:null,blocks:[]};
+ for(const block of blocks){
+  if(block.kind==='heading'){
+   if(current.heading||current.blocks.length)sections.push(current);
+   current={heading:block,blocks:[]};
+  }else current.blocks.push(block);
+ }
+ if(current.heading||current.blocks.length)sections.push(current);
+ return sections;
+}
+
+// A Markdown result row starts with a linked record; the following copy is the
+// reason it surfaced. Freeform sentences and mixed lists stay readable.
+export function chatResultRow(tokens,isProject){
+ const leading=tokens.findIndex(t=>t.kind!=='text'||t.text.trim());
+ if(leading<0)return null;
+ const first=tokens[leading];
+ const link=first.kind==='link'?first:first.kind==='strong'&&first.children.length===1?first.children[0]:null;
+ if(link?.kind!=='link'||!isProject(link.path))return null;
+ const detail=tokens.slice(leading+1);
+ if(detail.some(t=>t.kind==='link'||t.children?.some(c=>c.kind==='link')))return null;
+ const separator=/^\s*[·–—:]\s*/;
+ if(detail[0]?.kind==='text'&&separator.test(detail[0].text))detail[0]={...detail[0],text:detail[0].text.replace(separator,'')};
+ else if(detail.length&&!(detail.length===1&&detail[0].kind==='text'&&/^\s*\.?\s*$/.test(detail[0].text)))return null;
+ const text=parts=>parts.map(t=>t.text ?? text(t.children || [])).join('');
+ return {path:link.path,label:text(link.children),detail:text(detail).trim().replace(/^\.$/,'')};
 }
