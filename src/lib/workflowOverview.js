@@ -1,4 +1,5 @@
 import { isTestQuote } from './projectWorkspace.js';
+import { quoteAcceptedItems } from './quoteAcceptedItems.js';
 
 export const PROJECT_VIEWS = [
   ['', 'All projects'], ['quoting', 'Needs quoting'], ['approval', 'Awaiting approval'],
@@ -25,10 +26,7 @@ export function matchesProjectView(job, view, quotes = [], requests = [], events
 export function deliveryOverview(job, quotes, sheets, orders, requests = [], events = []) {
   const accepted = quotes.filter(q => !q.deletedAt && !isTestQuote(q) && q.status === 'Accepted')
     .sort((a,b) => Date.parse(b.acceptedAt || b.updatedAt || b.createdAt || 0) - Date.parse(a.acceptedAt || a.updatedAt || a.createdAt || 0))[0];
-  // An accepted quote's explicit choices are authoritative; never reapply defaults.
-  const chosen = new Set(accepted?.selectedLineItemIds || []);
-  const items = (accepted?.lineItems || []).filter(l => !['Heading', 'Text'].includes(l.type)
-    && (!['Optional', 'Multiple Choice'].includes(l.type) || chosen.has(l.id)));
+  const items = quoteAcceptedItems(accepted).accepted.map(({ item }) => item);
   const issued = orders.filter(o => ['sent', 'printed', 'downloaded', 'exported'].includes(o.status));
   const coverage = new Set(issued.flatMap(o => (o.snapshot?.lineKeys || []).map(id => `${o.measureSheetId}:${id}`)));
   const lines = new Map(sheets.flatMap(s => (s.lineItems || []).map(l => [l.id, {sheetId:s.id, line:l}])));

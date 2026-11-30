@@ -32,6 +32,7 @@ import { deliverQuote, resendQuote } from '../lib/quoteDelivery';
 import { supabase } from '../lib/supabase';
 import { xeroCreateInvoice, xeroSyncInvoice, xeroInvoiceStatusBadge } from '../lib/xero';
 import { quoteSelectedIds } from '../lib/quoteSelection';
+import { quoteAcceptedItems } from '../lib/quoteAcceptedItems';
 
 // ── Live threshold: consider "viewing now" if heartbeat within 90s ────────────
 const LIVE_THRESHOLD_S = 90;
@@ -56,6 +57,12 @@ const ACTIVITY_META = {
 };
 
 const TABS = ['Details', 'Activity', 'Comments'];
+const ACCEPTED_ITEM_BADGES = {
+  selected: { label: 'Selected', tone: 'bg-emerald-100 text-emerald-800' },
+  included: { label: 'Included', tone: 'bg-slate-100 text-slate-700' },
+  'not-selected': { label: 'Not selected', tone: 'border border-slate-200 bg-white text-slate-600' },
+  unrecorded: { label: 'Selection not recorded', tone: 'bg-amber-100 text-amber-800' },
+};
 
 export default function QuoteView({embedded=false,historical=false,versionPicker,editAction,menuActions,versionNotice}) {
   const { id }   = useProjectParams();
@@ -70,6 +77,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
   const [commentText, setComment] = useState('');
   const [commentType, setCommentType] = useState('internal');
   const [expandedItems, setExpandedItems] = useState(new Set());
+  const [allQuotedItemsFor, setAllQuotedItemsFor] = useState(null);
 
   // ── Live tracking state (from Supabase, fresher than localStorage) ──────────
   const [liveData, setLiveData]   = useState(null); // { firstOpenedAt, lastViewedAt, viewCount, customerLastSeenAt }
@@ -346,7 +354,14 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
   const titlePrefix = [customerName + ' — ', customerName + ' – ', customerName + ' | '].find(prefix => fullTitle.startsWith(prefix));
   const displayTitle = titlePrefix ? fullTitle.slice(titlePrefix.length) : fullTitle;
 
-  const locations = [...new Set(quote.lineItems.map(li => li.location || 'Unspecified'))];
+  const acceptedItems = quote.status === 'Accepted' && !historical ? quoteAcceptedItems(quote) : null;
+  const showAllQuotedItems = Boolean(acceptedItems && allQuotedItemsFor === quote.id);
+  const quoteRows = acceptedItems
+    ? (showAllQuotedItems ? acceptedItems.rows : acceptedItems.accepted)
+    : quote.lineItems.map(item => ({ item }));
+  // Start with the original location order so toggling alternatives doesn't reorder rooms.
+  const itemsByLocation = new Map(quote.lineItems.map(item => [item.location || 'Unspecified', []]));
+  for (const row of quoteRows) itemsByLocation.get(row.item.location || 'Unspecified').push(row);
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
@@ -581,29 +596,51 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
           <div className="lg:col-span-2 space-y-5">
             {/* Line items */}
             <Card>
-              <div className="px-5 py-4 border-b border-slate-100">
-                <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                  <FileText size={15} /> Line Items ({quote.lineItems.length})
-                </h2>
+              <div className="px-5 py-4 border-b border-slate-100 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
+                    {acceptedItems ? <CheckCircle2 size={15} className="text-emerald-700" aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
+                    {acceptedItems ? (showAllQuotedItems ? 'All quoted items' : 'Accepted items') : 'Line Items'} ({quoteRows.length})
+                  </h2>
+                  {acceptedItems && acceptedItems.rows.length !== acceptedItems.accepted.length && (
+                    <div role="group" aria-label="Items shown" className="flex flex-wrap gap-1">
+                      <button type="button" aria-pressed={!showAllQuotedItems} onClick={() => setAllQuotedItemsFor(null)}
+                        className={`editor-tool-button ${showAllQuotedItems ? '' : 'editor-tool-primary'}`}>Accepted items</button>
+                      <button type="button" aria-pressed={showAllQuotedItems} onClick={() => setAllQuotedItemsFor(quote.id)}
+                        className={`editor-tool-button ${showAllQuotedItems ? 'editor-tool-primary' : ''}`}>All quoted items</button>
+                    </div>
+                  )}
+                </div>
+                {acceptedItems && (acceptedItems.selectedCount > 0 || acceptedItems.notSelectedCount > 0) && (
+                  <p className="text-xs text-slate-600" role="status">
+                    {acceptedItems.selectedCount} {acceptedItems.selectedCount === 1 ? 'option' : 'options'} selected by the customer
+                    {acceptedItems.notSelectedCount > 0 && ` · ${acceptedItems.notSelectedCount} not selected`}
+                  </p>
+                )}
+                {acceptedItems?.missingSelection && <p className="text-xs font-medium text-amber-800">This quote has no saved option selection. Verify those options before ordering.</p>}
               </div>
               <div className="divide-y divide-slate-100">
-                {locations.map(loc => {
-                  const items = quote.lineItems.filter(li => (li.location || 'Unspecified') === loc);
-                  return (
+                {acceptedItems && quoteRows.length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No accepted product items are recorded.</p>}
+                {[...itemsByLocation].map(([loc, items]) => items.length > 0 && (
                     <div key={loc} className="lusso-row-stack">
                       <div className="px-4 py-2.5 bg-slate-50">
                         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{loc}</p>
                       </div>
-                      {items.map(item => {
+                      {items.map(({ item, selection }) => {
                         const { finalSell, lineTotal, totalCost, grossProfit, gpPercent } = linePricing(item);
                         const isExp = expandedItems.has(item.id);
+                        const selectionBadge = ACCEPTED_ITEM_BADGES[selection];
                         return (
                           <div key={item.id} className="lusso-editor-line px-4 py-3">
                             <div className="flex items-start justify-between gap-3">
                               <span className="lusso-row-icon"><FileText size={16} aria-hidden="true" /></span>
                               <div className="flex-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                                  <span className="lusso-row-primary text-sm">{item.productNameSnapshot || '—'}</span>
+                                  <span className="lusso-row-primary text-sm">{item.customName || item.displayName || item.productNameSnapshot || '—'}</span>
+                                  {selectionBadge && <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${selectionBadge.tone}`}>
+                                    {selection === 'selected' && <CheckCircle2 size={12} aria-hidden="true" />}
+                                    {selectionBadge.label}
+                                  </span>}
                                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                                     item.type === 'Required' ? 'bg-slate-100 text-slate-600'
                                     : item.type === 'Optional' ? 'bg-amber-100 text-amber-700'
@@ -670,8 +707,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
                         );
                       })}
                     </div>
-                  );
-                })}
+                ))}
               </div>
               {/* Totals footer */}
               <div className="px-5 py-4 border-t border-slate-100 bg-slate-50 space-y-1.5">
@@ -684,7 +720,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
                   </div>
                 )}
                 <div className="flex justify-between text-base font-bold text-slate-900 pt-1 border-t border-slate-200">
-                  <span>Total</span><span>{fmt(totals.total)}</span>
+                  <span>{acceptedItems && showAllQuotedItems ? 'Accepted total' : 'Total'}</span><span>{fmt(totals.total)}</span>
                 </div>
                 {/* Margin — internal only; not shown on the customer's copy. */}
                 {totals.margin !== null ? (
