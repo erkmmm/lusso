@@ -13,7 +13,7 @@ import {
   Menu, X, ChevronRight, Bell, Plus, HardHat, CalendarDays, Star,
   CheckCircle2, AlertTriangle, Info, Settings2, FileText,
   ChevronDown, Home, Users2, Inbox, ArrowLeft,
-  Globe, Eye, MessageSquare, MailWarning, Clock, ClipboardList, XCircle, Sun, Tags, Upload, ListChecks, FileStack, Send, Gauge, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+  Globe, Eye, MessageSquare, MailWarning, Clock, ClipboardList, XCircle, Sun, Tags, Upload, ListChecks, FileStack, Send, Gauge, Sparkles, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   getNotifications, markNotificationRead, markAllNotificationsRead, notificationLink,
   getCustomers, getJobs, getQuotes, getInstallRequests,
@@ -42,6 +42,7 @@ const NAV_SECTIONS = [
       { to: '/today',          label: 'Today',     icon: ListChecks },
       { to: '/customers', label: 'Customers', icon: Users,     countKey: 'customers' },
       { to: '/jobs',      label: 'Projects',  icon: Briefcase, countKey: 'jobs' },
+      { to: '/lusso-gpt', label: 'Lusso GPT', icon: Sparkles },
       { to: '/inbox',     label: 'Inbox',     icon: Inbox, countKey: 'inboxUnread' },
     ],
   },

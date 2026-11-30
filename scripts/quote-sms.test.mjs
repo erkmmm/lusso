@@ -50,12 +50,14 @@ test('the SMS transport posts once to the chosen project and treats accepted-but
   assert.equal((await submitQuoteSms({...args,request:async()=>new Response(JSON.stringify({error:'not configured'}),{status:400})})).status,'failed');
 });
 
+import {gptPricingBlock} from '../src/lib/lussoGptQuote.js';
 const source=readFileSync(new URL('../src/lib/quoteDelivery.js',import.meta.url),'utf8').replace(/^import[\s\S]*?;$/gm,'').replace(/\bexport /g,'');
 function fixture({emailResponse={id:'provider-id'},emailError=false,failedPublish=false,preset}={}){
   let q={id:'q1',customerId:'c1',jobId:'job-old',status:'Draft',publicToken:'fixture'};
   const customer={id:'c1',name:'Test Customer',email:'test@example.invalid',mobile:'0412345678'};
   const events=[];
   const ctx={
+    gptPricingBlock,
     getQuote:()=>q,getCustomer:()=>customer,isTestQuote:()=>false,quoteSmsMobile,effectiveQuoteSmsTemplate,
     getMessagePresets:()=>({smsQuoteDelivery:preset}),sendQuoteEmail:async()=>{events.push('email');if(emailError)throw Error('email failed');return emailResponse;},
     sendQuote:()=>{events.push('issue');q={...q,status:'Sent',sentAt:'now'};return q;},

@@ -46,6 +46,7 @@ export const ImportHub = lazy(createScreenLoader(() => import('./pages/ImportHub
 export const Employees = lazy(createScreenLoader(() => import('./pages/Employees.jsx')));
 export const EmployeeProfile = lazy(createScreenLoader(() => import('./pages/EmployeeProfile.jsx')));
 export const QuoteFromJob = lazy(createScreenLoader(() => import('./pages/QuoteFromJob.jsx')));
+export const LussoGPT = lazy(createScreenLoader(() => import('./pages/LussoGPT.jsx')));
 export const QuoteAssistant = lazy(createScreenLoader(() => import('./pages/QuoteAssistant.jsx')));
 export const OpeningReview = lazy(createScreenLoader(() => import('./pages/OpeningReview.jsx')));
 const loadNewJob = createScreenLoader(() => import('./pages/NewJob.jsx'));

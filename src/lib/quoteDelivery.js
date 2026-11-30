@@ -1,3 +1,4 @@
+import {gptPricingBlock} from './lussoGptQuote';
 import {isTestQuote} from './projectWorkspace';
 /**
  * The one way a quote goes to a customer.
@@ -55,12 +56,17 @@ async function deliverQuoteOnce(quoteOrId, { user = 'Admin', delivery } = {}) {
   if (!quote) throw new Error('Quote not found.');
   if(isTestQuote(quote))throw new Error('This is a TEST draft. Test quotes cannot be sent to a customer.');
 
+  const pricingIssue = gptPricingBlock(quote);
+  if (pricingIssue) throw new Error(pricingIssue);
+
   // This path is also called outside the builder. Never email a provisional
   // device number or a link whose cloud save failed.
   const confirmation=await syncNow([{table:'quotes',record:quote}]);
   if(confirmation.errors.length)throw new Error(confirmation.errors.join('; '));
   quote=getQuote(quote.id);
   if(!quote)throw new Error('Could not confirm the saved quote. Nothing was sent.');
+  const savedPricingIssue = gptPricingBlock(quote);
+  if (savedPricingIssue) throw new Error(savedPricingIssue);
 
   if (delivery && (quote.status !== 'Draft' || quote.sentAt || quote.deletedAt)) {
     throw new Error('This quote is no longer an unsent draft. Refresh before continuing.');

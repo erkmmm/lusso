@@ -1,3 +1,4 @@
+import {gptPricingBlock} from '../lib/lussoGptQuote';
 import { useLocation } from 'react-router-dom';
 import QuoteSendDialog from '../components/QuoteSendDialog';
 import { quoteDeliveryNotice } from '../lib/quoteSms';
@@ -211,6 +212,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
 
   // Live = the customer's link serves it (the same set that offers "Take offline").
   const isLive = isQuoteLive(quote);
+  const supplierPricingIssue = quote.status==='Draft' ? gptPricingBlock(quote) : '';
 
   // Has it ever been out with the customer? `sentAt` alone won't do: taking a
   // quote offline clears it, and that's precisely when you need to put it back
@@ -278,6 +280,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
   };
 
   const handleMakeLive = () => {
+    if(supplierPricingIssue){toast(supplierPricingIssue,'error');return;}
     if(isTestQuote(quote)){toast('TEST quotes cannot be published or sent.','error');return;}
     // Publish the quote (make the customer link work + start the expiry timer)
     // WITHOUT emailing the customer — for when the link is shared manually.
@@ -365,6 +368,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
+      {supplierPricingIssue && <p role="status" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{supplierPricingIssue}</p>}
       {sendDialog && <QuoteSendDialog quote={sendDialog} customer={getCustomer(sendDialog.customerId)}
         salesperson={sendDialog.salesperson} busy={sending} onConfirm={handleSend} onClose={() => setSendDialog(null)} />}
       {deliveryWarning && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{deliveryWarning}</p>}

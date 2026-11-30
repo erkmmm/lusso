@@ -31,7 +31,7 @@ import {
   PurchaseOrders, ImportMeasureSheet, Installers, InstallerProfile, InstallationCalendar, InstallResponse,
   Settings, ImportQuotes, QuoteBuilder, QuoteView, CustomerQuotePage, ImportContacts,
   ImportHistory, PricedItems, ProductDocs, SheetRecovery, ImportSupplierPDF, ImportTrackPrices,
-  ImportHub, Employees, EmployeeProfile, QuoteFromJob, QuoteAssistant, OpeningReview,
+  ImportHub, Employees, EmployeeProfile, QuoteFromJob, QuoteAssistant, LussoGPT, OpeningReview,
   NewJob, Inbox, Reviews,
 } from './screens';
 
@@ -398,6 +398,7 @@ function AppRoutes() {
               <Route path="/installers"                 element={<Installers />} />
               <Route path="/installers/:id"             element={<InstallerProfile />} />
               <Route path="/calendar"                   element={<InstallationCalendar />} />
+              <Route path="/lusso-gpt"                  element={<LussoGPT />} />
               <Route path="/settings"                   element={<Settings />} />
               <Route path="/import"                     element={<ImportContacts />} />
               <Route path="/import-history"             element={<ImportHistory />} />
