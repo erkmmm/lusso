@@ -576,7 +576,7 @@ export default function ImportMeasureSheet() {
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5 pb-24">
 
       {/* Header */}
-      <div>
+      <div className="project-view-toolbar">
         <h1 className="text-2xl font-bold text-slate-900">Import Measure Sheet</h1>
         <p className="text-slate-500 text-sm mt-0.5">Convert an Excel measure sheet into a Lusso record</p>
       </div>

@@ -577,7 +577,7 @@ export default function PurchaseOrder() {
     <div ref={editorRef} className="order-editor p-4 sm:p-6 max-w-7xl mx-auto space-y-6 pb-28">
 
       {/* Header — review the PO before issuing it. */}
-      <Card className="p-5">
+      <Card className="p-5 project-view-toolbar">
         <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
           <FileText size={18} /> Curtain Purchase Order
         </h1>

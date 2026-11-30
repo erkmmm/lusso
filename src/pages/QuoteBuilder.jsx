@@ -22,6 +22,7 @@ import QuoteLibraryDialog from '../components/QuoteLibraryDialog';
 import {scrollToEditorItem} from '../lib/editorNavigation';
 import {EditorActionMenu,EditorDrawer,EditorItemJump} from '../components/EditorTools';
 import '../styles/quote-builder.css';
+import '../styles/workspace-mail.css';
 import useWorkspaceQuoteForm from '../hooks/useWorkspaceQuoteForm';
 import {isTestQuote,quoteRevisionOverrides} from '../lib/projectWorkspace';
 import {useProjectSearchParams} from '../contexts/ProjectWorkspaceContext';
@@ -1231,12 +1232,12 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
 /**
  * The customer's quote, full screen, with the send control past the end of it.
  *
- * Deliberately not a sticky footer: the send button sits below the quote's own
- * summary bar, so reaching it means scrolling through everything the customer
- * will read. That is the whole point of routing the send through here.
+ * Keep the delivery confirmation separate from the editor and preview. The
+ * sticky shortcut moves focus to the delivery section without sending.
  */
 function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, onSend, onClose }) {
   const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const deliveryHeading = useRef(null);
   const canSend = !isTestQuote(quote);
   const isDraft = quote.status === 'Draft';
 
@@ -1257,14 +1258,15 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
         salesperson={salesperson} busy={saving} onConfirm={onSend} onClose={() => setDeliveryOpen(false)} />}
       <div className="absolute inset-0 overflow-y-auto overscroll-contain">
         {/* Staff bar — the only chrome over the customer's view */}
-        <div data-quote-sticky-offset className="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 text-xs">
+        <div data-quote-sticky-offset className="quote-preview-staff-bar mail-workspace-header sticky top-0 z-20 flex items-center gap-2 px-3 py-2 text-xs">
           <Eye size={14} className="flex-shrink-0 opacity-70" />
           <span className="flex-1 min-w-0 truncate">
-            Customer preview{canSend ? ' · Send is below the quote' : ' · Test draft'}
+            {canSend ? 'Customer preview' : 'Customer preview · Test draft'}
           </span>
-          {/* A phone has no Esc key, and the send control is a whole quote's
-              scroll away, so this is the only way out above the fold. Sized as
-              a touch target rather than an icon hit box. */}
+          {canSend && <button type="button" className="mail-header-button"
+            onClick={() => { deliveryHeading.current?.focus({ preventScroll: true }); deliveryHeading.current?.scrollIntoView({ block: 'start' }); }}>
+            <Send size={14} aria-hidden="true"/> Delivery options
+          </button>}
           <button type="button" onClick={onClose} aria-label="Close preview"
             className="flex-shrink-0 flex items-center gap-1.5 rounded-full border border-white/25 px-3 min-h-[32px] font-semibold hover:bg-white/10 transition-colors"
             title="Close preview (Esc)">
@@ -1281,7 +1283,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-400">
                   End of the customer&rsquo;s view
                 </p>
-                <h2 className="mt-3 text-2xl font-light tracking-tight text-white">
+                <h2 ref={deliveryHeading} tabIndex={-1} className="quote-preview-delivery-heading mt-3 text-2xl font-light tracking-tight text-white">
                   {isDraft ? 'Send this quote?' : 'Re-send this quote?'}
                 </h2>
                 <p className="mt-2.5 max-w-[52ch] text-sm leading-relaxed text-slate-300">
@@ -2132,11 +2134,11 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
         </div>
       </div>}
       {libraryLine && <QuoteLibraryDialog line={libraryLine} productTypes={productTypes} wording={wording} onClose={() => setLibraryLine(null)} onSaved={item => { setLibraryLine(null); showToast('success', `${item.itemName} added to the Price Library.`); }}/>}
-      <div data-quote-sticky-offset className="quote-toolbar editor-toolbar" aria-label="Quote tools">
+      <div data-quote-sticky-offset className={`quote-toolbar editor-toolbar ${embedded ? 'project-view-toolbar' : ''}`} aria-label="Quote tools">
         <div className="quote-editor-heading"><div className="quote-editor-identity"><strong>{selectedCustomer?.name || 'New quote'}</strong>{versionPicker || <span>{quoteReference(form) || 'New draft'} · v{quoteVersion(form).revision}</span>}<span className="quote-editor-stage">{form.status || 'Draft'}</span></div><div className="editor-toolbar-status quote-toolbar-summary"><strong aria-label={`Quote total ${fmt(totals.total)}`}>{fmt(totals.total)}</strong><span role="status">{saving ? 'Saving changes…' : workspaceDraft.conflict ? 'Resolve conflicting edits' : errors.save ? 'Save failed' : JSON.stringify(form) === savedForm ? 'Saved' : 'Unsaved changes'}</span></div></div>
         {form.title && <button type="button" className="quote-editor-title" title="Edit quote title in Quote details" onClick={()=>{setOverviewTab('Customer');setQuotePanel('details');}}>{headerTitle}</button>}
         <div className="quote-editor-controls">
-        <button type="button" className="quote-primary" disabled={quoteWorkPending} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} Preview</button>
+        <button type="button" className="quote-primary" disabled={quoteWorkPending} onClick={openSendPreview}>{saving ? <Loader2 size={14} className="animate-spin"/> : <Eye size={14}/>} {isTestQuote(form) ? 'Preview' : 'Preview & send'}</button>
         <button ref={saveButtonRef} type="button" className="quote-secondary" disabled={quoteWorkPending} onClick={handleSaveDraft} aria-keyshortcuts="Control+S Meta+S" title="Save quote (Ctrl+S / ⌘S)"><Save size={14}/> Save</button>
         <EditorActionMenu label="Add item" icon={Plus}>
           <button type="button" onClick={addLineItem}>Priced item</button>

@@ -369,7 +369,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
       )}
 
       {/* One header owns quote identity, version selection and actions. */}
-      <Card className="quote-summary" aria-label="Quote summary">
+      <Card className={`quote-summary ${embedded ? 'project-view-toolbar' : ''}`} aria-label="Quote summary">
         <div className="quote-summary-top">
           <div className="min-w-0">
             <div className="quote-summary-identity">

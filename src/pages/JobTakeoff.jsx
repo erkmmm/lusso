@@ -1972,7 +1972,7 @@ export default function JobTakeoff({active=true,onExit,exitLabel='Back to measur
           bar on every page but the dashboard, and two arrows side by side in the
           same corner is one arrow too many. The job is still reachable by name
           below. */}
-      <div className="takeoff-header flex items-center gap-2 px-2 py-2 md:gap-3 md:px-4 md:py-3 border-b border-slate-200 bg-white">
+      <div className={`takeoff-header ${onExit ? 'project-plan-header mail-workspace-header' : ''} flex items-center gap-2 px-2 py-2 md:gap-3 md:px-4 md:py-3 border-b border-slate-200 bg-white`}>
         {onExit && <button type="button" onClick={()=>{flushSave();onExit();}} aria-label={exitLabel} className="takeoff-back flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 md:px-3 py-2 text-xs font-medium text-slate-600"><ChevronLeft size={15}/><span className="md:hidden">Back</span><span className="hidden md:inline">{exitLabel}</span></button>}
         <div className="min-w-0 flex-1">
           <h1 className="font-semibold text-slate-900 text-sm truncate flex items-center gap-2">

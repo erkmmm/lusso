@@ -100,3 +100,13 @@
 .quote-builder .quote-document { padding-top:16px; }
 .quote-editor-identity .quote-version-menu>summary { min-height:30px;font-size:12px;padding:4px 8px; }
 @media(max-width:700px) { .quote-builder .quote-toolbar { padding:10px; } .quote-editor-heading { align-items:flex-start; } .quote-editor-identity>strong { font-size:14px; } .quote-editor-controls { gap:6px; } .quote-editor-controls .quote-secondary,.quote-editor-controls .quote-primary,.quote-editor-controls .editor-tool-button { padding:8px 9px;min-height:40px;font-size:12px; } .quote-editor-controls .editor-item-jump { order:0;flex:1 1 140px;max-width:none;margin-left:0; } .quote-editor-heading .quote-toolbar-summary { flex-shrink:0; } }
+
+/* The staff shortcut never performs delivery. Keep its target visible below
+   the sticky preview bar and keep the actions legible on narrow phones. */
+.quote-send-preview .quote-preview-staff-bar { position:sticky; padding:.45rem .75rem; }
+.quote-preview-delivery-heading { scroll-margin-block-start:4rem; }
+.quote-preview-staff-bar .mail-header-button { min-height:40px; }
+@media (max-width: 360px) {
+  .quote-preview-staff-bar > svg { display:none; }
+  .quote-preview-staff-bar .mail-header-button { padding-inline:.45rem; }
+}

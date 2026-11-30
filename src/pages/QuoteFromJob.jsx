@@ -482,7 +482,7 @@ export default function QuoteFromJob() {
       {/* Back */}
 
       {/* Header */}
-      <div>
+      <div className="project-view-toolbar">
         <h1 className="text-xl font-bold text-slate-900">New Quote</h1>
         <p className="text-slate-500 text-sm mt-0.5">
           {customer?.name} · {job.jobNumber}

@@ -15,7 +15,8 @@ export function quoteSmsText(customer, salesperson, link) {
   const first = String(customer?.name || '').trim().split(/\s+/)[0];
   const sender = String(salesperson || '').trim().split(/\s+/)[0];
   const named = sender && !/^(admin|system|staff|lusso)$/i.test(sender);
-  return `Hi${first ? ' ' + first : ''}, ${named ? "it's " + sender + ' from Lusso' : 'this is the Lusso team'}. I've emailed your quote. You can also open it here: ${link}\n\nIf you have any questions, you can reply to this text or to the email.`;
+  const introduction = named ? `it's ${sender} from Lusso. I've` : "this is the Lusso team. We've";
+  return `Hi${first ? ' ' + first : ''}, ${introduction} emailed your Lusso quote. You can also view it here: ${link}\n\nIf you have any questions, please let ${named ? 'me' : 'us'} know. You can reply to this text or to the quote email.`;
 }
 
 export function quoteDeliveryNotice(result, reference) {

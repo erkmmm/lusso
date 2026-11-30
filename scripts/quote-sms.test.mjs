@@ -11,11 +11,18 @@ test('quote text goes only to an Australian mobile and prefers the mobile field'
   assert.equal(quoteSmsMobile({mobile:'0412 345 678 / 0499 999 999'}),'');
 });
 
-test('Lusso copy introduces Jett without “here” and offers replies by SMS or email',()=>{
+test('quote texts name the salesperson and Lusso quote, link the quote and invite replies on both channels',()=>{
   const text=quoteSmsText({name:'Alex Doe'},'Jett Hopkins','https://app.lusso.com.au/quote');
-  assert.match(text,/^Hi Alex, it's Jett from Lusso\. I've emailed your quote\./);
-  assert.match(text,/reply to this text or to the email/);
-  assert.doesNotMatch(text,/Lusso here/);
+  assert.equal(text,"Hi Alex, it's Jett from Lusso. I've emailed your Lusso quote. You can also view it here: https://app.lusso.com.au/quote\n\nIf you have any questions, please let me know. You can reply to this text or to the quote email.");
+  assert.doesNotMatch(text,/Lusso here|[^\x20-\x7E\n]/);
+});
+
+test('missing and generic salesperson names use a Lusso team introduction',()=>{
+  for (const sender of ['', null, 'Admin', 'Staff', 'System', 'Lusso']) {
+    const text=quoteSmsText({},sender,'https://example.invalid/quote');
+    assert.match(text,/^Hi, this is the Lusso team\. We've emailed your Lusso quote\./);
+    assert.match(text,/please let us know/);
+  }
 });
 
 test('the SMS transport posts once to the chosen project and treats accepted-but-unlogged as unknown',async()=>{
@@ -26,6 +33,7 @@ test('the SMS transport posts once to the chosen project and treats accepted-but
   assert.equal(calls.length,1);
   assert.equal(calls[0].jobId,'job-old');
   assert.equal(calls[0].to,'+61412345678');
+  assert.equal(calls[0].body,quoteSmsText(args.customer,args.salesperson,args.link));
   assert.equal((await submitQuoteSms({...args,request:async()=>new Response(JSON.stringify({success:true,communication:{external_id:'fixture'}}))})).status,'submitted');
   assert.equal((await submitQuoteSms({...args,request:async()=>new Response(JSON.stringify({error:'not configured'}),{status:400})})).status,'failed');
 });

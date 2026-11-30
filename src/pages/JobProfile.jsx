@@ -135,7 +135,7 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
   const acceptedQuote = quotes.find(q => q.status === 'Accepted');
 
   return (
-    <div className={embedded?'space-y-4':'p-4 sm:p-6 max-w-6xl mx-auto space-y-4'}>
+    <div className={embedded?'project-job-details space-y-4':'p-4 sm:p-6 max-w-6xl mx-auto space-y-4'}>
 
       {/* ── Compact header ─────────────────────────────────────────────── */}
       {!embedded && <Card className="overflow-hidden">
@@ -387,11 +387,11 @@ export default function JobProfile({embedded=false,tab:controlledTab,onTabChange
                 {activity.length === 0 ? (
                   <p className="text-sm text-slate-400 text-center py-2">No activity yet.</p>
                 ) : (
-                  <div className="space-y-3">
+                  <div className={embedded ? 'lusso-row-stack' : 'space-y-3'}>
                     {activity.slice(0, 10).map(act => {
                       const { icon: Icon, bg, color } = ACTIVITY_ICONS[act.type] || ACTIVITY_ICONS.job_created;
                       return (
-                        <div key={act.id} className="flex items-start gap-2.5">
+                        <div key={act.id} className={`flex items-start gap-2.5 ${embedded ? 'project-timeline-row' : ''}`}>
                           <div className={`w-6 h-6 rounded-full ${bg} flex items-center justify-center flex-shrink-0 mt-0.5`}>
                             <Icon size={11} className={color} />
                           </div>

@@ -1340,7 +1340,7 @@ export default function NewMeasureSheet({ routeSheetId = undefined, routeSearch 
 
       <div ref={printDocumentRef} style={{display:'none'}} aria-hidden="true"><MeasureSheetPrint sheet={sheet} customer={lockedCustomer || selectedCustomer || {name:sheet.customerName,phone:sheet.phone,email:sheet.email}} job={getJob(sheet.jobId) || prelinkedJob}/></div>
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className={`flex items-center gap-3 ${embedded ? 'project-view-toolbar' : ''}`}>
         <div className="flex-1">
           <h1 className="text-xl font-bold text-slate-900">
             {embedded?'Openings & measurements':isEdit ? 'Edit Measure Sheet' : prelinkedCustomer ? `New Measure Sheet — ${prelinkedCustomer.name}` : 'New Measure Sheet'}

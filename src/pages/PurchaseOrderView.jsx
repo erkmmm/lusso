@@ -77,7 +77,7 @@ export default function PurchaseOrderView({ active = true }) {
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
 
-      <Card className="p-5">
+      <Card className="p-5 project-view-toolbar">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="min-w-0">
             <button onClick={goBack} className="flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 mb-2">
