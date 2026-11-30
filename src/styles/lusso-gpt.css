@@ -32,3 +32,51 @@
   .lusso-gpt-panel{padding:.8rem}
 }
 @media(prefers-reduced-motion:reduce){.lusso-gpt *{scroll-behavior:auto!important}}
+
+/* Readable replies and the same compact, scannable rows used across Lusso. */
+.lusso-gpt-conversation{display:grid;gap:1.45rem;min-width:0}
+.lusso-gpt-answer{white-space:normal;min-width:0}
+.lusso-gpt-prose{display:grid;gap:.8rem;min-width:0;line-height:1.65}
+.lusso-gpt-prose p,.lusso-gpt-prose blockquote{white-space:pre-line}
+.lusso-gpt-prose :is(h2,h3,h4){font-weight:650;line-height:1.28;color:#152236}
+.lusso-gpt-prose h2{font-size:1.27rem}
+.lusso-gpt-prose h3{font-size:1.1rem}
+.lusso-gpt-prose h4{font-size:1rem}
+.lusso-gpt-prose :is(ul,ol){padding-inline-start:1.45rem}
+.lusso-gpt-prose ul{list-style:disc}
+.lusso-gpt-prose ol{list-style:decimal}
+.lusso-gpt-prose li+li{margin-top:.32rem}
+.lusso-gpt-prose a{color:#075985;text-underline-offset:.2em;text-decoration:underline}
+.lusso-gpt-prose blockquote{border-inline-start:3px solid #b4c3d4;padding-inline-start:.75rem;color:#475569}
+.lusso-gpt-prose code{border-radius:.3rem;padding:.1em .28em;background:#eff3f8;font-size:.91em}
+.lusso-gpt-prose pre,.lusso-gpt-table{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid #e0e7ef;border-radius:.75rem}
+.lusso-gpt-prose pre{padding:.8rem;background:#f4f6fa;white-space:pre}
+.lusso-gpt-prose pre code{padding:0;background:transparent}
+.lusso-gpt-table table{width:100%;font-size:.875rem;text-align:start}
+.lusso-gpt-table :is(th,td){padding:.5rem .65rem;text-align:start;border-bottom:1px solid #e2e8f0}
+.lusso-gpt-table th{background:#f1f5f9}
+.lusso-gpt-table tr:last-child td{border-bottom:0}
+.lusso-gpt-results{display:grid;gap:.55rem;margin-top:.95rem}
+.lusso-gpt-project{border:1px solid #dce5ef;background:#fff;border-radius:.9rem;min-width:0}
+.lusso-gpt-project-main{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.7rem;align-items:center;padding:.7rem;border-radius:.85rem;text-decoration:none;color:inherit}
+.lusso-gpt-project-main:hover{background:#f5f8fc}
+.lusso-gpt-project-icon{display:grid;place-items:center;background:#edf3f9;color:#284c70;width:2.35rem;height:2.35rem;border-radius:.65rem}
+.lusso-gpt-project-name{display:grid;line-height:1.28;min-width:0;gap:.17rem}
+.lusso-gpt-project-name strong{font-size:.95rem;font-weight:650}
+.lusso-gpt-project-name small{font-size:.78rem;color:#52647a}
+.lusso-gpt-project-status{font-size:.72rem;font-weight:650;background:#edf3fa;color:#29476a;border-radius:2rem;padding:.16rem .52rem;max-width:9rem}
+.lusso-gpt-project-actions{display:flex;flex-wrap:wrap;gap:0 .85rem;margin:0 .75rem;padding-inline-start:2.9rem}
+.lusso-gpt-project-actions :is(a,button){display:inline-flex;align-items:center;gap:.3rem;min-height:44px;color:#075985;font-size:.79rem;font-weight:600;text-align:start}
+.lusso-gpt-project-actions :is(a,button):hover{text-decoration:underline;text-underline-offset:.2em}
+.lusso-gpt-project-actions button:disabled{opacity:.5}
+.lusso-gpt-answer-actions{display:flex;align-items:center;gap:.4rem;font-size:.76rem;color:#52647a}
+.lusso-gpt-copy{display:grid;place-items:center;width:44px;height:44px;border-radius:.65rem}
+.lusso-gpt-copy:hover{background:#edf3fa;color:#29476a}
+.lusso-gpt-answer :focus-visible{outline:2px solid #315a87;outline-offset:2px}
+.lusso-gpt-active{margin-top:clamp(.75rem,3vh,2rem)}
+.lusso-gpt-error{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;font-size:.875rem;color:#92400e}
+@media(max-width:450px){
+ .lusso-gpt-project-main{grid-template-columns:auto minmax(0,1fr) auto;row-gap:.32rem}
+ .lusso-gpt-project-main>svg{grid-column:3;grid-row:1}
+ .lusso-gpt-project-status{grid-column:2;justify-self:start}
+}
