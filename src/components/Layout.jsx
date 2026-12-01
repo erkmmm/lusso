@@ -1,3 +1,5 @@
+import {useCalendarInvitations} from '../hooks/useCalendarInvitations';
+import {calendarClock,calendarParts} from '../lib/calendarScheduling';
 import { screenDestination } from '../lib/screenLoading';
 import { readStartPage } from '../lib/workflowOverview';
 import '../styles/app-page-width.css';
@@ -482,7 +484,15 @@ export default function Layout() {
   }, [location.pathname, location.search]);
   const { isAM, displayName, profile } = useProfile() || {};
 
-  const unread = notifications.filter(n => !n.isRead && n.type !== 'quote_viewed').length;
+  const {rows:calendarInvitations, act:actOnCalendarInvitation} = useCalendarInvitations(profile?.id);
+  const calendarNotes = calendarInvitations.map(row => ({
+    id: `calendar:${row.event_id}`, type:'calendar_invitation', eventId:row.event_id,
+    title:`Confirm: ${row.title}`,
+    message:`${calendarParts(row.starts_at).date} · ${calendarClock(row.starts_at)} Brisbane`,
+    createdAt:row.created_at,isRead:Boolean(row.read_at),
+  }));
+  const bellNotes = [...calendarNotes,...notifications].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt));
+  const unread = bellNotes.filter(n => !n.isRead && n.type !== 'quote_viewed').length;
 
   // Refresh notifications + counts on data changes instead of polling
   useEffect(() => {
@@ -569,6 +579,12 @@ export default function Layout() {
   }, []);
 
   const handleNotifClick = (n) => {
+    if (n.type === 'calendar_invitation') {
+      actOnCalendarInvitation(n.eventId);
+      setNotifOpen(false);
+      navigate(`/calendar?event=${encodeURIComponent(n.eventId)}`);
+      return;
+    }
     markNotificationRead(n.id);
     setNotifs(getNotifications());
     setNotifOpen(false);
@@ -581,11 +597,12 @@ export default function Layout() {
 
   const handleMarkAllRead = async () => {
     setNotifs(getNotifications().map(n => (n.isRead ? n : { ...n, isRead: true }))); // clears the badge now
-    const res = await markAllNotificationsRead();
+    const results = await Promise.all([markAllNotificationsRead(), calendarNotes.some(n => !n.isRead) ? actOnCalendarInvitation(null) : true]);
+    const [res, calendarRead] = results;
     setNotifs(getNotifications());
     // Say so rather than letting them come back on the next device — the old
     // silent failure is exactly why this looked like it did nothing.
-    if (res && res.ok === false) {
+    if ((res && res.ok === false) || !calendarRead) {
       toast('Marked read on this device, but we couldn\u2019t reach the server — they may come back.', 'error');
     }
   };
@@ -803,7 +820,7 @@ export default function Layout() {
               <div className="hidden lg:block">
                 <NotificationBell
                   open={notifOpen} setOpen={setNotifOpen}
-                  unread={unread} notifications={notifications}
+                  unread={unread} notifications={bellNotes}
                   onMarkAllRead={handleMarkAllRead} onNotifClick={handleNotifClick}
                   placement="side"
                 />
@@ -825,7 +842,7 @@ export default function Layout() {
                 <div className="hidden lg:block -ml-1 flex-shrink-0">
                   <NotificationBell
                     open={notifOpen} setOpen={setNotifOpen}
-                    unread={unread} notifications={notifications}
+                    unread={unread} notifications={bellNotes}
                     onMarkAllRead={handleMarkAllRead} onNotifClick={handleNotifClick}
                     placement="side"
                   />
@@ -869,7 +886,7 @@ export default function Layout() {
           <button aria-label="Search the app" onClick={()=>setSearchOpen(true)} className="p-2 text-slate-500"><Search size={19}/></button>
           <NotificationBell
             open={notifOpen} setOpen={setNotifOpen}
-            unread={unread} notifications={notifications}
+            unread={unread} notifications={bellNotes}
             onMarkAllRead={handleMarkAllRead} onNotifClick={handleNotifClick}
           />
         </header>

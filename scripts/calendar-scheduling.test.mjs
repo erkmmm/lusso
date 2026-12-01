@@ -1,0 +1,35 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {attendeeIds,calendarClock,calendarParts,calendarTimes,conflictsFor,nextClock,searchCalendarJobs} from '../src/lib/calendarScheduling.js';
+
+test('Brisbane visit time round-trips independent of local browser clock',()=>{
+  const v=calendarTimes('2026-12-03','15:00','15:30',false);
+  assert.deepEqual(v,{startAt:'2026-12-03T05:00:00.000Z',endAt:'2026-12-03T05:30:00.000Z'});
+  assert.deepEqual(calendarParts(v.startAt),{date:'2026-12-03',time:'15:00'});
+  assert.match(calendarClock(v.startAt),/3:00\s*pm/i);
+  assert.deepEqual(calendarParts('2026-12-03T15:00:00'),{date:'2026-12-03',time:'15:00'});
+});
+test('all-day starts at local midnight and invalid schedules cannot save',()=>{
+  const v=calendarTimes('2026-12-03','','',true);
+  assert.deepEqual(calendarParts(v.startAt),{date:'2026-12-03',time:'00:00'});
+  assert.equal(calendarTimes('2026-02-30','15:00','15:30',false),null);
+  assert.equal(calendarTimes('2026-12-03','15:30','15:00',false),null);
+  assert.equal(calendarTimes('2026-12-03','15:30','15:30',false),null);
+  assert.equal(nextClock('23:45'),'23:59');
+});
+test('search matches project number, property and customer; excludes deleted jobs',()=>{
+  const a={id:'a',jobNumber:'LUS-TEST-1',siteAddress:'2 Sample Road',customerId:'c1'};
+  const b={id:'b',jobNumber:'LUS-TEST-2',customerId:'c2',deletedAt:'2026-12-02'};
+  const names = new Map([['c1','Alex Fixture'],['c2','Riley Customer']]);
+  assert.deepEqual(searchCalendarJobs([a,b],names,'FIXTURE sample',''),[a]);
+  assert.deepEqual(searchCalendarJobs([a,b],names,'TEST-1',''),[a]);
+  assert.deepEqual(searchCalendarJobs([a,b],names,'Riley',''),[]);
+});
+test('overlaps are limited to intersecting time and shared attendees',()=>{
+  const times=calendarTimes('2026-12-03','15:00','15:30',false);
+  const overlaps={id:'x',assignedTo:'a',assignees:['a','b'],...times};
+  assert.deepEqual(attendeeIds(overlaps),['a','b']);
+  assert.deepEqual(conflictsFor([overlaps,{...overlaps,id:'y',status:'cancelled'}],['b'],times),[overlaps]);
+  assert.deepEqual(conflictsFor([overlaps],['a'],times,'x'),[]);
+  assert.deepEqual(conflictsFor([overlaps],['a'],calendarTimes('2026-12-03','15:30','16:00',false)),[]);
+});

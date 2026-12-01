@@ -1924,7 +1924,7 @@ export const saveCalendarEvent = (event, actorName = 'System') => {
     all.push(record);
   }
   set('lusso_calendar_events', all);
-  db.saveCalendarEvent(record);
+  const synced = db.saveCalendarEvent(record);
   if (record.jobId && !record.isDeleted && !['Cancelled','cancelled'].includes(record.status)) {
     if (record.eventType === 'measure') advanceJobStatus(record.jobId, ['Completed','completed'].includes(record.status) ? 'Measured' : 'Measure Booked', actorName);
     if (record.eventType === 'install' && ['Scheduled','scheduled','Confirmed','confirmed'].includes(record.status)) advanceJobStatus(record.jobId, 'Installation Booked', actorName);
@@ -1946,7 +1946,7 @@ export const saveCalendarEvent = (event, actorName = 'System') => {
     });
   }
   window.dispatchEvent(new CustomEvent('lusso:data-changed'));
-  return record;
+  return synced;
 };
 
 export const deleteCalendarEvent = (id, deletedBy = 'System') => {

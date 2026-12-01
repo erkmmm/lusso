@@ -949,7 +949,7 @@ async function upsert(table, record) {
       rememberQuoteIdentity(table,row);
       if (dropped.length) noteStrippedWrite(table, record.id, dropped);  // incomplete → stays queued
       else clearPending(table, record.id);                              // confirmed complete
-      return;
+      return !dropped.length;
     }
     const colMatch = error.message.match(/Could not find the '([^']+)' column/);
     if (colMatch) {

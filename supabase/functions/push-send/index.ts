@@ -24,7 +24,7 @@ type Sub = { id: string; endpoint: string; p256dh: string; auth: string; user_id
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
   try {
-    const { token, notification, test } = await req.json().catch(() => ({}))
+    const { token, notification, test, calendarInvite } = await req.json().catch(() => ({}))
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)
 
     // ── Who's asking ──────────────────────────────────────────────────────────
@@ -41,6 +41,28 @@ Deno.serve(async (req: Request) => {
       onlyUserId = user.id
     }
 
+    // Do not accept a caller-specified destination for ordinary notifications.
+    // Only the shared DB token can enter this mode, and the current pending
+    // invite (including its revision timestamp) must match exactly.
+    let calendarNotification: { id: string; type: string; title: string; body: string; link: string } | null = null
+    if (calendarInvite != null) {
+      if (!token || test) return json({ error: "unauthorized" }, 401)
+      const { eventId, attendeeId, createdAt } = calendarInvite
+      if (typeof eventId !== "string" || typeof attendeeId !== "string" || typeof createdAt !== "string") {
+        return json({ error: "invalid invitation reference" }, 400)
+      }
+      const { data: invite } = await admin.from("calendar_invitations")
+        .select("event_id, attendee_id, response").eq("event_id", eventId).eq("attendee_id", attendeeId)
+        .eq("created_at", createdAt).maybeSingle()
+      if (!invite || invite.response !== "pending") return json({ ok: true, sent: 0, note: "invite no longer pending" })
+      onlyUserId = invite.attendee_id
+      calendarNotification = {
+        id: `calendar:${invite.event_id}`, type: "calendar_invitation",
+        title: "Calendar invitation", body: "Open Lusso to confirm your attendance.",
+        link: `/calendar?event=${encodeURIComponent(invite.event_id)}`,
+      }
+    }
+
     const { data: cfg } = await admin
       .from("internal_notify_config")
       .select("vapid_public, vapid_private, vapid_subject")
@@ -55,7 +77,7 @@ Deno.serve(async (req: Request) => {
 
     const n = test
       ? { id: "test", type: "test", title: "Lusso test 🔔", body: "Push notifications are working on this device.", link: "/" }
-      : notification
+      : calendarNotification ?? notification
     if (!n?.title) return json({ error: "notification required" }, 400)
 
     // Per-person mute list. The notification is already in the bell by the time

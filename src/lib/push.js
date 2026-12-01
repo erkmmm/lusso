@@ -163,6 +163,7 @@ export const NOTIFICATION_GROUPS = [
   { key: 'install_response', label: 'Installer responses',     desc: 'An installer accepts or declines a job',    types: ['install_accepted', 'install_declined'] },
   { key: 'needs_booking',    label: 'Ready to book an install', desc: 'Job approved with nothing in the diary',   types: ['needs_booking'] },
   { key: 'review_ready',     label: 'Review request ready',    desc: 'Job finished, customer worth asking',       types: ['review_ready'] },
+  { key: 'calendar_invitation', label: 'Calendar invitations', desc: 'Requests to confirm attendance', types: ['calendar_invitation'] },
   { key: 'tasks',            label: 'Tasks',                   desc: 'Assigned to someone, or falling due',       types: ['task_assigned', 'task_due'] },
   { key: 'morning_brief',    label: 'Morning brief',           desc: 'One 7am summary of what’s waiting',         types: ['morning_brief'] },
 ];

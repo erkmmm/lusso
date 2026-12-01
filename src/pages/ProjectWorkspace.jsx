@@ -1,3 +1,4 @@
+import CalendarEventModal from '../components/CalendarEventModal';
 import { splitWorkNotes } from '../lib/workNotes';
 import '../styles/workspace-mail.css';
 import '../styles/project-workspace.css';
@@ -5,7 +6,7 @@ import {projectStatusLabel,projectDisplayStatus,QUOTE_VIEWED_PROJECT_STATUS} fro
 import DeliveryChecklist from '../components/project/DeliveryChecklist';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {useNavigate,useParams,useSearchParams,Link} from 'react-router-dom';
-import {X,User,StickyNote,MessageSquare,Files,Mic,Briefcase,ClipboardList,FileText,PackageCheck,ChevronRight,ChevronDown} from 'lucide-react';
+import {X,User,StickyNote,MessageSquare,Files,Mic,Briefcase,ClipboardList,FileText,PackageCheck,ChevronRight,ChevronDown,CalendarPlus} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {ProjectWorkspaceContext} from '../contexts/ProjectWorkspaceContext';
 import {useDataRefresh} from '../hooks/useDataRefresh';
@@ -43,6 +44,7 @@ function ProjectWorkspaceForJob({jobId}){
  const search=params.toString();
  const state=useMemo(()=>{const value={section:'overview',view:'cards',mode:'review',ai:'0',delivery:'orders',...initial,...Object.fromEntries(new URLSearchParams(search))};if(!PROJECT_SECTIONS.includes(value.section))value.section='overview';return value;},[initial,search]);
  const go=useCallback(patch=>navigate(projectWorkspaceUrl(jobId,{...state,...patch})),[navigate,jobId,state]);
+ const [scheduleOpen,setScheduleOpen]=useState(false);
  const [attachmentFocus,setAttachmentFocus]=useState(null);
  const clearAttachmentFocus=useCallback(()=>setAttachmentFocus(null),[]);
  const openDraftAttachment=quoteId=>{
@@ -74,6 +76,7 @@ function ProjectWorkspaceForJob({jobId}){
      <p className="project-site">{job.siteAddress || customer?.address || 'Address needed'}{job.assignedStaff?` · ${job.assignedStaff}`:''}</p>
     </div>
     <div className="project-command-actions">
+     <button type="button" onClick={()=>setScheduleOpen(true)} className="mail-header-button"><CalendarPlus size={15} aria-hidden="true"/>Schedule</button>
      <details className="project-status-menu mail-filter-anchor">
       <summary className="mail-header-button">Actions <ChevronDown size={13} aria-hidden="true"/></summary>
       <div className="mail-filter-popover">
@@ -103,5 +106,7 @@ function ProjectWorkspaceForJob({jobId}){
     onAttach={openDraftAttachment}
     onOpenPlan={()=>go({panel:'',section:'measurements',view:'plan',planReturnSection:'measurements',planReturnView:state.view==='table'?'table':'cards',page:'',opening:''})}
     onOpenPhotos={sheet=>go({panel:'',section:'measurements',view:'cards',sheet})}/>:<><div className="project-drawer-header mail-workspace-header"><h2>{(state.panel==='details'?'Project details':tools.find(t=>t[0]===state.panel)?.[1])}</h2><button type="button" className="mail-header-button" aria-label="Close project panel" onClick={()=>go({panel:''})}><X size={17} aria-hidden="true"/></button></div><div className="project-drawer-body">{state.panel==='customer'?<ProjectCustomerPanel customer={customer} job={job}/>:state.panel==='details'?<ProjectBriefDetails job={job}/>:<JobProfile key={state.panel} embedded tab={state.panel} onTabChange={tab=>go({panel:tab})}/>}</div></>}</aside></div>}
+  {scheduleOpen && <CalendarEventModal initialType="check_measure" initialJobId={jobId} initialCustomerId={customerId}
+    onClose={()=>setScheduleOpen(false)}/>}
  </div></ProjectWorkspaceContext.Provider>;
 }
