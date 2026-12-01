@@ -31,7 +31,7 @@ test('calendar migration isolates recipient rows and queues only targeted pushes
      as $$ insert into public.fixture_push(payload) values(body) returning 1::bigint $$;
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/calendar_events.sql',import.meta.url),'utf8'));
-  await db.exec('grant select, insert, update, delete on public.calendar_events to authenticated;');
+  await db.exec('grant select, insert, update, delete on public.calendar_events to authenticated; alter table public.profiles rename column account_type to role;');
   await db.exec(await readFile(new URL('../supabase/migrations/20261201010000_calendar_rsvps.sql',import.meta.url),'utf8'));
   async function as(who){await db.exec(`reset role; set fixture.uid='${who}'; set role authenticated;`);}
   async function rows(q){return (await db.query(q)).rows;}

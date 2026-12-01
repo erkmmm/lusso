@@ -22,7 +22,7 @@ using (
   and (attendee_id = auth.uid() or exists (
     select 1 from public.calendar_events e where e.id = event_id and
       (e.created_by = auth.uid()::text or exists (
-        select 1 from public.profiles p where p.id = auth.uid() and p.account_type = 'account_manager'
+        select 1 from public.profiles p where p.id = auth.uid() and coalesce(to_jsonb(p)->>'role', to_jsonb(p)->>'account_type') = 'account_manager'
       ))
   ))
 );
@@ -33,9 +33,9 @@ returns table(id uuid, display_name text, employee_role text)
 language sql stable security definer set search_path = ''
 as $$
   select p.id, p.display_name::text, p.employee_role::text from public.profiles p
-  where p.status = 'active' and (p.is_employee or p.account_type = 'account_manager')
+  where p.status = 'active' and (p.is_employee or coalesce(to_jsonb(p)->>'role', to_jsonb(p)->>'account_type') = 'account_manager')
     and exists (select 1 from public.profiles self where self.id = auth.uid() and self.status = 'active'
-        and (self.is_employee or self.account_type = 'account_manager'))
+        and (self.is_employee or coalesce(to_jsonb(self)->>'role', to_jsonb(self)->>'account_type') = 'account_manager'))
   order by p.display_name
 $$;
 revoke all on function public.calendar_staff_directory() from public, anon;
@@ -52,7 +52,7 @@ begin
   -- Refuse notification fan-out from accounts without a staff role, or from
   -- direct writes claiming another organizer. Legacy rows still save normally.
   if not exists (select 1 from public.profiles p where p.id = auth.uid() and p.status = 'active'
-      and (p.is_employee or p.account_type = 'account_manager')) then return new; end if;
+      and (p.is_employee or coalesce(to_jsonb(p)->>'role', to_jsonb(p)->>'account_type') = 'account_manager')) then return new; end if;
   if tg_op = 'INSERT' and new.created_by is distinct from auth.uid()::text then return new; end if;
   if tg_op = 'UPDATE' then
     old_ids := array_remove(array_prepend(old.assigned_to, coalesce(old.assignees,'{}'::text[])), null);
@@ -61,7 +61,7 @@ begin
   end if;
   select coalesce(array_agg(p.id), '{}'::uuid[]) into eligible
   from public.profiles p where p.status = 'active'
-    and (p.is_employee or p.account_type = 'account_manager')
+    and (p.is_employee or coalesce(to_jsonb(p)->>'role', to_jsonb(p)->>'account_type') = 'account_manager')
     and p.id::text = any(array_prepend(new.assigned_to, coalesce(new.assignees,'{}'::text[])));
   if new.is_deleted or new.status in ('cancelled', 'completed') then
     delete from public.calendar_invitations where event_id = new.id;
