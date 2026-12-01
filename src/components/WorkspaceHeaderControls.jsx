@@ -15,7 +15,7 @@ export function HeaderSearch({ label, placeholder, value, onChange }) {
 export function HeaderFilterSelect({ label, value, onChange, children, first = false }) {
   return <label className="workspace-filter-field">
     <span>{label}</span>
-    <select value={value} onChange={event => onChange(event.target.value)}
+    <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}
       data-workspace-initial-focus={first || undefined}>{children}</select>
   </label>;
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {attendeeIds,calendarClock,calendarParts,calendarTimes,conflictsFor,nextClock,searchCalendarJobs} from '../src/lib/calendarScheduling.js';
+import {attendeeIds,calendarClock,calendarParts,calendarTimes,conflictsFor,nextClock,searchCalendarJobs,proposeCalendarTime} from '../src/lib/calendarScheduling.js';
 
 test('Brisbane visit time round-trips independent of local browser clock',()=>{
   const v=calendarTimes('2026-12-03','15:00','15:30',false);
@@ -39,4 +39,15 @@ test('timed appointment blocks keep minute precision and split overlapping lanes
   const entries=[{time:'10:15',endTime:'11:00'},{time:'10:30',endTime:'11:30'},{time:'12:00'}];
   assert.equal(minuteOfDay(entries[0].time),615);
   assert.deepEqual(layoutCalendarBlocks(entries).map(({start,end,lane,lanes})=>[start,end,lane,lanes]),[[615,660,0,2],[630,690,1,2],[720,750,0,1]]);
+});
+
+test('reviewing a move preserves duration and does not mutate the calendar entry',()=>{
+ const original={id:'fixture',status:'scheduled',assignees:['staff'],...calendarTimes('2026-12-03','14:15','15:00',false)};
+ const copy=JSON.stringify(original);
+ assert.deepEqual(proposeCalendarTime(original,'2026-12-10','09:30'),calendarTimes('2026-12-10','09:30','10:15',false));
+ assert.equal(proposeCalendarTime(original,'2026-12-10','23:30'),null);
+ assert.equal(proposeCalendarTime(original,'2026-12-03','14:15'),null);
+ assert.equal(proposeCalendarTime({...original,status:'completed'},'2026-12-10','09:30'),null);
+ assert.equal(proposeCalendarTime({...original,allDay:true},'2026-12-10','09:30'),null);
+ assert.equal(JSON.stringify(original),copy);
 });

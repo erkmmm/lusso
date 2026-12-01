@@ -20,7 +20,7 @@ export default function CalendarSearch({records,onOpen}) {
       <div>
         <Search size={16} aria-hidden="true"/>
         <input type="search" ref={field} className="input-base" value={query} onChange={e=>setQuery(e.target.value)}
-          aria-label="Find a calendar entry" placeholder="Title, customer, project or address"
+          aria-label="Find a calendar entry" placeholder="Title, project, notes or staff"
           onKeyDown={e=>{if(e.key==='ArrowDown'&&matches.length){e.preventDefault();root.current.querySelector('[data-calendar-search-result]')?.focus();}}}/>
         <button type="button" aria-label="Close calendar search" onClick={()=>{dismiss();trigger.current?.focus();}}><X size={18}/></button>
       </div>

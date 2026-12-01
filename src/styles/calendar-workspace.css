@@ -303,3 +303,39 @@
   .lusso-calendar-view-body[data-view=Day] .lusso-day-heading[aria-current=date] span { color:inherit; background:transparent; }
   .lusso-time-scroll[data-compact] .lusso-now-line span { font-variant-numeric:tabular-nums; }
 }
+
+.lusso-outlook-calendar .lusso-phone-new-event { display:none; }
+@media (max-width:699px) {
+  .lusso-outlook-calendar .lusso-desktop-new-event { display:none; }
+  .lusso-calendar-shell { position:relative; }
+  .lusso-outlook-calendar .lusso-phone-new-event {
+    display:inline-flex; position:absolute; inset:auto .75rem .7rem auto; z-index:10;
+    width:auto; height:44px; min-height:44px; padding:0 .85rem; gap:.4rem;
+    white-space:nowrap; border-radius:999px; background:#fff; color:var(--lusso-cal-accent);
+  }
+  .lusso-outlook-calendar .lusso-phone-new-event > span { display:inline; }
+  .lusso-outlook-calendar .lusso-phone-new-event > svg { width:19px; height:19px; }
+  .lusso-calendar-header .mail-filter-anchor-header { position:static; }
+  .lusso-calendar-header .mail-filter-anchor-header .mail-filter-popover {
+    inset:3.2rem .65rem auto auto;
+    width:min(22rem,calc(100% - 1.3rem));
+    max-height:min(29rem,60dvh); overflow-x:hidden; overscroll-behavior:contain; background:#f8fcff;
+  }
+  .lusso-calendar-header .workspace-filter-field select { min-height:44px; font-size:16px; }
+  .lusso-calendar-header .workspace-filter-footer .mail-filter-option { min-height:44px; }
+  .lusso-agenda-day-link { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:32px; text-align:left; }
+  .lusso-calendar-view-body:is([data-view="Week"],[data-view="Work week"]) .lusso-phone-agenda { padding-bottom:1rem; }
+}
+
+.lusso-calendar-categories summary { padding:.55rem .15rem; font-size:.82rem; cursor:pointer; color:var(--lusso-cal-accent); }
+.lusso-calendar-categories [role=group] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.1rem .3rem; }
+.lusso-calendar-categories label { display:flex; gap:.33rem; align-items:center; min-height:38px; font-size:.75rem; overflow-wrap:anywhere; }
+.lusso-calendar-categories label > i { width:.45rem; height:.45rem; border-radius:50%; flex:none; }
+.lusso-calendar-categories input { accent-color:var(--lusso-cal-accent); }
+.lusso-time-event[draggable="true"] .lusso-calendar-event-card { cursor:grab; }
+.lusso-time-slot[data-move-target] { background:#c5dfff; outline:2px solid #1670b5; outline-offset:-2px; }
+
+@media (min-width:700px) {
+  .lusso-calendar-header .mail-filter-anchor-header { position:static; }
+  .lusso-calendar-header .mail-filter-popover { background:#f8fcff; }
+}

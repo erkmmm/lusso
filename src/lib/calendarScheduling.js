@@ -47,3 +47,17 @@ export function searchCalendarJobs(jobs, customers, query, customerId) {
     terms.every(term => [j.jobNumber, j.title, j.siteAddress, j.address, customers.get(j.customerId)].join(' ').toLowerCase().includes(term)))
     .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '')).slice(0, 15);
 }
+
+/** Build a review-only move, preserving duration in the Brisbane time zone.
+ * The editor only supports entries that start and end on the same local day.
+ */
+export function proposeCalendarTime(event,date,time) {
+  if(!event || event.allDay || ['cancelled','completed'].includes(event.status))return null;
+  const oldStart=calendarParts(event.startAt),oldEnd=calendarParts(event.endAt);
+  if(!oldStart.date || oldStart.date!==oldEnd.date || !TIME.test(time||''))return null;
+  const duration=(Date.parse(event.endAt)-Date.parse(event.startAt))/60000;
+  const [hh,mm]=time.split(':').map(Number);
+  if(!Number.isInteger(duration) || duration<=0 || hh*60+mm+duration>=1440)return null;
+  if(oldStart.date===date&&oldStart.time===time)return null;
+  return calendarTimes(date,time,nextClock(time,duration),false);
+}

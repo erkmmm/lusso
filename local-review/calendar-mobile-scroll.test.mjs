@@ -81,10 +81,12 @@ try {
     await changeView('3-Day');
     assert.equal(await page.getByLabel('3-day schedule',{exact:true}).evaluate(e=>e.scrollWidth>e.clientWidth),false);
     await changeView('Week');
-    const weekly=page.getByLabel('Weekly schedule',{exact:true});
-    rect=await weekly.boundingBox();
-    await swipe(width*.82,rect.y+rect.height*.5,-160,2);
-    assert.ok(await weekly.evaluate(e=>e.scrollLeft)>40,'weekly grid preserves its native horizontal scroll');
+    const weekly=page.getByRole('region',{name:'Weekly schedule',exact:true});
+    const weeklyPane=page.locator('[data-view="Week"]');
+    assert.equal(await weekly.locator('.lusso-agenda-day-link').count(),7);
+    assert.equal(await weeklyPane.evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
+    await weekly.getByRole('button',{name:/^Monday,/}).click();
+    await grid.waitFor();
     await changeView('Day');
     if(width===390&&process.env.CALENDAR_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.CALENDAR_MOBILE_SCREENSHOT});
     assert.deepEqual(errors,[]);

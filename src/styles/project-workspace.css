@@ -65,9 +65,14 @@
 @media (max-width: 767px) {
   .project-workspace.mail-workspace { padding:0; }
   .project-command-top { flex-wrap:wrap; }
-  .project-command-actions { width:100%; }
+  .project-command-actions { display:grid; grid-template-columns:auto auto minmax(0,1fr); width:100%; min-width:0; gap:.35rem; }
+  .project-command-actions > :is(button,.project-status-menu) { min-width:0; }
+  .project-command-actions .mail-header-button { min-height:36px; }
+  .project-command-actions .project-next-action { padding-inline:.4rem; text-align:start; white-space:normal; line-height:1.2; }
+  .project-command-actions .project-next-action span { min-width:0; overflow-wrap:anywhere; }
+  .project-command-actions .project-next-action svg { flex:none; }
   .project-status-menu.mail-filter-anchor { position:static; }
-  .project-status-menu .mail-filter-popover { top:auto; margin-top:.35rem; inset-inline-start:.85rem; }
+  .project-status-menu .mail-filter-popover { top:auto; margin-top:.35rem; inset-inline-start:.85rem; inset-inline-end:auto; width:min(19rem,calc(100% - 1.7rem)); }
   .project-workspace-header .project-section-tabs button { min-height:48px; flex-direction:column; gap:.2rem; font-size:.7rem; }
   .project-label-full { display:none; }
   .project-label-short { display:inline; }

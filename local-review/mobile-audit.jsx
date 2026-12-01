@@ -1,0 +1,20 @@
+import {createRoot} from 'react-dom/client';
+import App from '../src/App.jsx';
+import '../src/index.css';
+import {initStore} from '../src/store/data';
+import {lsSet} from '../src/store/storage';
+
+initStore();
+const createdAt=new Date().toISOString();
+lsSet('lusso_customers',[{id:'fixture-c',name:'Fixture Customer With An Extra Long Name',email:'fixture@example.invalid',address:'1 Example Street, Brisbane',createdAt}]);
+const jobs=Array.from({length:20},(_,i)=>({id:'fixture-j'+i,customerId:'fixture-c',jobNumber:'LUS-TEST-'+i,title:'Fixture Project with a long title to test mobile layout',status:'Approved',createdAt}));
+lsSet('lusso_jobs',jobs);
+lsSet('lusso_quotes',[{id:'fixture-q',quoteNumber:'QT-TEST',jobId:jobs[0].id,customerId:'fixture-c',status:'Draft',createdAt,title:'Fixture quote',includesGST:true,gstRate:10,lineItems:[{id:'fixture-l',productNameSnapshot:'Roller blind with an extra long item label',location:'Example living room',quantity:1,unitCostPrice:400,marginPercent:30}]}]);
+lsSet('lusso_measure_sheets',[{id:'fixture-s',jobId:jobs[0].id,customerId:'fixture-c',title:'Fixture measure sheet with an extra long label',status:'Draft',createdAt,lineItems:[{id:'fixture-open',location:'Fixture Living Room',widthMm:3000,dropMm:2500}]}]);
+lsSet('lusso_installers',[{id:'fixture-i',name:'Fixture Installer',email:'installer@example.invalid',active:true}]);
+lsSet('lusso_employees',[{id:'fixture-staff',fullName:'Fixture Employee',isActive:true}]);
+lsSet('lusso_purchase_orders',[{id:'fixture-po',jobId:jobs[0].id,customerId:'fixture-c',measureSheetId:'fixture-s',poNumber:'PO-TEST',createdAt,status:'Draft',lineItems:[]}]);
+lsSet('lusso_calendar_events',[{id:'fixture-event',jobId:jobs[0].id,customerId:'fixture-c',title:'Measure appointment with long text',notes:'Fixture side access only',status:'scheduled',eventType:'measure',startAt:createdAt,endAt:new Date(Date.now()+3600000).toISOString()}]);
+const path=new URLSearchParams(location.search).get('path')||'/calendar';
+history.replaceState({},'',path);
+createRoot(document.getElementById('root')).render(<App/>);

@@ -68,6 +68,7 @@ export default function CalendarEventModal({
   initialCustomerId = null,
   initialJobId      = null,
   eventToEdit       = null,
+  proposedTime      = null,
   onSave,
   onClose,
 }) {
@@ -87,10 +88,10 @@ export default function CalendarEventModal({
   const [msId,       setMsId]       = useState(eventToEdit?.measureSheetId || '');
   const [assignedTo, setAssignedTo] = useState(eventToEdit?.assignedTo  || '');
   const [date,       setDate]       = useState(
-    eventToEdit?.startAt ? toDateStr(eventToEdit.startAt) : toDateStr(initialDate)
+    eventToEdit?.startAt ? toDateStr(proposedTime?.startAt || eventToEdit.startAt) : toDateStr(initialDate)
   );
-  const [startTime,  setStartTime]  = useState(toTimeStr(eventToEdit?.startAt, initialTime || '09:00'));
-  const [endTime,    setEndTime]    = useState(toTimeStr(eventToEdit?.endAt, initialTime ? nextClock(initialTime) : initialType === 'check_measure' ? '09:30' : '11:00'));
+  const [startTime,  setStartTime]  = useState(toTimeStr(proposedTime?.startAt || eventToEdit?.startAt, initialTime || '09:00'));
+  const [endTime,    setEndTime]    = useState(toTimeStr(proposedTime?.endAt || eventToEdit?.endAt, initialTime ? nextClock(initialTime) : initialType === 'check_measure' ? '09:30' : '11:00'));
   const [allDay,     setAllDay]     = useState(eventToEdit?.allDay   ?? false);
   const [location,   setLocation]   = useState(eventToEdit?.location ?? (getJob(initialJobId)?.siteAddress || getJob(initialJobId)?.address || getCustomer(initialCustomerId)?.address || ''));
   const [notes,      setNotes]      = useState(eventToEdit?.notes    ?? '');
@@ -222,6 +223,13 @@ export default function CalendarEventModal({
   const handleSave = async submit => {
     submit.preventDefault();
     if (saving) return;
+    if (proposedTime) {
+      const latest=getCalendarEvents().find(e=>e.id===eventToEdit.id);
+      if(!latest || latest.startAt!==eventToEdit.startAt || latest.endAt!==eventToEdit.endAt || latest.status!==eventToEdit.status){
+        setErrors({endTime:'This entry changed while you were editing. Close this form and reopen the latest entry.'});
+        return;
+      }
+    }
     const fields = new FormData(submit.currentTarget);
     const savedDate = String(fields.get('entryDate') ?? date);
     const start = String(fields.get('entryStart') ?? startTime);
@@ -286,6 +294,7 @@ export default function CalendarEventModal({
             <X size={18} />
           </button>
         </div>
+        {proposedTime&&<p className="mx-5 mt-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-900" role="status">Review the proposed time. Nothing changes until you save.</p>}
 
         {/* ── Scrollable body ── */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-5">

@@ -9,3 +9,15 @@
     margin-inline: 0;
   }
 }
+
+/* Keep the route itself on one scroll axis on phones. Explicit in-page
+   scrollers (e.g. plan tools and filter chips) still own their gestures. */
+@media screen and (max-width: 699px) {
+  html, body, #root { overscroll-behavior-x: none; }
+  .app-shell, .app-work-area, .app-main { min-inline-size: 0; max-inline-size: 100%; }
+  .app-main { overflow-x: hidden; overscroll-behavior-x: none; }
+  .app-page-stage > :is([class*="max-w-"], .container):not(.fixed, [role="dialog"]) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}

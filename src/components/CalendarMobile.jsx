@@ -46,7 +46,7 @@ export function CalendarDateStrip({date,today,expanded,setExpanded,onDate,onSwip
 }
 
 const windowAround=day=>({start:addDays(day,-14),end:addDays(day,20)});
-export function CalendarMobileAgenda({days,jumpDate,onScrollDate,getEntries,onBook}) {
+export function CalendarMobileAgenda({days,jumpDate,onScrollDate,getEntries,onBook,onDay,label="Agenda"}) {
   const scroller=useRef(null);
   const anchor=useRef(null);
   const lastReported=useRef('');
@@ -102,13 +102,15 @@ export function CalendarMobileAgenda({days,jumpDate,onScrollDate,getEntries,onBo
       onScrollDate(new Date(y,m-1,d));
     }
   };
-  return <section ref={scroller} tabIndex={range?0:undefined} aria-label="Agenda" className="lusso-phone-agenda"
+  return <section ref={scroller} tabIndex={range?0:undefined} aria-label={label} className="lusso-phone-agenda"
     data-continuous={!!range||undefined} onScroll={range?handleScroll:undefined}>
     {range&&<button type="button" className="lusso-agenda-more" onClick={()=>extend(-1)}>Show earlier dates</button>}
     {(days||eachDayOfInterval(range)).map(day=>{
       const rows=[...getEntries(day)].sort((a,b)=>(a.time||'').localeCompare(b.time||''));
       return <section key={dayKey(day)} data-agenda-date={dayKey(day)} className="lusso-phone-agenda-day">
-        <h3>{format(day,'EEEE, d MMMM')}</h3>
+        <h3>{onDay ? <button type="button" className="lusso-agenda-day-link" onClick={()=>onDay(day)}>
+          {format(day,'EEEE, d MMMM')}<ChevronRight size={16} aria-hidden="true"/>
+        </button> : format(day,'EEEE, d MMMM')}</h3>
         {rows.length>0 ? rows.map(row=>row.agenda) : <div className="lusso-phone-empty">
           <CalendarDays size={17} aria-hidden="true"/><span>No entries</span>
           <button type="button" onClick={()=>onBook(day)}>New entry</button>

@@ -85,7 +85,7 @@ function ProjectWorkspaceForJob({jobId}){
        </label>
       </div>
      </details>
-     {state.section!=='overview' && !reviewingNextQuote && <button type="button" onClick={openNext} className="mail-header-button project-next-action">{next.label}<ChevronRight size={14} aria-hidden="true"/></button>}
+     {state.section!=='overview' && !reviewingNextQuote && <button type="button" onClick={openNext} className="mail-header-button project-next-action"><span>{next.label}</span><ChevronRight size={14} aria-hidden="true"/></button>}
     </div>
    </div>
    <nav aria-label="Project sections" className="project-section-tabs">

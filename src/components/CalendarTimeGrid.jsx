@@ -12,8 +12,9 @@ const timeFor = minute => `${String(Math.floor(minute/60)).padStart(2,'0')}:${St
 const offset = minutes => `calc(var(--lusso-slot-height) * ${minutes/30})`;
 const gridDirections={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
 
-export default function CalendarTimeGrid({days, getEntries, onBook, onDay, selected, minuteScale=30}) {
-  const scroller = useRef(null), sheet = useRef(null);
+export default function CalendarTimeGrid({days, getEntries, onBook, onDay, selected, onMove, minuteScale=30}) {
+  const scroller = useRef(null), sheet = useRef(null), moving = useRef(null);
+  const [dropSlot,setDropSlot] = useState(null);
   const [now,setNow] = useState(()=>new Date());
   const isCompact=days.length<=3;
   const [phone,setPhone]=useState(()=>window.matchMedia('(max-width: 699px)').matches);
@@ -79,13 +80,29 @@ export default function CalendarTimeGrid({days, getEntries, onBook, onDay, selec
         const present=isSameDay(day,today);
         return <div key={day.toISOString()} className="lusso-time-day relative min-w-0" data-weekend={[0,6].includes(day.getDay())||undefined}>
           {slots.map(i=><button type="button" key={i} style={{height:offset(scale)}} onClick={()=>onBook(day,timeFor(i))}
-            data-day-index={index} data-minute={i} tabIndex={focused.index===index&&focused.minute===i?0:-1}
+            data-day-index={index} data-minute={i} data-move-target={dropSlot===`${index}:${i}`||undefined}
+            onDragOver={onMove?event=>{
+              if(!moving.current)return;
+              event.preventDefault();event.dataTransfer.dropEffect='move';setDropSlot(`${index}:${i}`);
+            }:undefined}
+            onDragLeave={onMove?()=>setDropSlot(null):undefined}
+            onDrop={onMove?event=>{
+              if(!moving.current)return;
+              event.preventDefault();
+              const id=moving.current;
+              moving.current=null;setDropSlot(null);
+              onMove(id,day,timeFor(i));
+            }:undefined}
+            tabIndex={focused.index===index&&focused.minute===i?0:-1}
             onKeyDown={event=>navigateSlots(event,index,i)}
             aria-label={`New entry for ${format(day,'EEEE d MMMM')} at ${hourText(i)} Brisbane`}
             className={`lusso-time-slot group block w-full ${(i+scale)%60 ? 'lusso-half-hour' : ''}`} data-off-hours={i<420 || i>=1080 || undefined}>
             <Plus aria-hidden="true" size={12} className="mx-auto opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"/>
           </button>)}
           {layoutCalendarBlocks(list).map(({entry,start,end,lane,lanes})=><div key={entry.node.key} className="lusso-time-event absolute overflow-hidden"
+            draggable={Boolean(onMove&&entry.moveId)}
+            onDragStart={onMove&&entry.moveId?event=>{moving.current=entry.moveId;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain','Calendar entry');}:undefined}
+            onDragEnd={onMove?()=>{moving.current=null;setDropSlot(null);}:undefined}
             style={{top:offset(start),left:`calc(${lane/lanes*100}% + 2px)`,width:`calc(${100/lanes}% - 4px)`,height:`max(22px, calc(${offset(end-start)} - 2px))`}}>
             {entry.grid||entry.node}
           </div>)}
