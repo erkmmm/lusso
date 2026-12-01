@@ -1,6 +1,9 @@
 import '../styles/calendar-workspace.css';
 import CalendarChoice from '../components/CalendarChoice';
+import CalendarSearch from '../components/CalendarSearch';
 import CalendarAgendaRail from '../components/CalendarAgendaRail';
+import {CalendarDateStrip,CalendarMobileAgenda} from '../components/CalendarMobile';
+import {useCalendarSwipe} from '../hooks/useCalendarSwipe';
 import {supabase} from '../lib/supabase';
 import CalendarTimeGrid from '../components/CalendarTimeGrid';
 import CalendarAttendance from '../components/CalendarAttendance';
@@ -8,7 +11,7 @@ import {calendarParts,calendarClock,attendeeIds} from '../lib/calendarScheduling
 import {useCalendarInvitations} from '../hooks/useCalendarInvitations';
 import {useAuth} from '../contexts/AuthContext';
 import { HeaderFilters } from '../components/WorkspaceHeaderControls';
-import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
+import { DashboardViews } from '../components/WorkspaceDashboard';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -18,9 +21,9 @@ import {
   isSameMonth, isSameDay, parseISO, eachDayOfInterval,
 } from 'date-fns';
 import {
-  ChevronLeft, ChevronRight, CalendarDays, HardHat,
+  ChevronLeft, ChevronRight, CalendarDays, CalendarPlus, LayoutList, HardHat,
   Clock, X, AlertTriangle, Package,
-  Trash2, ExternalLink, Plus, MapPin, User, Edit3,
+  Trash2, ExternalLink, MapPin, User, Edit3,
 } from 'lucide-react';
 import {
   getInstallRequests, getInstallers, getJobs,
@@ -58,7 +61,10 @@ const STATUS_DOT = {
   rescheduled: 'bg-amber-500',
 };
 
-const VIEW_MODES = ['Day', 'Work week', 'Week', 'Month', 'List'];
+const VIEW_MODES = ['Day', '3-Day', 'Work week', 'Week', 'Month', 'Agenda', 'List'];
+const VIEW_LABELS = {List:'Schedule'};
+const WEEK = {weekStartsOn:1};
+const isTimeView = mode => ['Day','3-Day','Work week','Week'].includes(mode);
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function InstallationCalendar() {
@@ -73,6 +79,8 @@ export default function InstallationCalendar() {
   const { displayName } = useProfile() || {};
 
   const [current, setCurrent]   = useState(today);
+  const [datesExpanded,setDatesExpanded] = useState(false);
+  const [minuteScale,setMinuteScale] = useState(30);
   const preferenceKey = `lusso-calendar-view-v2:${user?.id || 'staff'}`;
   const [view, updateView] = useState(() => {
     try {
@@ -150,26 +158,29 @@ export default function InstallationCalendar() {
 
   // ── Calendar grid days ─────────────────────────────────────────────────────
   const monthDays = useMemo(() => {
-    const start = startOfWeek(startOfMonth(current), { weekStartsOn: 1 });
-    const end   = endOfWeek(endOfMonth(current),     { weekStartsOn: 1 });
+    const start = startOfWeek(startOfMonth(current), WEEK);
+    const end   = endOfWeek(endOfMonth(current), WEEK);
     return eachDayOfInterval({ start, end });
   }, [current]);
 
   const weekDays = useMemo(() => {
-    const start = startOfWeek(current, { weekStartsOn: 1 });
+    const start = startOfWeek(current, WEEK);
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
   }, [current]);
 
-  const activeDays = view === 'Day' ? [current] : view === 'Work week' ? weekDays.slice(0,5) : weekDays;
+  const activeDays = view === 'Day' ? [current] : view === '3-Day' ? [current,addDays(current,1),addDays(current,2)] : view === 'Work week' ? weekDays.slice(0,5) : weekDays;
   const nav = (dir) => {
-    if (view === 'Day') setCurrent(addDays(current, dir));
+    if (view === 'Day' || view === 'Agenda') setCurrent(addDays(current, dir));
+    if (view === '3-Day') setCurrent(addDays(current,dir*3));
     if (view === 'Month') setCurrent(dir > 0 ? addMonths(current, 1) : subMonths(current, 1));
     if (view === 'Week' || view === 'Work week')  setCurrent(dir > 0 ? addWeeks(current, 1)  : subWeeks(current, 1));
     if (view === 'List' && agendaRange === 'month') setCurrent(dir > 0 ? addMonths(current, 1) : subMonths(current, 1));
   };
 
-  const title = view === 'Day' ? format(current,'EEEE d MMMM yyyy') : view === 'Month' ? format(current, 'MMMM yyyy')
-    : (view === 'Week' || view === 'Work week') ? `${format(activeDays[0], 'd MMM')} – ${format(activeDays.at(-1), 'd MMM yyyy')}`
+  const swipe=useCalendarSwipe((dir,axis)=>{ if(axis==='horizontal' && !['Week','Work week'].includes(view)) nav(dir); });
+  const stripSwipe=dir=>setCurrent(datesExpanded||view==='Month'?addMonths(current,dir):addWeeks(current,dir));
+  const title = view === 'Day' || view === 'Agenda' ? format(current,'EEEE d MMMM yyyy') : view === 'Month' ? format(current, 'MMMM yyyy')
+    : isTimeView(view) ? `${format(activeDays[0], 'd MMM')} – ${format(activeDays.at(-1), 'd MMM yyyy')}`
     : view === 'List' && agendaRange === 'upcoming' ? 'Upcoming' : format(current, 'MMMM yyyy');
 
   const handleDayClick = (day, time = null) => {
@@ -193,9 +204,15 @@ export default function InstallationCalendar() {
   };
 
   // ── Event pill — install request ────────────────────────────────────────────
-  const InstallPill = ({ ev, compact = false }) => {
+  const InstallPill = ({ ev, compact = false, context = 'normal' }) => {
     const inst = getInstaller(ev.installerId);
     const badge = pickupBadge(ev);
+    const job = getJob(ev.jobId);
+    const customer = job ? getCustomer(job.customerId) : null;
+    const label = customer?.name || inst?.name || 'Install';
+    if(context==='agenda') return <button type="button" className="lusso-phone-agenda-event" onClick={()=>setSelectedInstall(ev)}>
+      <span>{ev.arrivalTime||'All day'}</span><span className="lusso-phone-agenda-info" data-tone="install"><strong>{label}</strong><small>{[inst?.name,job?.jobNumber,ev.status].filter(Boolean).join(' · ')}</small></span>
+    </button>;
     return (
       <button
         onClick={e => { e.stopPropagation(); setSelectedInstall(ev); }}
@@ -203,7 +220,8 @@ export default function InstallationCalendar() {
       >
         <div className={`lusso-calendar-event-card flex items-start gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${INSTALL_REQUEST_STATUS_COLORS[ev.status] || 'bg-slate-100 text-slate-600'}`}>
           <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STATUS_DOT[ev.status] || 'bg-slate-400'}`} />
-          <span className="truncate">{compact ? (inst?.name?.split(' ')[0] || '?') : (inst?.name || 'Install')}</span>
+          <span className="min-w-0"><strong className={context==='grid'?"lusso-grid-title":"block truncate"}>{compact ? (inst?.name?.split(' ')[0] || label) : context==='grid' ? label : (inst?.name || label)}</strong>
+            {context==='grid' && inst?.name && inst.name!==label && <small className="lusso-grid-meta">{inst.name}</small>}</span>
           {badge && <Package size={9} className="flex-shrink-0 opacity-70" />}
         </div>
       </button>
@@ -211,17 +229,22 @@ export default function InstallationCalendar() {
   };
 
   // ── Event pill — calendar event ─────────────────────────────────────────────
-  const CalEventPill = ({ ev, compact = false }) => {
+  const CalEventPill = ({ ev, compact = false, context = 'normal' }) => {
     const cfg = EVENT_TYPE_MAP[ev.eventType] || EVENT_TYPE_MAP.other;
     const label = ev.title || cfg.label;
+    const clock=ev.allDay?'All day':calendarClock(ev.startAt);
+    if(context==='agenda') return <button type="button" className="lusso-phone-agenda-event" onClick={()=>setSelectedCalEvent(ev)}>
+      <span>{clock}</span><span className="lusso-phone-agenda-info" data-tone={ev.eventType}><strong>{label}</strong><small>{ev.location||cfg.label}</small></span>
+    </button>;
     return (
       <button
         onClick={e => { e.stopPropagation(); setSelectedCalEvent(ev); }}
         className="lusso-calendar-event w-full text-left"
       >
-        <div className={`lusso-calendar-event-card flex items-start gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${cfg.pill}`}>
-          <span className="text-[10px] leading-none flex-shrink-0">{cfg.icon}</span>
-          <span className="truncate">{!compact && !ev.allDay && `${calendarClock(ev.startAt)} · `}{label}</span>
+        <div className={`lusso-calendar-event-card flex items-start gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${cfg.pill}`} data-tone={ev.eventType} data-state={ev.status}>
+          {context!=='grid' && <span className="text-[10px] leading-none flex-shrink-0">{cfg.icon}</span>}
+          <span className="min-w-0"><strong className={context==='grid'?"lusso-grid-title":"block truncate"}>{context!=='grid' && !compact && !ev.allDay && `${clock} · `}{label}</strong>
+          {context==='grid' && ev.location && <small className="lusso-grid-meta">{ev.location}</small>}</span>
         </div>
       </button>
     );
@@ -232,24 +255,59 @@ export default function InstallationCalendar() {
       time: /^([01]\d|2[0-3]):[0-5]\d$/.test(ev.arrivalTime || '') ? ev.arrivalTime : '',
       endTime: ev.endTime || '',
       node: <InstallPill key={ev.id} ev={ev}/>,
+      grid: <InstallPill key={ev.id} ev={ev} context="grid"/>,
+      agenda: <InstallPill key={ev.id} ev={ev} context="agenda"/>,
     }))),
     ...(filterType === 'installs' ? [] : getCalEventsForDay(day).map(ev => ({
       time: ev.allDay ? '' : calendarParts(ev.startAt).time,
       endTime: calendarParts(ev.endAt).time,
       crossesMidnight: Boolean(ev.endAt && calendarParts(ev.endAt).date !== calendarParts(ev.startAt).date),
       node: <CalEventPill key={ev.id} ev={ev}/>,
+      grid: <CalEventPill key={ev.id} ev={ev} context="grid"/>,
+      agenda: <CalEventPill key={ev.id} ev={ev} context="agenda"/>,
     }))),
   ];
+
+  const searchRecord = (event,kind) => {
+    const job=getJob(event.jobId);
+    const customer=getCustomer(event.customerId||job?.customerId);
+    const title=event.title||customer?.name||job?.title||(kind==='install'?'Installation':'Calendar entry');
+    const location=event.location||job?.siteAddress||customer?.address;
+    const date=kind==='install'?event.proposedDate?.slice(0,10):calendarParts(event.startAt).date;
+    const time=kind==='install'?event.arrivalTime:event.allDay?'All day':calendarClock(event.startAt);
+    return {id:kind+':'+event.id,event,kind,date,title,detail:[date&&format(parseISO(date),'d MMM yyyy'),time,job?.jobNumber,location].filter(Boolean).join(' · '),
+      search:[title,location,customer?.name,job?.jobNumber,job?.title,date].filter(Boolean).join(' ').toLowerCase()};
+  };
+  const searchRecords = ()=>[
+    ...calendarEvents.map(e=>searchRecord(e,'event')),
+    ...installRequests.filter(e=>e.proposedDate).map(e=>searchRecord(e,'install')),
+  ].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const selectSearchRecord = r=>{
+    if(r.date)changeDate(parseISO(r.date));
+    if(r.kind==='install')setSelectedInstall(r.event);else setSelectedCalEvent(r.event);
+  };
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <div className="workspace-dashboard mail-workspace lusso-outlook-calendar">
-      <DashboardHeader title="Calendar" icon={CalendarDays}
-        subtitle={`${filteredInstalls.length} install${filteredInstalls.length !== 1 ? 's' : ''}${calendarEvents.length ? ` · ${calendarEvents.length} event${calendarEvents.length !== 1 ? 's' : ''}` : ''}`}
-        actions={<>
-          <button type="button" className="mail-header-button" onClick={() => { handleDayClick(current); }}>
-            <Plus size={16} aria-hidden="true" />New entry
+      <header className="lusso-calendar-header">
+        <div className="lusso-calendar-ribbon">
+          <div className="lusso-calendar-identity">
+            <CalendarDays size={20} aria-hidden="true" className="lusso-desktop-title-icon"/>
+            <div className="lusso-calendar-name">
+              <h1>Calendar</h1>
+              <p>{filteredInstalls.length} install{filteredInstalls.length!==1?'s':''} · {calendarEvents.length} event{calendarEvents.length!==1?'s':''}</p>
+            </div>
+            <button type="button" className="lusso-phone-month-heading" aria-expanded={datesExpanded||view==='Month'} aria-controls="lusso-phone-dates"
+              onClick={()=>{if(view==='Month')setView('Agenda');setDatesExpanded(view!=='Month'&&!datesExpanded);}}>{format(current,'MMMM')}</button>
+          </div>
+          <div className="lusso-calendar-ribbon-actions">
+          <button type="button" className="lusso-new-event" aria-label="New entry" onClick={() => handleDayClick(current)}>
+            <CalendarPlus size={17} aria-hidden="true" /><span>New event</span>
           </button>
+          <div className="lusso-phone-view-menu"><CalendarChoice compact icon={LayoutList} label="Calendar view" value={view}
+            onChange={mode=>{setView(mode);if(mode==='Month')setDatesExpanded(false);}} options={['Agenda','Day','3-Day','Month','Work week','Week','List'].map(value=>({value,label:VIEW_LABELS[value]||value}))}/></div>
+          <CalendarSearch records={searchRecords} onOpen={selectSearchRecord}/>
           <HeaderFilters active={Boolean(filterInstaller || filterStatus || filterType || staffFilter)} reset={() => { setFilterInstaller(''); setFilterStatus(''); setFilterType(''); setStaffFilter(''); }}>
             <CalendarChoice first label="Installer" value={filterInstaller} onChange={setFilterInstaller}
               options={[{value:'',label:'All installers'},...installers.map(i=>({value:i.id,label:i.name}))]}/>
@@ -260,10 +318,13 @@ export default function InstallationCalendar() {
             <CalendarChoice label="Staff calendar" value={staffFilter} onChange={setStaffFilter}
               options={[{value:'',label:'Team calendar'},{value:'mine',label:'My calendar'},...staffDirectory.map(p=>({value:p.id,label:p.display_name}))]}/>
           </HeaderFilters>
-        </>}>
-        <DashboardViews fixed label="Calendar view" value={view} onChange={mode=>setView(mode)}
-          views={VIEW_MODES.map(mode => [mode, mode])} />
-      </DashboardHeader>
+          </div>
+        </div>
+        <div className="lusso-calendar-phone-only">
+          <CalendarDateStrip date={current} today={today()} expanded={datesExpanded||view==='Month'} setExpanded={setDatesExpanded}
+            onDate={changeDate} onSwipe={stripSwipe} locked={view==='Month'} hasEntries={d=>timeEntries(d).length>0}/>
+        </div>
+      </header>
       <div className="workspace-dashboard-body space-y-4">
       {invitations.some(r=>r.response==='pending') && <section className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2" aria-label="Calendar invitations">
         <h2 className="text-sm font-semibold">Awaiting your confirmation</h2>
@@ -273,20 +334,29 @@ export default function InstallationCalendar() {
       </section>}
       {linkedId && !selectedCalEvent && <p role="status" className="text-sm text-slate-600">This entry is not available yet, or it was removed.</p>}
 
-      <div className="lusso-calendar-shell grid min-w-0 md:grid-cols-[12rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)]">
-      <div className="hidden min-w-0 md:block"><CalendarAgendaRail date={current} onDate={changeDate} onBook={handleDayClick} entries={timeEntries(current)} range={activeDays}/></div>
-      <div className="min-w-0">
+      <div className="lusso-calendar-shell">
+      <div className="lusso-calendar-rail-wrap"><CalendarAgendaRail date={current} onDate={changeDate} onBook={handleDayClick} entries={timeEntries(current)} range={activeDays}/></div>
+      <div className="lusso-calendar-content min-w-0">
       <div className="lusso-calendar-period">
-        <button onClick={() => setCurrent(today())} className="workspace-dashboard-control min-h-9 px-3 text-xs font-medium hover:bg-slate-50">Today</button>
-        <button aria-label="Previous period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(-1)} className="rounded p-2 hover:bg-slate-100 text-slate-600 disabled:opacity-30"><ChevronLeft size={16}/></button>
-        <button aria-label="Next period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(1)} className="rounded p-2 hover:bg-slate-100 text-slate-600 disabled:opacity-30"><ChevronRight size={16}/></button>
-        <h2 className="text-base font-semibold" aria-live="polite">{title}</h2>
-        {view === 'List' && <div className="w-36"><CalendarChoice label="List range" value={agendaRange} onChange={setAgendaRange}
-          options={[{value:'month',label:'Selected month'},{value:'upcoming',label:'Upcoming'}]}/></div>}
+        <div className="lusso-calendar-period-leading">
+          <button type="button" onClick={() => setCurrent(today())} className="lusso-calendar-today">Today</button>
+          <button type="button" aria-label="Previous period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(-1)} className="lusso-calendar-arrow"><ChevronLeft size={17}/></button>
+          <button type="button" aria-label="Next period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(1)} className="lusso-calendar-arrow"><ChevronRight size={17}/></button>
+          <h2 aria-live="polite">{title}</h2>
+        </div>
+        <div className="lusso-calendar-period-trailing">
+          {view === 'List' && <div className="lusso-calendar-range"><CalendarChoice label="List range" value={agendaRange} onChange={setAgendaRange}
+            options={[{value:'month',label:'Selected month'},{value:'upcoming',label:'Upcoming'}]}/></div>}
+          {isTimeView(view) && <div className="lusso-desktop-view-menu"><CalendarChoice compact label="Time scale" value={minuteScale}
+            onChange={setMinuteScale} options={[{value:30,label:'30 min'},{value:15,label:'15 min'}]}/></div>}
+          <div className="lusso-desktop-view-menu"><DashboardViews fixed label="Calendar view" value={view} onChange={setView}
+            views={VIEW_MODES.map(mode=>[mode,VIEW_LABELS[mode]||mode])}/></div>
+        </div>
       </div>
+      <div className="lusso-calendar-view-body" data-view={view} {...swipe}>
       {/* ── Month view ── */}
       {view === 'Month' && (
-        <div className="overflow-hidden">
+        <div className="lusso-desktop-month overflow-hidden">
           <div className="lusso-cal-sticky grid grid-cols-7 border-b border-slate-200">
             {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
               <div key={d} className="py-2.5 text-center text-xs font-semibold text-slate-500">{d}</div>
@@ -322,8 +392,10 @@ export default function InstallationCalendar() {
         </div>
       )}
 
-      {['Day','Work week','Week'].includes(view) && <CalendarTimeGrid key={view} days={activeDays} selected={current} onDay={changeDate}
-        getEntries={timeEntries} onBook={handleDayClick}/>}
+      {view==='Month' && <div className="lusso-calendar-phone-only"><CalendarMobileAgenda days={[current]} getEntries={timeEntries} onBook={handleDayClick}/></div>}
+      {isTimeView(view) && <CalendarTimeGrid key={view} days={activeDays} selected={current} onDay={changeDate}
+        getEntries={timeEntries} onBook={handleDayClick} minuteScale={minuteScale}/>}
+      {view==='Agenda' && <CalendarMobileAgenda days={Array.from({length:7},(_,i)=>addDays(current,i))} getEntries={timeEntries} onBook={handleDayClick}/>}
 
       {/* ── List view ── */}
       {view === 'List' && (() => {
@@ -421,6 +493,7 @@ export default function InstallationCalendar() {
         );
       })()}
 
+      </div>
       </div>
       </div>
       {/* Legend */}

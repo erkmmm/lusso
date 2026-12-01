@@ -1,79 +1,235 @@
 .lusso-outlook-calendar {
-  --lusso-cal-surface: #fff;
-  --lusso-cal-chrome: #f6f8fc;
-  --lusso-cal-line: #e2e7ef;
-  --lusso-cal-accent: #0f5fbb;
-  --lusso-cal-current: #e7f2ff;
+  --lusso-cal-surface:#fff;
+  --lusso-cal-chrome:#f5f8fc;
+  --lusso-cal-line:#e1e6ed;
+  --lusso-cal-accent:#0f64b9;
+  --lusso-cal-blue:#2d65ad;
+  --lusso-cal-ink:#182b42;
+  --lusso-cal-muted:#506478;
+  --lusso-cal-current:#e9f3ff;
+  color:var(--lusso-cal-ink);
 }
-.lusso-outlook-calendar .workspace-dashboard-header {
-  background: var(--lusso-cal-surface);
-  color: #17283e;
-  border: 1px solid var(--lusso-cal-line);
-  border-radius: 10px 10px 0 0;
-  box-shadow: none;
+.lusso-calendar-header {
+  position:relative;
+  z-index:12;
+  background:var(--lusso-cal-surface);
+  border:1px solid var(--lusso-cal-line);
+  border-radius:12px 12px 0 0;
 }
-.lusso-outlook-calendar .workspace-dashboard-subtitle { color: #53647a; }
-.lusso-outlook-calendar .mail-header-button,
-.lusso-outlook-calendar .mail-title-icon {
-  background: var(--lusso-cal-chrome);
-  color: var(--lusso-cal-accent);
-  border-color: var(--lusso-cal-line);
+.lusso-calendar-ribbon {
+  display:flex; justify-content:space-between; align-items:center; gap:.75rem;
+  padding:.55rem .8rem; min-height:3.6rem;
 }
-.lusso-outlook-calendar .workspace-dashboard-actions > .mail-header-button:first-child {
-  background: var(--lusso-cal-accent);
-  color: white;
-  border-color: transparent;
+.lusso-calendar-identity,.lusso-calendar-ribbon-actions,.lusso-calendar-period-leading,.lusso-calendar-period-trailing {
+  display:flex; align-items:center; gap:.5rem; min-width:0;
 }
-.lusso-outlook-calendar .workspace-dashboard-views {
-  background: var(--lusso-cal-chrome);
-  color: #35445d;
-  border-color: var(--lusso-cal-line);
+.lusso-calendar-identity { gap:.7rem; }
+.lusso-desktop-title-icon { color:var(--lusso-cal-accent); }
+.lusso-calendar-name h1 { font-size:1.35rem; font-weight:700; line-height:1.2; color:var(--lusso-cal-ink); }
+.lusso-calendar-name p { color:var(--lusso-cal-muted); font-size:.73rem; }
+.lusso-phone-month-heading,.lusso-phone-view-menu,.lusso-calendar-phone-only { display:none; }
+.lusso-new-event,.lusso-calendar-ribbon-actions .mail-header-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:2.3rem;
+  padding:0 .75rem; border-radius:7px; font-weight:600; font-size:.82rem; background:var(--lusso-cal-chrome);
+  border:1px solid var(--lusso-cal-line); color:var(--lusso-cal-ink);
 }
-.lusso-outlook-calendar .workspace-dashboard-views > button { color: #35445d; }
-.lusso-outlook-calendar .workspace-dashboard-views > [aria-pressed=true] {
-  background: var(--lusso-cal-current);
-  color: #124a8b;
+.lusso-new-event { color:white; background:var(--lusso-cal-accent); border-color:var(--lusso-cal-accent); }
+.lusso-new-event:hover { background:#084f9a; }
+.lusso-outlook-calendar .workspace-dashboard-body { padding:0 0 1.5rem; }
+.lusso-outlook-calendar .workspace-dashboard-legend { padding-inline:12px; }
+.lusso-outlook-calendar .workspace-dashboard-body > section[aria-label="Calendar invitations"] { margin:8px 10px; }
+.lusso-calendar-shell {
+  display:grid; grid-template-columns: minmax(0,1fr);
+  border:1px solid var(--lusso-cal-line); border-top:0; background:var(--lusso-cal-surface);
+  border-radius:0 0 12px 12px;
 }
-.lusso-outlook-calendar .lusso-calendar-shell {
-  border: 1px solid var(--lusso-cal-line);
-  background: var(--lusso-cal-surface);
-  border-radius: 0 0 10px 10px;
-}
+.lusso-calendar-rail-wrap { display:none; min-width:0; background:#fbfcfe; border-right:1px solid var(--lusso-cal-line); }
+.lusso-calendar-rail { border:0; background:transparent; }
 .lusso-calendar-period {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .25rem;
-  align-items: center;
-  padding: .45rem .6rem;
-  background: var(--lusso-cal-surface);
-  border-bottom: 1px solid var(--lusso-cal-line);
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.25rem .75rem;
+  padding:.45rem .65rem; background:var(--lusso-cal-surface); border-bottom:1px solid var(--lusso-cal-line);
 }
-.lusso-calendar-period h2 { flex: 1; min-width: 10rem; padding-inline: .25rem; }
-.lusso-cal-sticky { background: var(--lusso-cal-chrome); }
-.lusso-mini-day[data-in-period] { background: #edf5ff; }
-.lusso-mini-day[data-other-month] { color: #68778a; }
-.lusso-mini-day:hover, .lusso-mini-day:focus-visible { background: #dcecff; }
-.lusso-mini-day[aria-pressed=true] { background: var(--lusso-cal-accent); color: white; border-radius: 8px; }
-.lusso-day-heading { color: #394c65; }
-.lusso-day-heading[aria-current=date] { color: #1253a0; box-shadow: inset 0 2px 0 var(--lusso-cal-accent); }
-.lusso-day-heading[aria-pressed=true] { background: var(--lusso-cal-current); }
-.lusso-time-slot, .lusso-time-label { border-bottom: 1px solid #e7edf5; }
-.lusso-time-slot { color: #155a9d; }
-.lusso-half-hour { border-bottom-style: dashed; }
-.lusso-time-slot:hover, .lusso-time-slot:focus-visible { background: #edf5ff; }
-.lusso-time-event .lusso-calendar-event { height: 100%; display: block; }
-.lusso-time-event .lusso-calendar-event-card { height: 100%; border-left: 3px solid currentColor; text-align: left; }
-.lusso-now-line { z-index: 2; border-top: 2px solid var(--lusso-cal-accent); }
-.lusso-now-line::before { content: ''; position: absolute; width: 7px; height: 7px; top: -4px; border-radius: 50%; background: var(--lusso-cal-accent); }
-.lusso-calendar-list .lusso-row-hit { border-bottom-color: var(--lusso-cal-line); }
-@media (max-width: 699px) {
-  .lusso-calendar-period { gap: .1rem; }
-  .lusso-calendar-period h2 { min-width: 9rem; font-size: .875rem; }
+.lusso-calendar-period h2 { margin:0 .35rem; font-size:1.08rem; font-weight:650; }
+.lusso-calendar-period-trailing { flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
+.lusso-calendar-today,.lusso-calendar-arrow {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-height:2.05rem; min-width:2.05rem; border-radius:6px; color:var(--lusso-cal-ink);
 }
-.lusso-outlook-calendar .workspace-dashboard-header .mail-header-title h1 { color: #17283e; }
-.lusso-outlook-calendar .workspace-dashboard-body { padding-top: .4rem; }
-.lusso-time-scroll { --lusso-slot-height: 26px; }
-@media (max-width: 699px) {
-  .lusso-time-scroll { --lusso-slot-height: 44px; }
-  .lusso-outlook-calendar .workspace-dashboard-views > button { min-height: 40px; }
+.lusso-calendar-today { border:1px solid var(--lusso-cal-line); padding:.2rem .6rem; font-size:.8rem; font-weight:600; }
+.lusso-calendar-arrow:disabled { opacity:.32; }
+.lusso-calendar-today:hover,.lusso-calendar-arrow:not(:disabled):hover { background:var(--lusso-cal-chrome); }
+.lusso-calendar-range { width:9rem; }
+.lusso-outlook-calendar .workspace-dashboard-views {
+  background:var(--lusso-cal-chrome); color:var(--lusso-cal-ink);
+  border:1px solid var(--lusso-cal-line); border-radius:7px; padding:2px; gap:2px;
+}
+.lusso-outlook-calendar .workspace-dashboard-views > button { color:#354459; padding:.32rem .55rem; white-space:nowrap; }
+.lusso-outlook-calendar .workspace-dashboard-views > [aria-pressed=true] { background:white; color:#10538f; box-shadow:0 1px 4px #20304a1b; }
+.lusso-mini-day[data-in-period] { background:#edf5ff; }
+.lusso-mini-day[data-other-month] { color:#66768a; }
+.lusso-mini-day:hover,.lusso-mini-day:focus-visible { background:#dcecff; }
+.lusso-mini-day[aria-pressed=true] { background:var(--lusso-cal-accent); color:white; border-radius:50%; }
+.lusso-cal-sticky { background:var(--lusso-cal-surface); }
+.lusso-time-scroll {
+  --lusso-slot-height:27px; --lusso-time-gutter:3.25rem; position:relative;
+  max-height:clamp(360px,calc(100dvh - 200px),820px); overflow:auto; overscroll-behavior:contain;
+}
+.lusso-time-columns { display:grid; grid-template-columns:var(--lusso-time-gutter) repeat(var(--lusso-grid-days),minmax(var(--lusso-column-min),1fr)); min-width:calc(var(--lusso-time-gutter) + var(--lusso-grid-days) * var(--lusso-column-min)); }
+.lusso-time-date-head { border-bottom:1px solid var(--lusso-cal-line); }
+.lusso-time-zone { align-self:end; color:var(--lusso-cal-muted); font-size:.67rem; text-align:center; padding-bottom:.45rem; }
+.lusso-time-date-cell { display:flex; justify-content:space-between; min-width:0; border-left:1px solid var(--lusso-cal-line); }
+.lusso-day-heading { color:var(--lusso-cal-ink); min-width:0; padding:.4rem .55rem; text-align:left; flex:1; display:flex; gap:.45rem; align-items:center; }
+.lusso-day-heading span { display:grid; place-items:center; min-width:1.65rem; min-height:1.65rem; font-size:1rem; font-weight:700; }
+.lusso-day-heading small { font-size:.73rem; }
+.lusso-day-heading[aria-current=date] span { border-radius:50%; background:var(--lusso-cal-accent); color:white; }
+.lusso-day-heading[aria-pressed=true] { background:var(--lusso-cal-current); }
+.lusso-time-quick-add { display:none; }
+.lusso-all-day { color:var(--lusso-cal-muted); border-bottom:1px solid var(--lusso-cal-line); background:var(--lusso-cal-surface); }
+.lusso-all-day > span { align-self:center; padding:.4rem .25rem; font-size:.65rem; text-align:center; }
+.lusso-all-day-cell { min-height:1.85rem; display:grid; align-content:start; gap:2px; padding:2px; border-left:1px solid var(--lusso-cal-line); }
+.lusso-time-hours { position:sticky; left:0; z-index:3; background:var(--lusso-cal-surface); }
+.lusso-time-day { border-left:1px solid var(--lusso-cal-line); }
+.lusso-time-slot,.lusso-time-label { border-bottom:1px solid var(--lusso-cal-line); }
+.lusso-time-label { text-align:right; color:var(--lusso-cal-muted); font-size:.68rem; padding:0 .28rem; white-space:nowrap; }
+.lusso-time-label:nth-child(odd) { border-bottom-color:transparent; }
+.lusso-time-slot { color:var(--lusso-cal-accent); }
+.lusso-time-slot[data-off-hours],.lusso-time-day[data-weekend] { background:#f7f9fc; }
+.lusso-half-hour { border-bottom-style:dashed; }
+.lusso-time-slot:hover,.lusso-time-slot:focus-visible { background:var(--lusso-cal-current); }
+.lusso-time-event .lusso-calendar-event { height:100%; display:block; }
+.lusso-time-event .lusso-calendar-event-card {
+  height:100%; border-left:3px solid var(--event-stripe,#1670b5); border-radius:4px;
+  text-align:left; background:var(--event-paper,#d8edfc); color:#193348;
+  padding:.27rem .3rem; line-height:1.1;
+}
+.lusso-grid-title { font-weight:670; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lusso-grid-meta { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:.2rem; font-size:.69rem; }
+.lusso-time-event [data-state=cancelled] { opacity:.7; border-right:1px dashed #ae4f4a; border-bottom:1px dashed #ae4f4a; --event-paper:#f7e6e5; --event-stripe:#a54845; }
+.lusso-time-event [data-state=rescheduled] { border:1px dashed #92531c; border-left-width:3px; --event-paper:#fff0d6; --event-stripe:#9b5b1e; }
+.lusso-outlook-calendar [data-tone=check_measure],.lusso-outlook-calendar [data-tone=measure] { --event-paper:#bce7dd; --event-stripe:#248978; }
+.lusso-outlook-calendar [data-tone=consult] { --event-paper:#e5e9fd; --event-stripe:#6371b6; }
+.lusso-outlook-calendar [data-tone=service] { --event-paper:#f9ebd7; --event-stripe:#a86726; }
+.lusso-outlook-calendar [data-tone=other] { --event-paper:#e9edf3; --event-stripe:#65788e; }
+.lusso-now-line { z-index:4; border-top:1.5px solid var(--lusso-cal-accent); }
+.lusso-now-line::before { content:''; position:absolute; width:6px; height:6px; top:-4px; border-radius:50%; background:var(--lusso-cal-accent); }
+.lusso-now-line span { position:absolute; right:calc(100% + .2rem); top:-.55rem; background:white; color:var(--lusso-cal-accent); font-size:.63rem; padding-inline:2px; display:none; }
+.lusso-calendar-list .lusso-row-hit { border-bottom-color:var(--lusso-cal-line); }
+.lusso-phone-agenda-day h3 { border-bottom:1px solid var(--lusso-cal-line); background:var(--lusso-cal-chrome); padding:.48rem .85rem; font-size:.79rem; font-weight:650; }
+.lusso-phone-agenda-event { display:grid; grid-template-columns:4rem minmax(0,1fr); align-items:stretch; width:100%; text-align:left; min-height:47px; border-bottom:1px solid var(--lusso-cal-line); }
+.lusso-phone-agenda-event > span:first-child { color:var(--lusso-cal-muted); padding:.55rem .22rem; text-align:center; font-size:.72rem; }
+.lusso-phone-agenda-info { border-inline-start:3px solid var(--event-stripe,var(--lusso-cal-accent)); padding:.45rem .6rem; }
+.lusso-phone-agenda-info strong,.lusso-phone-agenda-info small { display:block; overflow-wrap:anywhere; }
+.lusso-phone-agenda-info strong { font-size:.87rem; }
+.lusso-phone-agenda-info small { color:var(--lusso-cal-muted); font-size:.75rem; }
+.lusso-phone-empty { display:flex; gap:.55rem; align-items:center; min-height:52px; padding:0 .85rem; color:var(--lusso-cal-muted); font-size:.81rem; }
+.lusso-phone-empty button { margin-left:auto; color:var(--lusso-cal-accent); min-height:44px; padding-inline:.4rem; font-weight:650; }
+.lusso-outlook-calendar :is(button,a):focus-visible { outline:2px solid var(--lusso-cal-accent); outline-offset:-2px; }
+@media (min-width:901px) {
+  .lusso-calendar-shell { grid-template-columns:12rem minmax(0,1fr); }
+  .lusso-calendar-rail-wrap { display:block; }
+}
+@media (min-width:1300px) { .lusso-calendar-shell { grid-template-columns:14rem minmax(0,1fr); } }
+@media (max-width:699px) {
+  .lusso-outlook-calendar { padding-inline:0; gap:0; }
+  .lusso-calendar-header { border:0; border-radius:0; background:var(--lusso-cal-blue); color:white; }
+  .lusso-calendar-ribbon { padding:.32rem .75rem; min-height:3.5rem; }
+  .lusso-calendar-name,.lusso-desktop-title-icon,.lusso-desktop-view-menu,.lusso-desktop-month { display:none; }
+  .lusso-phone-month-heading { display:flex; align-items:center; min-height:44px; color:white; font-size:1.625rem; font-weight:720; }
+  .lusso-phone-view-menu,.lusso-calendar-phone-only { display:block; }
+  .lusso-calendar-view-button,.lusso-calendar-ribbon-actions .mail-header-button {
+    display:flex; justify-content:center; align-items:center; width:44px; height:44px; min-height:44px;
+    gap:0; padding:0; background:#b8e4fb; color:#15324f; border:0; border-radius:24px;
+  }
+  .lusso-calendar-view-button > span,.lusso-calendar-view-button > svg:last-child,.lusso-calendar-ribbon-actions .mail-header-button > span:not([aria-hidden]) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .lusso-calendar-ribbon-actions { gap:.3rem; }
+  .lusso-calendar-compact-choice [role=listbox] { color:var(--lusso-cal-ink); box-shadow:0 8px 28px #0c254141; }
+  .lusso-phone-date-strip { background:white; border-radius:0 0 12px 12px; border-bottom:1px solid var(--lusso-cal-line); color:var(--lusso-cal-ink); touch-action:pan-y; }
+  .lusso-phone-weekdays,.lusso-phone-dates { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; }
+  .lusso-phone-weekdays { min-height:1.85rem; align-items:center; background:var(--lusso-cal-blue); color:white; font-size:.68rem; font-weight:650; }
+  .lusso-phone-dates button { min-height:44px; min-width:0; position:relative; display:grid; place-items:center; font-size:.84rem; }
+  .lusso-phone-dates button > span { display:grid; place-items:center; width:2rem; height:2rem; border-radius:50%; }
+  .lusso-phone-dates [data-outside-month] { color:#506478; background:#f6f8fc; }
+  .lusso-phone-dates [aria-current=date] > span { border:1px solid var(--lusso-cal-accent); color:var(--lusso-cal-accent); }
+  .lusso-phone-dates [aria-pressed=true] > span { background:var(--lusso-cal-blue); color:white; }
+  .lusso-phone-dates [data-has-events]::after { content:''; position:absolute; inset:auto calc(50% - 2px) 2px; width:4px; height:4px; border-radius:50%; background:var(--lusso-cal-accent); }
+  .lusso-phone-date-grip { width:100%; height:26px; display:flex; justify-content:center; align-items:center; gap:.35rem; color:#475971; }
+  .lusso-phone-date-grip span { width:28px; border-radius:10px; height:3px; background:#8994a3; }
+  .lusso-calendar-shell { border:0; border-radius:0; }
+  .lusso-calendar-period { padding:0 .28rem; gap:0; }
+  .lusso-calendar-period-leading { flex:1; gap:0; }
+  .lusso-calendar-period-trailing { gap:0; }
+  .lusso-calendar-period h2 { margin:0 .35rem 0 .2rem; font-size:.78rem; font-weight:650; }
+  .lusso-calendar-today,.lusso-calendar-arrow { min-width:39px; min-height:44px; }
+  .lusso-calendar-today { border:0; color:var(--lusso-cal-accent); font-size:.78rem; padding-inline:.35rem; }
+  .lusso-calendar-range { padding:.3rem .25rem; width:8rem; }
+  .lusso-new-event {
+    position:fixed; z-index:18; right:.9rem; bottom:calc(4.45rem + env(safe-area-inset-bottom,0px));
+    height:3.25rem; width:3.25rem; padding:0; border-radius:50%; color:#15324f;
+    background:white; border:1px solid var(--lusso-cal-line); box-shadow:0 3px 15px #1c345e33;
+  }
+  .lusso-new-event > svg { width:23px;height:23px; }
+  .lusso-new-event > span { display:none; }
+  .lusso-new-event:hover { background:var(--lusso-cal-current); }
+  .lusso-time-scroll { --lusso-slot-height:27px; --lusso-time-gutter:3.35rem; max-height:max(320px,calc(100dvh - 260px - env(safe-area-inset-bottom,0px))); }
+  .lusso-time-scroll[data-compact] { touch-action:pan-y; }
+  .lusso-calendar-view-body:is([data-view=Agenda],[data-view=Month]) { touch-action:pan-y; }
+  .lusso-time-zone { font-size:.62rem; }
+  .lusso-day-heading { padding:.2rem .4rem; gap:.2rem; font-size:.75rem; min-height:36px; }
+  .lusso-day-heading span,.lusso-day-heading small { min-width:0; font-size:.72rem; }
+  .lusso-day-heading span { min-width:1.35rem; min-height:1.35rem; }
+  .lusso-time-quick-add { display:grid; place-items:center; min-width:38px; color:var(--lusso-cal-accent); }
+  .lusso-all-day-cell { min-height:2rem; }
+  .lusso-time-event .lusso-calendar-event-card { font-size:.71rem; }
+  .lusso-time-event .lusso-grid-meta { font-size:.65rem; margin-top:.12rem; }
+  .lusso-time-scroll[data-compact] .lusso-now-line span { display:block; }
+  .lusso-calendar-view-body[data-view=Day] .lusso-time-scroll { min-height:330px; }
+}
+@media (forced-colors:active) {
+  .lusso-outlook-calendar [aria-pressed=true] { outline:2px solid Highlight; outline-offset:-2px; }
+  .lusso-time-event .lusso-calendar-event-card { border:1px solid ButtonText; }
+}
+.lusso-calendar-compact-choice .lusso-calendar-view-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:.35rem; min-height:2rem;
+  padding:0 .48rem; border:1px solid var(--lusso-cal-line); color:var(--lusso-cal-ink);
+  background:var(--lusso-cal-surface); border-radius:6px; white-space:nowrap; font-size:.75rem;
+}
+.lusso-calendar-compact-choice .lusso-calendar-view-button[aria-expanded=true] { box-shadow:0 0 0 1px var(--lusso-cal-accent); }
+.lusso-calendar-period { position:relative; z-index:11; }
+.lusso-time-label { border-bottom:0; }
+.lusso-calendar-list .lusso-row-hit:focus-visible,.lusso-phone-agenda-event:hover { background:var(--lusso-cal-current); }
+@media(max-width:699px) {
+  .lusso-calendar-name { display:block; position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .lusso-calendar-compact-choice .lusso-calendar-view-button { display:flex; width:44px; height:44px; border:0; border-radius:24px; padding:0; background:#b8e4fb; color:#15324f; }
+}
+.lusso-calendar-search { position:relative; }
+.lusso-calendar-search-trigger {
+  display:inline-flex; gap:.4rem; align-items:center; min-height:2.3rem; justify-content:center;
+  border:1px solid var(--lusso-cal-line); border-radius:7px; padding:0 .65rem;
+  background:var(--lusso-cal-chrome); color:var(--lusso-cal-ink); font-size:.82rem; font-weight:600;
+}
+.lusso-calendar-search-panel {
+  position:absolute; top:calc(100% + .35rem); right:0; width:min(25rem,calc(100vw - 1rem));
+  z-index:32; background:white; color:var(--lusso-cal-ink); border:1px solid var(--lusso-cal-line);
+  border-radius:12px; box-shadow:0 9px 30px #18334e30; overflow:hidden;
+}
+.lusso-calendar-search-panel > div { display:flex; align-items:center; gap:.35rem; padding:.4rem; }
+.lusso-calendar-search-panel input { flex:1; width:0; }
+.lusso-calendar-search-panel > div button { min-height:42px; min-width:38px; display:grid; place-items:center; }
+.lusso-calendar-search-panel ul { max-height:min(52dvh,24rem); overflow:auto; }
+.lusso-calendar-search-panel p { margin:.22rem .8rem .75rem; font-size:.8rem; color:var(--lusso-cal-muted); }
+.lusso-calendar-search-panel li button { width:100%; min-height:44px; text-align:left; border-top:1px solid var(--lusso-cal-line); padding:.45rem .7rem; }
+.lusso-calendar-search-panel li button:hover { background:var(--lusso-cal-current); }
+.lusso-calendar-search-panel li :is(strong,small) { display:block; overflow-wrap:anywhere; }
+.lusso-calendar-search-panel li strong { font-size:.83rem; }
+.lusso-calendar-search-panel li small { color:var(--lusso-cal-muted); font-size:.74rem; }
+@media(max-width:699px) {
+  .lusso-calendar-search { position:static; }
+  .lusso-calendar-search-trigger { width:44px; min-height:44px; border:0; border-radius:24px; padding:0; background:#b8e4fb; color:#15324f; }
+  .lusso-calendar-search-trigger span { display:none; }
+  .lusso-calendar-search-panel { top:3.2rem; left:.5rem; right:.5rem; width:auto; }
+  .lusso-calendar-search-panel input { font-size:16px; }
+  .lusso-time-scroll[data-compact] .lusso-time-label [data-near-now] { visibility:hidden; }
+}
+@media(max-width:699px) {
+  .lusso-phone-date-grip { touch-action:none; }
 }
