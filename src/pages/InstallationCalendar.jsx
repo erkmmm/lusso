@@ -1,3 +1,4 @@
+import CalendarAgendaRail from '../components/CalendarAgendaRail';
 import {supabase} from '../lib/supabase';
 import CalendarTimeGrid from '../components/CalendarTimeGrid';
 import CalendarAttendance from '../components/CalendarAttendance';
@@ -70,7 +71,18 @@ export default function InstallationCalendar() {
   const { displayName } = useProfile() || {};
 
   const [current, setCurrent]   = useState(today);
-  const [view, setView]         = useState('Month');
+  const preferenceKey = `lusso-calendar-view-v2:${user?.id || 'staff'}`;
+  const [view, updateView] = useState(() => {
+    try {
+      const saved = localStorage.getItem(preferenceKey);
+      if (VIEW_MODES.includes(saved)) return saved;
+    } catch { /* use the device default */ }
+    return window.matchMedia('(max-width: 699px)').matches ? 'Day' : 'Week';
+  });
+  const setView = (mode, remember = true) => {
+    updateView(mode);
+    if (remember) try { localStorage.setItem(preferenceKey,mode); } catch { /* preference optional */ }
+  };
   const [filterInstaller, setFilterInstaller] = useState('');
   const [filterStatus,    setFilterStatus]    = useState('');
   const [filterType,      setFilterType]      = useState(''); // 'installs' | 'events' | ''
@@ -89,7 +101,7 @@ export default function InstallationCalendar() {
     }).catch(()=>{});
     return ()=>{active=false;};
   },[]);
-  const changeDate = (d, v) => { setCurrent(d); if (v) setView(v); };
+  const changeDate = (d, v) => { setCurrent(d); if (v) setView(v,false); };
   const setSelectedCalEvent = (event) => {
     if (linkedId) { const next = new URLSearchParams(params); next.delete('event'); setParams(next,{replace:true}); }
     setActiveEvent(event);
@@ -206,7 +218,7 @@ export default function InstallationCalendar() {
       >
         <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${cfg.pill}`}>
           <span className="text-[10px] leading-none flex-shrink-0">{cfg.icon}</span>
-          <span className="truncate">{!compact && !ev.allDay && `${calendarClock(ev.startAt)} · `}{compact ? label.split(' ')[0] : label}</span>
+          <span className="truncate">{!compact && !ev.allDay && `${calendarClock(ev.startAt)} · `}{label}</span>
         </div>
       </button>
     );
@@ -248,7 +260,7 @@ export default function InstallationCalendar() {
             </HeaderFilterSelect>
           </HeaderFilters>
         </>}>
-        <DashboardViews label="Calendar view" value={view} onChange={setView}
+        <DashboardViews fixed label="Calendar view" value={view} onChange={mode=>setView(mode)}
           views={VIEW_MODES.map(mode => [mode, mode])} />
       </DashboardHeader>
       <div className="workspace-dashboard-body space-y-4">
@@ -301,10 +313,12 @@ export default function InstallationCalendar() {
         ))}
       </div>
 
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="min-w-0">
       {/* ── Month view ── */}
       {view === 'Month' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="grid grid-cols-7 border-b border-slate-100">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
             {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
               <div key={d} className="py-2.5 text-center text-xs font-semibold text-slate-500">{d}</div>
             ))}
@@ -320,10 +334,10 @@ export default function InstallationCalendar() {
                 <div
                   key={i}
                   onClick={() => handleDayClick(day)}
-                  className={`min-h-[90px] p-1.5 border-b border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-slate-50/50 transition-colors ${!inMonth ? 'bg-slate-50/60' : ''}`}
+                  className={`min-h-[90px] p-1.5 border-b border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-slate-50/50 transition-colors ${!inMonth ? 'bg-slate-50/70' : todayDay ? 'bg-blue-50/60' : ''}`}
                 >
                   <button type="button" aria-label={`Open ${format(day,'EEEE d MMMM')}`} onClick={e=>{e.stopPropagation();changeDate(day,'Day');}} className={`w-8 h-8 flex items-center justify-center text-xs font-semibold rounded-full mb-1 ${
-                    todayDay ? 'bg-amber-500 text-white' : inMonth ? 'text-slate-700' : 'text-slate-300'
+                    todayDay ? 'bg-blue-700 text-white' : inMonth ? 'text-slate-700' : 'text-slate-300'
                   }`}>
                     {format(day, 'd')}
                   </button>
@@ -437,6 +451,10 @@ export default function InstallationCalendar() {
           </div>
         );
       })()}
+
+      </div>
+      <div className="hidden min-w-0 xl:block"><CalendarAgendaRail date={current} onDate={changeDate} onBook={handleDayClick} entries={timeEntries(current)}/></div>
+      </div>
 
       {/* Unscheduled installs reminder */}
       <NeedsInstaller navigate={navigate} onSchedule={(job) => {

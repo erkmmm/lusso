@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true});
-const root='http://127.0.0.1:5198/calendar-review.html#';
+const root='http://127.0.0.1:'+(process.env.CALENDAR_FIXTURE_PORT || 5198)+'/calendar-review.html#';
 try {
  const page=await browser.newPage({viewport:{width:1360,height:960},timezoneId:'America/Los_Angeles'});
  const errors=[];
@@ -56,3 +56,21 @@ try {
  assert.deepEqual(errors,[]);
  console.log('Desktop and mobile fixture passed: job search, project shortcut, date/time save, multi-attendee requests, RSVP, time slot, and calendar deep link.');
 } finally {await browser.close();}
+const approval = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true});
+try {
+ const desktop = await approval.newPage({viewport:{width:1440,height:900}});
+ await desktop.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+ await desktop.goto(root+'/calendar');
+ await desktop.getByLabel('Weekly schedule',{exact:true}).waitFor();
+ await desktop.getByRole('complementary',{name:'Selected day agenda'}).waitFor();
+ if(process.env.CALENDAR_FIXTURE_SCREENSHOT) await desktop.screenshot({path:process.env.CALENDAR_FIXTURE_SCREENSHOT});
+ await desktop.getByText('Month',{exact:true}).click();
+ await desktop.reload();
+ assert.equal(await desktop.getByRole('button',{name:'Month',exact:true}).getAttribute('aria-pressed'),'true');
+ const phone = await approval.newPage({viewport:{width:390,height:844}});
+ await phone.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+ await phone.goto(root+'/calendar');
+ await phone.getByLabel('Daily schedule',{exact:true}).waitFor();
+ assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ console.log('Visual defaults verified: Week and agenda on desktop, Day on mobile, remembered view.');
+} finally { await approval.close(); }
