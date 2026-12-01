@@ -339,3 +339,11 @@
   .lusso-calendar-header .mail-filter-anchor-header { position:static; }
   .lusso-calendar-header .mail-filter-popover { background:#f8fcff; }
 }
+
+@media (max-width:699px) {
+  .lusso-time-pane { position:relative; overflow:clip; }
+  .lusso-time-pane .lusso-calendar-slide-ghost {
+    position:absolute; inset:0; width:100%; height:100%;
+    pointer-events:none; background:var(--lusso-cal-surface);
+  }
+}

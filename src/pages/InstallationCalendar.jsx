@@ -3,7 +3,7 @@ import CalendarChoice from '../components/CalendarChoice';
 import CalendarSearch from '../components/CalendarSearch';
 import CalendarAgendaRail from '../components/CalendarAgendaRail';
 import {CalendarDateStrip,CalendarMobileAgenda} from '../components/CalendarMobile';
-import {useCalendarSwipe} from '../hooks/useCalendarSwipe';
+import {useCalendarSlide} from '../hooks/useCalendarSlide';
 import {supabase} from '../lib/supabase';
 import CalendarTimeGrid from '../components/CalendarTimeGrid';
 import CalendarAttendance from '../components/CalendarAttendance';
@@ -227,7 +227,8 @@ export default function InstallationCalendar() {
   };
   const stripeExpanded=datesExpanded||view==='Month';
   const stripSwipe=dir=>changeDate(stripeExpanded?addMonths(current,dir):addWeeks(current,dir));
-  const swipe=useCalendarSwipe(dir=>nav(dir), {enabled:['Day','3-Day'].includes(view)});
+  const swipe=useCalendarSlide({onPage:nav,enabled:phone&&['Day','3-Day'].includes(view),
+    pageKey:`${view}:${format(current,'yyyy-MM-dd')}`});
   const choosePhoneDate = (day,collapse=true) => {
     changeDate(day);
     if(collapse&&view!=='Month') setDatesExpanded(false);
