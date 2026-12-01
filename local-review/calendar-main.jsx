@@ -16,8 +16,9 @@ if (!localStorage.getItem('calendar-fixture')) {
   lsSet('lusso_measure_sheets',[]);
   localStorage.setItem('calendar-fixture','1');
 }
-createRoot(document.getElementById('root')).render(<HashRouter><div className="app-main min-h-screen">
+createRoot(document.getElementById('root')).render(<HashRouter><div className="app-shell flex h-dvh flex-col">
   <nav className="flex gap-4 px-4 py-2"><Link to="/calendar">Calendar</Link><Link to="/jobs/calendar-project">Fixture project</Link></nav>
+  <main className="app-main flex-1 overflow-auto pb-16"><div className="app-page-stage glass-stage">
   <Routes><Route path="/calendar" element={<InstallationCalendar/>}/><Route path="/jobs/:id" element={<ProjectWorkspace/>}/></Routes>
   <ToastContainer/>
-</div></HashRouter>);
+</div></main></div></HashRouter>);

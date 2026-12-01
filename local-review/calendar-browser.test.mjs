@@ -148,7 +148,7 @@ try {
  await viewButton.click();
  await phone.getByRole('option',{name:'Agenda',exact:true}).click();
  await phone.getByRole('region',{name:'Agenda',exact:true}).waitFor();
- assert.equal(await phone.locator('.lusso-phone-agenda-day').count(),7);
+ assert.ok(await phone.locator('.lusso-phone-agenda-day').count()>7);
  await phone.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().click();
  await phone.getByRole('dialog',{name:'New Calendar Entry'}).waitFor();
  await phone.keyboard.press('Escape');

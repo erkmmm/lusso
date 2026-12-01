@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {chromium,devices}=require(process.env.PLAYWRIGHT_PATH||'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const url='http://127.0.0.1:'+(process.env.CALENDAR_FIXTURE_PORT||5198)+'/calendar-review.html#/calendar';
+try {
+  for(const [width,height] of [[390,844],[320,640],[430,932]]) {
+    const page=await browser.newPage({...devices['iPhone 13'],viewport:{width,height},timezoneId:'Australia/Brisbane'});
+    await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url);
+    const grid=page.getByLabel('Daily schedule',{exact:true});
+    await grid.waitFor();
+    const month=page.locator('.lusso-phone-month-heading');
+    const strip=page.locator('.lusso-phone-dates');
+    const activeDate=()=>strip.locator('[aria-pressed=true]').getAttribute('aria-label');
+    const header=page.locator('.lusso-calendar-header');
+    const gridBox=await grid.boundingBox();
+    assert.ok(gridBox.height>=height*.47,JSON.stringify({width,height,gridBox}));
+    assert.ok(gridBox.y+gridBox.height<=height-62,JSON.stringify({width,height,gridBox}));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const touch=await page.context().newCDPSession(page);
+    const swipe=async (x,y,dx,dy)=>{
+      x=Math.round(x);y=Math.round(y);
+      await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+      for(let i=1;i<=8;i++) {
+        await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round(x+dx*i/8),y:Math.round(y+dy*i/8)}]});
+        await page.waitForTimeout(22);
+      }
+      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await page.waitForTimeout(350);
+    };
+    const today=await activeDate(), headerY=(await header.boundingBox()).y;
+    const gridTop=()=>grid.evaluate(e=>e.scrollTop);
+    const startTop=await gridTop();
+    await swipe(width*.65,gridBox.y+gridBox.height*.76,4,-120);
+    assert.ok(await gridTop()>startTop+60,'a vertical finger swipe should scroll time, not the page');
+    assert.equal(await activeDate(),today);
+    assert.equal((await header.boundingBox()).y,headerY);
+    await swipe(width*.76,gridBox.y+gridBox.height*.48,-130,6);
+    assert.notEqual(await activeDate(),today,'horizontal swipe pages a day');
+    assert.equal(await page.getByRole('dialog').count(),0,'drag must not book an entry');
+    await page.getByRole('button',{name:'Today',exact:true}).filter({visible:true}).click();
+    assert.equal(await activeDate(),today);
+    let rect=await strip.boundingBox();
+    await swipe(width*.55,rect.y+15,1,65);
+    assert.ok(await strip.getByRole('button').count()>=28,'pull down should reveal the month');
+    const grip=page.getByRole('button',{name:'Collapse date picker'});
+    rect=await grip.boundingBox();
+    await swipe(rect.x+rect.width*.50,rect.y+rect.height*.60,2,-60);
+    assert.equal(await strip.getByRole('button').count(),7,'pulling up the grip should collapse the picker');
+    const changeView=async view=>{
+      await page.getByRole('button',{name:/Calendar view/}).click();
+      await page.getByRole('option',{name:view,exact:true}).click();
+    };
+    await changeView('Month');
+    const before=await month.innerText();
+    rect=await strip.boundingBox();
+    await swipe(width*.72,rect.y+29,-135,1);
+    assert.notEqual(await month.innerText(),before,'month should page horizontally');
+    await changeView('Agenda');
+    const agenda=page.getByRole('region',{name:'Agenda',exact:true});
+    await agenda.waitFor();
+    await page.getByRole('button',{name:'Today',exact:true}).filter({visible:true}).click();
+    const agendaStart=await agenda.evaluate(e=>e.scrollTop);
+    assert.ok(agendaStart>400,'agenda has earlier days above the selected date');
+    rect=await agenda.boundingBox();
+    await swipe(width*.68,rect.y+rect.height*.75,3,-172);
+    assert.ok(await agenda.evaluate(e=>e.scrollTop)>agendaStart+80);
+    assert.notEqual(await activeDate(),today,'agenda scrolling tracks the date');
+    await page.getByRole('button',{name:'Today',exact:true}).filter({visible:true}).click();
+    assert.equal(await activeDate(),today);
+    assert.equal(await agenda.evaluate(e=>e.scrollTop),agendaStart,'Today still jumps after scrolling away twice');
+    await agenda.evaluate(e=>{e.scrollTop=e.scrollHeight});
+    await page.waitForTimeout(200);
+    assert.ok(await agenda.locator('[data-agenda-date]').count()>35,'agenda loads later dates when approaching the end');
+    await page.getByRole('button',{name:'Today',exact:true}).filter({visible:true}).click();
+    assert.equal(await activeDate(),today);
+    await changeView('3-Day');
+    assert.equal(await page.getByLabel('3-day schedule',{exact:true}).evaluate(e=>e.scrollWidth>e.clientWidth),false);
+    await changeView('Week');
+    const weekly=page.getByLabel('Weekly schedule',{exact:true});
+    rect=await weekly.boundingBox();
+    await swipe(width*.82,rect.y+rect.height*.5,-160,2);
+    assert.ok(await weekly.evaluate(e=>e.scrollLeft)>40,'weekly grid preserves its native horizontal scroll');
+    await changeView('Day');
+    if(width===390&&process.env.CALENDAR_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.CALENDAR_MOBILE_SCREENSHOT});
+    assert.deepEqual(errors,[]);
+    console.log(width+'×'+height+': vertical and horizontal touch, fixed chrome, picker, continuous Agenda, and Week overflow passed');
+    await page.close();
+  }
+} finally { await browser.close(); }

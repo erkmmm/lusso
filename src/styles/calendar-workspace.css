@@ -233,3 +233,73 @@
 @media(max-width:699px) {
   .lusso-phone-date-grip { touch-action:none; }
 }
+
+/* The phone calendar occupies the workspace; only the active schedule scrolls.
+   Desktop retains its existing layout and scroll behavior. */
+.lusso-calendar-view-body > [hidden] { display:none !important; }
+@media (max-width:699px) {
+  .app-shell:has(.lusso-outlook-calendar) { height:100dvh; }
+  .app-main:has(.lusso-outlook-calendar) { min-height:0; overflow:hidden; }
+  .lusso-outlook-calendar {
+    width:100%; height:100%; min-height:0; display:flex; flex-direction:column;
+    background:var(--lusso-cal-surface); padding:0;
+  }
+  .lusso-calendar-header { flex:none; }
+  .lusso-calendar-ribbon { padding-inline:.7rem; }
+  .lusso-phone-month-heading { min-width:0; text-align:left; letter-spacing:-.025em; font-size:clamp(1.28rem,6vw,1.62rem); }
+  .lusso-phone-month-heading span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lusso-calendar-identity { flex:1; }
+  .lusso-calendar-ribbon-actions { flex:none; }
+  .lusso-calendar-ribbon-actions .lusso-calendar-phone-only { flex:none; }
+  .lusso-phone-date-strip { touch-action:auto; }
+  .lusso-phone-dates { touch-action:none; }
+  .lusso-phone-date-strip[data-expanded] .lusso-phone-dates { touch-action:pan-y; }
+  .lusso-phone-date-controls { min-height:32px; display:flex; align-items:center; }
+  .lusso-phone-date-controls > button { min-width:44px; min-height:32px; display:grid; place-items:center; color:var(--lusso-cal-accent); }
+  .lusso-phone-date-controls > .lusso-phone-today { padding-inline:.3rem; font-size:.73rem; }
+  .lusso-phone-date-controls > .lusso-phone-date-grip { flex:1; width:auto; margin-inline:auto; }
+  .lusso-phone-date-controls .lusso-phone-date-grip > span { transform:translateX(22px); }
+  .lusso-phone-date-controls .lusso-phone-date-grip:only-child > span { transform:none; }
+  .lusso-phone-date-controls:has(> button:first-child[aria-label="Previous period"]):not(:has(.lusso-phone-date-grip)) { justify-content:space-between; }
+  .lusso-calendar-period[data-phone-core] { display:none; }
+  .lusso-outlook-calendar .workspace-dashboard-body,
+  .lusso-calendar-shell,.lusso-calendar-content,.lusso-calendar-view-body {
+    flex:1; min-height:0; display:flex; flex-direction:column;
+  }
+  .lusso-outlook-calendar .workspace-dashboard-body { padding:0; }
+  .lusso-outlook-calendar .workspace-dashboard-body > section[aria-label="Calendar invitations"] { flex:none; max-height:20dvh; overflow:auto; }
+  .lusso-calendar-period { flex:none; }
+  .lusso-calendar-view-body:not(:has(.lusso-time-scroll)):not([data-view=Agenda]),
+  .lusso-agenda-pane > .lusso-phone-agenda { overflow:auto; overscroll-behavior-y:contain; }
+  .lusso-time-pane,.lusso-calendar-view-body > .lusso-agenda-pane { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; }
+  .lusso-time-scroll,.lusso-calendar-view-body[data-view=Day] .lusso-time-scroll {
+    min-height:0; max-height:none; flex:1;
+  }
+  .lusso-time-scroll[data-compact] { touch-action:pan-y pinch-zoom; }
+  .lusso-agenda-pane .lusso-phone-agenda { flex:1; min-height:0; position:relative; overflow-anchor:none; }
+  .lusso-agenda-more { width:100%; min-height:44px; color:var(--lusso-cal-accent); font-size:.8rem; border-block:1px solid var(--lusso-cal-line); }
+  .lusso-phone-agenda-day h3 { font-size:.77rem; }
+  .lusso-phone-agenda-day:last-of-type { padding-bottom:3.5rem; }
+  .lusso-phone-agenda[data-continuous] .lusso-phone-agenda-day:last-of-type { padding-bottom:0; }
+  .lusso-calendar-view-body[data-view=Agenda] { touch-action:auto; }
+  .lusso-time-sheet { padding-bottom:3.5rem; }
+}
+@media (max-width:699px) and (max-height:700px) {
+  .lusso-phone-date-strip[data-expanded] .lusso-phone-dates { max-height:32dvh; overflow-y:auto; overscroll-behavior-y:contain; }
+}
+
+
+@media (max-width:699px) {
+  .lusso-calendar-desktop-legend { display:none; }
+  .lusso-calendar-quick-tools { display:flex; align-items:center; border-radius:24px; background:#b8e4fb; }
+  .lusso-calendar-quick-tools .lusso-calendar-view-button,
+  .lusso-calendar-quick-tools .lusso-calendar-search-trigger { background:transparent; }
+  .lusso-phone-calendar-key summary { min-height:38px; font-size:.8rem; color:var(--lusso-cal-accent); cursor:pointer; padding:.55rem 0; }
+  .lusso-phone-calendar-key .workspace-dashboard-legend { display:flex; flex-wrap:wrap; gap:.55rem; padding:.25rem 0 .5rem; }
+  .lusso-phone-scheduling { position:relative; flex:none; z-index:16; border-top:1px solid var(--lusso-cal-line); background:var(--lusso-cal-surface); }
+  .lusso-phone-scheduling summary { display:list-item; width:fit-content; max-width:calc(100% - 78px); margin-inline:.7rem; padding:.48rem .25rem; color:#7d4a13; font-size:.77rem; }
+  .lusso-phone-scheduling-panel { position:absolute; inset:auto .5rem calc(100% + .3rem); max-height:50dvh; overflow:auto; border-radius:12px; box-shadow:0 6px 24px #20304a3b; }
+  .lusso-calendar-view-body[data-view=Day] .lusso-day-heading[aria-pressed=true] { background:white; color:var(--lusso-cal-accent); }
+  .lusso-calendar-view-body[data-view=Day] .lusso-day-heading[aria-current=date] span { color:inherit; background:transparent; }
+  .lusso-time-scroll[data-compact] .lusso-now-line span { font-variant-numeric:tabular-nums; }
+}
