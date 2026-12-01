@@ -835,8 +835,12 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
       if(!token){setLookup({kind:'missing_token'});report('missing_token');return;}
       if(!supabase){setLookup({kind:'request_failed'});report('request_failed');return;}
       setLookup({kind:'loading'});
-      const result=await loadPublicQuote(supabase,id,token,{signal:controller.signal});
+      const result=await loadPublicQuote(supabase,id,token,{signal:controller.signal,followRevisions:!isStaffPreview});
       if(cancelled)return;
+      if(result.kind==='redirect'){
+        window.location.replace(result.path);
+        return;
+      }
       setLookup(result);
       if(result.kind==='loaded') {
         setQuote(result.quote);
@@ -1713,7 +1717,7 @@ function CustomerQuoteContent({ previewQuote = null, footer = null }) {
                 <SkinToggle dark={darkSkin} onToggle={toggleSkin} />
               </div>
             </div>
-            <div style={{ marginTop: 26 }}><Eyebrow color={T.bronzeRaised} dash={T.bronzeRaised}>Quotation {quoteReference(quote)}{quoteVersion(quote).revision>1 ? ` · Version ${quoteVersion(quote).revision}` : ''}</Eyebrow>{quote.superseded && <p role="status" style={{fontSize:13,marginTop:12}}>This is an earlier version. Please use the latest quote email to confirm your selections.</p>}</div>
+            <div style={{ marginTop: 26 }}><Eyebrow color={T.bronzeRaised} dash={T.bronzeRaised}>Quotation {quoteReference(quote)}{quoteVersion(quote).revision>1 ? ` · Version ${quoteVersion(quote).revision}` : ''}</Eyebrow>{quote.superseded && <p role="status" style={{fontSize:13,marginTop:12}}>This is an earlier version. Reload this link to check for the latest version, or contact Lusso.</p>}</div>
             <h1 style={{ margin: '10px 0 0', fontWeight: 300, fontSize: 29, lineHeight: 1.2, letterSpacing: '-0.5px', color: T.paper, textWrap: 'pretty', maxWidth: '26ch' }}>
               {settings.businessName} quotation for {customer?.name || 'you'}
             </h1>

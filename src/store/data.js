@@ -3997,6 +3997,18 @@ export async function prepareQuoteRevision(quoteId, changes) {
   return saved;
 }
 
+// Publish only the same saved draft the staff member just reviewed.
+export async function publishQuoteRevisionToLink(quote) {
+  if (!supabase || !quote?.id || !quote?.updatedAt) throw new Error('Reconnect and save the draft before publishing.');
+  if (isTestQuote(quote)) throw new Error('TEST quotes cannot be published.');
+  const {data,error}=await supabase.rpc('publish_quote_revision_to_link',{p_id:quote.id,p_expected_updated_at:quote.updatedAt});
+  if(error)throw new Error(error.message);
+  if(data?.id!==quote.id || data.status!=='Sent' || !data.sent_at) throw new Error('Lusso could not confirm the update. Check the customer version before trying again.');
+  const saved=fromDb(data);
+  set('lusso_quotes',(get('lusso_quotes') || []).map(row=>row.id===saved.id?saved:row));
+  return saved;
+}
+
 export const duplicateQuote = (quoteId, overrides = {}) => {
   const original = getQuote(quoteId);
   if (!original) return null;

@@ -7,7 +7,7 @@ export function quoteLoadFailure(error, status, online = true) {
   if (error?.name === 'AbortError' || status === 408 || status === 504) return 'timeout';
   return 'request_failed';
 }
-export async function loadPublicQuote(client, id, token, {signal, timeoutMs=QUOTE_LOAD_TIMEOUT_MS}={}) {
+export async function loadPublicQuote(client, id, token, {signal, timeoutMs=QUOTE_LOAD_TIMEOUT_MS, followRevisions=true}={}) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort',abort,{once:true});
@@ -17,6 +17,13 @@ export async function loadPublicQuote(client, id, token, {signal, timeoutMs=QUOT
     const request = client.rpc('get_public_quote',{p_id:id,p_token:token}).abortSignal(controller.signal);
     const timeout = new Promise(resolve => { timer=setTimeout(()=>{controller.abort();resolve({error:{name:'AbortError'},status:408});},timeoutMs); });
     const result=await Promise.race([request,timeout]);
+    if(!result.error && followRevisions && result.data?.superseded && result.data.status!=='Accepted'){
+      const link=await Promise.race([client.rpc('resolve_public_quote_link',{p_id:id,p_token:token}).abortSignal(controller.signal),timeout]);
+      if(!link.error && link.data?.id!==id && /^[A-Za-z0-9_-]{1,128}$/.test(link.data?.id||'')
+         && /^[A-Za-z0-9_-]{1,200}$/.test(link.data?.token||'')){
+        return {kind:'redirect',path:`/quotes/${encodeURIComponent(link.data.id)}/preview?t=${encodeURIComponent(link.data.token)}`};
+      }
+    }
     if (result.error) return {kind:quoteLoadFailure(result.error,result.status,globalThis.navigator?.onLine !== false),status:result.status,code:result.error.code};
     return result.data ? {kind:'loaded',quote:result.data} : {kind:'invalid_link'};
   } catch(error) {

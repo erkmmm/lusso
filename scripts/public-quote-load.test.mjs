@@ -48,3 +48,30 @@ test('a full storage quota falls back to memory without dropping reports',async(
  const supportId=crypto.randomUUID();d.record({quoteId:'q',supportId,kind:'request_failed'});d.record({quoteId:'q',supportId,kind:'recovered'});
  await d.flush('q','');assert.equal(calls,2);
 });
+
+test('a superseded customer link follows the published revision but preview and accepted copies stay put',async()=>{
+ const calls=[];
+ const api={rpc(name,args){
+  calls.push({name,args});
+  return {abortSignal:async()=>name==='get_public_quote'
+   ? {data:{id:'v1',status:'Viewed',superseded:true}}
+   : {data:{id:'v2',token:'v2-capability'}}};
+ }};
+ assert.deepEqual(await loadPublicQuote(api,'v1','old-capability'),{kind:'redirect',path:'/quotes/v2/preview?t=v2-capability'});
+ assert.deepEqual(calls.map(x=>x.name),['get_public_quote','resolve_public_quote_link']);
+ assert.deepEqual(calls[1].args,{p_id:'v1',p_token:'old-capability'});
+ calls.length=0;
+ assert.equal((await loadPublicQuote(api,'v1','old-capability',{followRevisions:false})).quote.id,'v1');
+ assert.equal(calls.length,1);
+ const guard=client(Promise.resolve({data:{id:'v1',status:'Accepted',superseded:true}}));
+ assert.equal((await loadPublicQuote(guard,'v1','old-capability')).quote.status,'Accepted');
+});
+
+test('a failed redirect remains a read-only historical copy; no untrusted URL is opened',async()=>{
+ const historical={id:'v1',status:'Viewed',superseded:true};
+ const bad=[{error:{code:'PGRST202'}},{data:{id:'v1',token:'token'}},{data:{id:'//example.invalid',token:'token'}},{data:{id:'v2',token:'bad&parameter=1'}}];
+ for(const response of bad){
+  const api={rpc:(name)=>({abortSignal:async()=>name==='get_public_quote'?{data:historical}:response})};
+  assert.deepEqual(await loadPublicQuote(api,'v1','old'),{kind:'loaded',quote:historical});
+ }
+});

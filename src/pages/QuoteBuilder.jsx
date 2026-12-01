@@ -1236,7 +1236,7 @@ function LineItemCard({ item, lineItems, productTypes, wording, onChange, onOpti
  * Keep the delivery confirmation separate from the editor and preview. The
  * sticky shortcut moves focus to the delivery section without sending.
  */
-function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, onSend, onClose, openDelivery }) {
+function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, onSend, onClose, onPublished, openDelivery }) {
   const [deliveryOpen, setDeliveryOpen] = useState(openDelivery);
   const deliveryHeading = useRef(null);
   const canSend = !isTestQuote(quote) && quote.status === 'Draft' && !quote.sentAt && !quote.deletedAt;
@@ -1255,7 +1255,7 @@ function SendPreviewOverlay({ quote, recipient, ccContact, saving, salesperson, 
   return createPortal(
     <div className="quote-send-preview fixed inset-0 z-[60]" style={{ backgroundColor: 'var(--lq-under, #f3f4f6)', backgroundImage: 'var(--lq-backdrop, none)' }} role="dialog" aria-modal="true" aria-label="Customer preview">
       {deliveryOpen && <QuoteSendDialog quote={quote} customer={getCustomer(quote.customerId)}
-        salesperson={salesperson} busy={saving} onConfirm={onSend} onClose={() => openDelivery ? onClose() : setDeliveryOpen(false)} />}
+        salesperson={salesperson} busy={saving} onConfirm={onSend} onPublished={onPublished} onClose={() => openDelivery ? onClose() : setDeliveryOpen(false)} />}
       <div className="absolute inset-0 overflow-y-auto overscroll-contain">
         {/* Staff bar — the only chrome over the customer's view */}
         <div data-quote-sticky-offset className="quote-preview-staff-bar mail-workspace-header sticky top-0 z-20 flex items-center gap-2 px-3 py-2 text-xs">
@@ -2102,6 +2102,11 @@ export default function QuoteBuilder({embedded=false,onReview,returnItem,attachm
           saving={saving}
           salesperson={sendPreview.quote.salesperson}
           onSend={handleSaveAndSend}
+          onPublished={published=>{
+            setSendPreview(null);
+            showToast('success','Existing quote link updated. No email or SMS sent.');
+            navigate(`/quotes/${published.id}`,{replace:true});
+          }}
           onClose={() => {
             setSendPreview(null);
             if ((!isEdit || form.id!==id) && getQuote(form.id)) navigate(`/quotes/${form.id}/edit`, { replace: true });

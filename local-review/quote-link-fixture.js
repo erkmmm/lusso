@@ -1,0 +1,6 @@
+export const ref='QT-FIXTURE';
+export const customer={id:'fixture-customer',name:'Fictional Customer',email:'fixture@example.invalid',phone:'0400000000'};
+const common={customerId:customer.id,jobId:'fixture-job',quoteNumber:ref,siteAddress:'1 Sample Street',createdAt:'2026-11-30T00:00:00Z',updatedAt:'2026-11-30T18:00:00Z',expiryDate:'2099-12-31',includesGST:true,gstRate:10,depositType:'Percentage',depositValue:50,motorisationApproval:'declined',documents:[],comments:[],activity:[]};
+const line={id:'line-1',type:'Required',location:'Deck',productNameSnapshot:'Sample shade',displayName:'Sample shade',quantity:1,unitCostPrice:100,marginPercent:0,taxable:true};
+export const original={...common,id:'fixture-v1',title:'Original supply only',status:'Viewed',publicToken:'fixture-v1-key',sentAt:'2026-11-30T00:00:00Z',firstOpenedAt:'2026-11-30T01:00:00Z',revisionInfo:{familyId:'fixture-v1',reference:ref,revision:1},lineItems:[{...line,description:'Supply only.'}]};
+export const revision={...common,id:'fixture-v2',title:'Revised including installation',status:'Draft',publicToken:'fixture-v2-key',sentAt:null,revisionInfo:{familyId:'fixture-v1',reference:ref,revision:2},lineItems:[{...line,description:'Installation is included.'}]};

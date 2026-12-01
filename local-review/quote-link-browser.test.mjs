@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');
+const origin='http://127.0.0.1:5209';
+const oldLink=origin+'/quotes/fixture-v1/preview?t=fixture-v1-key';
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+ const page=await context.newPage();
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(oldLink);
+ await page.getByText('Supply only.',{exact:true}).waitFor();
+ await page.goto(origin+'/quote-link-review.html');
+ const dialog=page.getByRole('dialog',{name:'Send QT-FIXTURE'});
+ await dialog.getByRole('button',{name:'Update existing link',exact:true}).click();
+ assert.equal(await dialog.getByRole('button',{name:'Send email + SMS',exact:true}).isEnabled(),false);
+ await dialog.getByRole('button',{name:'Confirm link update',exact:true}).click();
+ await page.getByText('Published on existing link',{exact:true}).waitFor();
+ await page.goto(oldLink);
+ await page.waitForURL('**/quotes/fixture-v2/preview?t=fixture-v2-key');
+ await page.getByText('Installation is included.',{exact:true}).waitFor();
+ await page.goto(oldLink+'&preview=1');
+ await page.getByText('Supply only.',{exact:true}).waitFor();
+ assert.match(page.url(),/fixture-v1/);
+ await page.goto(origin+'/quotes/fixture-v1/preview?t=wrong-key');
+ await page.getByRole('heading',{name:/We couldn.t open this link/i}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('Fictional mobile quote preview, no-email publication, old-link redirect, private history and invalid link passed.');
+}finally{await browser.close();}

@@ -370,7 +370,9 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
       {supplierPricingIssue && <p role="status" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{supplierPricingIssue}</p>}
       {sendDialog && <QuoteSendDialog quote={sendDialog} customer={getCustomer(sendDialog.customerId)}
-        salesperson={sendDialog.salesperson} busy={sending} onConfirm={handleSend} onClose={() => setSendDialog(null)} />}
+        salesperson={sendDialog.salesperson} busy={sending} onConfirm={handleSend} onPublished={()=>{
+          setSendDialog(null);refresh();toast('Existing quote link updated. No email or SMS sent.');
+        }} onClose={() => setSendDialog(null)} />}
       {deliveryWarning && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{deliveryWarning}</p>}
       {/* Back */}
 
@@ -395,7 +397,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
             <div className="quote-summary-identity">
               <h1>{customerName}</h1>
               {versionPicker || <span className="text-sm text-slate-500">{quoteReference(quote)} · v{quoteVersion(quote).revision}</span>}
-              <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${colorClass}`}>{quote.status}</span>
+              <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${colorClass}`}>{quote.status==='Sent' && quoteVersion(quote).publication==='same_link'?'Published':quote.status}</span>
               {isLiveNow && <span className="text-xs font-semibold text-green-700">Viewing now</span>}
               {isOverdue && <span className="text-xs font-semibold text-red-600">Overdue</span>}
             </div>
