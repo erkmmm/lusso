@@ -33,3 +33,10 @@ test('overlaps are limited to intersecting time and shared attendees',()=>{
   assert.deepEqual(conflictsFor([overlaps],['a'],times,'x'),[]);
   assert.deepEqual(conflictsFor([overlaps],['a'],calendarTimes('2026-12-03','15:30','16:00',false)),[]);
 });
+
+test('timed appointment blocks keep minute precision and split overlapping lanes',async()=>{
+  const {minuteOfDay,layoutCalendarBlocks}=await import('../src/lib/calendarTimeLayout.js');
+  const entries=[{time:'10:15',endTime:'11:00'},{time:'10:30',endTime:'11:30'},{time:'12:00'}];
+  assert.equal(minuteOfDay(entries[0].time),615);
+  assert.deepEqual(layoutCalendarBlocks(entries).map(({start,end,lane,lanes})=>[start,end,lane,lanes]),[[615,660,0,2],[630,690,1,2],[720,750,0,1]]);
+});

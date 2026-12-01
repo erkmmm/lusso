@@ -1,3 +1,5 @@
+import '../styles/calendar-workspace.css';
+import CalendarChoice from '../components/CalendarChoice';
 import CalendarAgendaRail from '../components/CalendarAgendaRail';
 import {supabase} from '../lib/supabase';
 import CalendarTimeGrid from '../components/CalendarTimeGrid';
@@ -5,7 +7,7 @@ import CalendarAttendance from '../components/CalendarAttendance';
 import {calendarParts,calendarClock,attendeeIds} from '../lib/calendarScheduling';
 import {useCalendarInvitations} from '../hooks/useCalendarInvitations';
 import {useAuth} from '../contexts/AuthContext';
-import { HeaderFilters, HeaderFilterSelect } from '../components/WorkspaceHeaderControls';
+import { HeaderFilters } from '../components/WorkspaceHeaderControls';
 import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useState, useMemo, useEffect } from 'react';
@@ -56,7 +58,7 @@ const STATUS_DOT = {
   rescheduled: 'bg-amber-500',
 };
 
-const VIEW_MODES = ['Day', 'Week', 'Month', 'List'];
+const VIEW_MODES = ['Day', 'Work week', 'Week', 'Month', 'List'];
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function InstallationCalendar() {
@@ -158,15 +160,16 @@ export default function InstallationCalendar() {
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
   }, [current]);
 
+  const activeDays = view === 'Day' ? [current] : view === 'Work week' ? weekDays.slice(0,5) : weekDays;
   const nav = (dir) => {
     if (view === 'Day') setCurrent(addDays(current, dir));
     if (view === 'Month') setCurrent(dir > 0 ? addMonths(current, 1) : subMonths(current, 1));
-    if (view === 'Week')  setCurrent(dir > 0 ? addWeeks(current, 1)  : subWeeks(current, 1));
+    if (view === 'Week' || view === 'Work week')  setCurrent(dir > 0 ? addWeeks(current, 1)  : subWeeks(current, 1));
     if (view === 'List' && agendaRange === 'month') setCurrent(dir > 0 ? addMonths(current, 1) : subMonths(current, 1));
   };
 
   const title = view === 'Day' ? format(current,'EEEE d MMMM yyyy') : view === 'Month' ? format(current, 'MMMM yyyy')
-    : view === 'Week' ? `${format(weekDays[0], 'd MMM')} – ${format(weekDays[6], 'd MMM yyyy')}`
+    : (view === 'Week' || view === 'Work week') ? `${format(activeDays[0], 'd MMM')} – ${format(activeDays.at(-1), 'd MMM yyyy')}`
     : view === 'List' && agendaRange === 'upcoming' ? 'Upcoming' : format(current, 'MMMM yyyy');
 
   const handleDayClick = (day, time = null) => {
@@ -196,9 +199,9 @@ export default function InstallationCalendar() {
     return (
       <button
         onClick={e => { e.stopPropagation(); setSelectedInstall(ev); }}
-        className="w-full text-left"
+        className="lusso-calendar-event w-full text-left"
       >
-        <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${INSTALL_REQUEST_STATUS_COLORS[ev.status] || 'bg-slate-100 text-slate-600'}`}>
+        <div className={`lusso-calendar-event-card flex items-start gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${INSTALL_REQUEST_STATUS_COLORS[ev.status] || 'bg-slate-100 text-slate-600'}`}>
           <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STATUS_DOT[ev.status] || 'bg-slate-400'}`} />
           <span className="truncate">{compact ? (inst?.name?.split(' ')[0] || '?') : (inst?.name || 'Install')}</span>
           {badge && <Package size={9} className="flex-shrink-0 opacity-70" />}
@@ -214,9 +217,9 @@ export default function InstallationCalendar() {
     return (
       <button
         onClick={e => { e.stopPropagation(); setSelectedCalEvent(ev); }}
-        className="w-full text-left"
+        className="lusso-calendar-event w-full text-left"
       >
-        <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${cfg.pill}`}>
+        <div className={`lusso-calendar-event-card flex items-start gap-1 px-1.5 py-0.5 rounded text-xs truncate hover:opacity-80 transition-opacity ${cfg.pill}`}>
           <span className="text-[10px] leading-none flex-shrink-0">{cfg.icon}</span>
           <span className="truncate">{!compact && !ev.allDay && `${calendarClock(ev.startAt)} · `}{label}</span>
         </div>
@@ -227,67 +230,41 @@ export default function InstallationCalendar() {
   const timeEntries = day => [
     ...(filterType === 'events' ? [] : getInstallsForDay(day).map(ev => ({
       time: /^([01]\d|2[0-3]):[0-5]\d$/.test(ev.arrivalTime || '') ? ev.arrivalTime : '',
+      endTime: ev.endTime || '',
       node: <InstallPill key={ev.id} ev={ev}/>,
     }))),
     ...(filterType === 'installs' ? [] : getCalEventsForDay(day).map(ev => ({
       time: ev.allDay ? '' : calendarParts(ev.startAt).time,
+      endTime: calendarParts(ev.endAt).time,
+      crossesMidnight: Boolean(ev.endAt && calendarParts(ev.endAt).date !== calendarParts(ev.startAt).date),
       node: <CalEventPill key={ev.id} ev={ev}/>,
     }))),
   ];
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="workspace-dashboard mail-workspace">
+    <div className="workspace-dashboard mail-workspace lusso-outlook-calendar">
       <DashboardHeader title="Calendar" icon={CalendarDays}
         subtitle={`${filteredInstalls.length} install${filteredInstalls.length !== 1 ? 's' : ''}${calendarEvents.length ? ` · ${calendarEvents.length} event${calendarEvents.length !== 1 ? 's' : ''}` : ''}`}
         actions={<>
-          <button type="button" className="mail-header-button" onClick={() => { handleDayClick(view === 'Day' ? current : today()); }}>
+          <button type="button" className="mail-header-button" onClick={() => { handleDayClick(current); }}>
             <Plus size={16} aria-hidden="true" />New entry
           </button>
           <HeaderFilters active={Boolean(filterInstaller || filterStatus || filterType || staffFilter)} reset={() => { setFilterInstaller(''); setFilterStatus(''); setFilterType(''); setStaffFilter(''); }}>
-            <HeaderFilterSelect first label="Installer" value={filterInstaller} onChange={setFilterInstaller}>
-              <option value="">All installers</option>{installers.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-            </HeaderFilterSelect>
-            <HeaderFilterSelect label="Installation status" value={filterStatus} onChange={setFilterStatus}>
-              <option value="">All statuses</option>
-              {['Draft','Sent','Accepted','Declined','Completed','Rescheduled','Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
-            </HeaderFilterSelect>
-            <HeaderFilterSelect label="Entries" value={filterType} onChange={setFilterType}>
-              <option value="">All entries</option><option value="installs">Installer requests</option><option value="events">Calendar entries</option>
-            </HeaderFilterSelect>
-            <HeaderFilterSelect label="Staff calendar" value={staffFilter} onChange={setStaffFilter}>
-              <option value="">Team calendar</option><option value="mine">My calendar</option>{staffDirectory.map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}
-            </HeaderFilterSelect>
+            <CalendarChoice first label="Installer" value={filterInstaller} onChange={setFilterInstaller}
+              options={[{value:'',label:'All installers'},...installers.map(i=>({value:i.id,label:i.name}))]}/>
+            <CalendarChoice label="Installation status" value={filterStatus} onChange={setFilterStatus}
+              options={[{value:'',label:'All statuses'},...['Draft','Sent','Accepted','Declined','Completed','Rescheduled','Cancelled'].map(value=>({value,label:value}))]}/>
+            <CalendarChoice label="Entries" value={filterType} onChange={setFilterType}
+              options={[{value:'',label:'All entries'},{value:'installs',label:'Installer requests'},{value:'events',label:'Calendar entries'}]}/>
+            <CalendarChoice label="Staff calendar" value={staffFilter} onChange={setStaffFilter}
+              options={[{value:'',label:'Team calendar'},{value:'mine',label:'My calendar'},...staffDirectory.map(p=>({value:p.id,label:p.display_name}))]}/>
           </HeaderFilters>
         </>}>
         <DashboardViews fixed label="Calendar view" value={view} onChange={mode=>setView(mode)}
           views={VIEW_MODES.map(mode => [mode, mode])} />
       </DashboardHeader>
       <div className="workspace-dashboard-body space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Nav */}
-        <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1">
-          <button aria-label="Previous period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(-1)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 transition-colors">
-            <ChevronLeft size={16} />
-          </button>
-          <span className="px-2 text-sm font-semibold text-slate-800 min-w-[160px] text-center">{title}</span>
-          <button aria-label="Next period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(1)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 transition-colors">
-            <ChevronRight size={16} />
-          </button>
-        </div>
-        <button onClick={() => setCurrent(today())}
-          className="workspace-dashboard-control px-3 py-2 text-xs font-medium hover:bg-slate-50">
-          Today
-        </button>
-
-      </div>
-
-      {view === 'List' && <label className="flex w-fit items-center gap-2 text-sm">List range
-        <select className="input-base w-auto" value={agendaRange} onChange={e=>setAgendaRange(e.target.value)}>
-          <option value="month">Selected month</option><option value="upcoming">Upcoming</option>
-        </select>
-      </label>}
       {invitations.some(r=>r.response==='pending') && <section className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2" aria-label="Calendar invitations">
         <h2 className="text-sm font-semibold">Awaiting your confirmation</h2>
         {invitations.filter(r=>r.response==='pending').map(r=><button key={r.event_id} type="button"
@@ -296,29 +273,21 @@ export default function InstallationCalendar() {
       </section>}
       {linkedId && !selectedCalEvent && <p role="status" className="text-sm text-slate-600">This entry is not available yet, or it was removed.</p>}
 
-      {/* Legend */}
-      <div className="workspace-dashboard-legend">
-        {Object.entries(STATUS_DOT).slice(0,5).map(([s, cls]) => (
-          <div key={s} className="flex items-center gap-1.5 text-xs text-slate-500">
-            <div className={`w-2.5 h-2.5 rounded-full ${cls}`} />
-            {s}
-          </div>
-        ))}
-        <div className="w-px bg-slate-200 mx-1 h-4 self-center" />
-        {EVENT_TYPES.slice(0,4).map(t => (
-          <div key={t.value} className="flex items-center gap-1.5 text-xs text-slate-500">
-            <span className="text-sm leading-none">{t.icon}</span>
-            {t.label}
-          </div>
-        ))}
-      </div>
-
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="lusso-calendar-shell grid min-w-0 md:grid-cols-[12rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="hidden min-w-0 md:block"><CalendarAgendaRail date={current} onDate={changeDate} onBook={handleDayClick} entries={timeEntries(current)} range={activeDays}/></div>
       <div className="min-w-0">
+      <div className="lusso-calendar-period">
+        <button onClick={() => setCurrent(today())} className="workspace-dashboard-control min-h-9 px-3 text-xs font-medium hover:bg-slate-50">Today</button>
+        <button aria-label="Previous period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(-1)} className="rounded p-2 hover:bg-slate-100 text-slate-600 disabled:opacity-30"><ChevronLeft size={16}/></button>
+        <button aria-label="Next period" disabled={view==='List' && agendaRange==='upcoming'} onClick={() => nav(1)} className="rounded p-2 hover:bg-slate-100 text-slate-600 disabled:opacity-30"><ChevronRight size={16}/></button>
+        <h2 className="text-base font-semibold" aria-live="polite">{title}</h2>
+        {view === 'List' && <div className="w-36"><CalendarChoice label="List range" value={agendaRange} onChange={setAgendaRange}
+          options={[{value:'month',label:'Selected month'},{value:'upcoming',label:'Upcoming'}]}/></div>}
+      </div>
       {/* ── Month view ── */}
       {view === 'Month' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+        <div className="overflow-hidden">
+          <div className="lusso-cal-sticky grid grid-cols-7 border-b border-slate-200">
             {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
               <div key={d} className="py-2.5 text-center text-xs font-semibold text-slate-500">{d}</div>
             ))}
@@ -353,7 +322,7 @@ export default function InstallationCalendar() {
         </div>
       )}
 
-      {(view === 'Week' || view === 'Day') && <CalendarTimeGrid key={view} days={view === 'Day' ? [current] : weekDays}
+      {['Day','Work week','Week'].includes(view) && <CalendarTimeGrid key={view} days={activeDays} selected={current} onDay={changeDate}
         getEntries={timeEntries} onBook={handleDayClick}/>}
 
       {/* ── List view ── */}
@@ -368,11 +337,11 @@ export default function InstallationCalendar() {
 
         if (listInstalls.length === 0 && listCalEvs.length === 0) {
           return (
-            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center">
+            <div className="p-12 text-center">
               <CalendarDays size={32} className="text-slate-300 mx-auto mb-3" />
               <p className="text-slate-500 text-sm">No entries scheduled for this period.</p>
               <button
-                onClick={() => { handleDayClick(view === 'Day' ? current : today()); }}
+                onClick={() => { handleDayClick(current); }}
                 className="mt-3 text-sm text-amber-600 hover:underline"
               >
                 + Create new entry
@@ -382,7 +351,7 @@ export default function InstallationCalendar() {
         }
 
         return (
-          <div className="lusso-row-stack rounded-xl border border-slate-200 bg-white">
+          <div className="lusso-row-stack lusso-calendar-list">
             {[...listInstalls.map(req => {
               const inst = getInstaller(req.installerId);
               const job  = getJob(req.jobId);
@@ -453,8 +422,25 @@ export default function InstallationCalendar() {
       })()}
 
       </div>
-      <div className="hidden min-w-0 xl:block"><CalendarAgendaRail date={current} onDate={changeDate} onBook={handleDayClick} entries={timeEntries(current)}/></div>
       </div>
+      {/* Legend */}
+      <div className="workspace-dashboard-legend">
+        {Object.entries(STATUS_DOT).slice(0,5).map(([s, cls]) => (
+          <div key={s} className="flex items-center gap-1.5 text-xs text-slate-500">
+            <div className={`w-2.5 h-2.5 rounded-full ${cls}`} />
+            {s}
+          </div>
+        ))}
+        <div className="w-px bg-slate-200 mx-1 h-4 self-center" />
+        {EVENT_TYPES.slice(0,4).map(t => (
+          <div key={t.value} className="flex items-center gap-1.5 text-xs text-slate-500">
+            <span className="text-sm leading-none">{t.icon}</span>
+            {t.label}
+          </div>
+        ))}
+      </div>
+
+
 
       {/* Unscheduled installs reminder */}
       <NeedsInstaller navigate={navigate} onSchedule={(job) => {

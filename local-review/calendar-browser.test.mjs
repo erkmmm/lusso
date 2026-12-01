@@ -14,8 +14,24 @@ try {
  await page.getByRole('button',{name:'New entry',exact:true}).click();
  let form=page.getByRole('dialog');
  await form.getByRole('button',{name:'Check Measure'}).click();
- await form.getByRole('searchbox',{name:'Project',exact:true}).fill('fixture sample');
+ const lookup=form.getByRole('searchbox',{name:'Project or customer',exact:true});
+ await lookup.fill('Alex Fixture');
+ await form.getByRole('group',{name:'Project and customer matches'}).waitFor();
+ assert.equal(await form.getByRole('button',{name:/^Alex Fixture/}).count(),1);
+ await form.getByRole('heading',{name:'New Calendar Entry'}).click();
+ assert.equal(await lookup.getAttribute('aria-expanded'),'false');
+ await lookup.fill('fixture sample');
+ await lookup.press('Escape');
+ assert.equal(await lookup.getAttribute('aria-expanded'),'false');
+ assert.equal(await form.isVisible(),true);
+ await lookup.click();
+ await lookup.fill('fixture sample');
  await form.getByRole('button',{name:/LUS-TEST-1/}).click();
+ const lead=form.getByRole('button',{name:/Lead measurer Unassigned/});
+ await lead.click();
+ await form.getByRole('listbox',{name:'Lead measurer'}).waitFor();
+ await form.getByRole('heading',{name:'New Calendar Entry'}).click();
+ assert.equal(await lead.getAttribute('aria-expanded'),'false');
  await form.getByRole('checkbox',{name:'Alex Planner'}).check();
  await form.getByRole('checkbox',{name:'Riley Site'}).check();
  await form.locator('input[type=date]').fill('2026-12-03');
@@ -62,8 +78,22 @@ try {
  await desktop.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
  await desktop.goto(root+'/calendar');
  await desktop.getByLabel('Weekly schedule',{exact:true}).waitFor();
+ assert.equal(await desktop.getByRole('heading',{name:'Calendar',exact:true}).evaluate(e=>getComputedStyle(e).color),'rgb(23, 40, 62)');
+ await desktop.getByRole('button',{name:'Filter',exact:true}).click();
+ await desktop.getByRole('group',{name:'Filter options'}).waitFor();
+ await desktop.getByRole('button',{name:'Today',exact:true}).click();
+ assert.equal(await desktop.getByRole('group',{name:'Filter options'}).count(),0);
  await desktop.getByRole('complementary',{name:'Selected day agenda'}).waitFor();
  if(process.env.CALENDAR_FIXTURE_SCREENSHOT) await desktop.screenshot({path:process.env.CALENDAR_FIXTURE_SCREENSHOT});
+ const calendarShell = desktop.locator('.lusso-calendar-shell');
+ assert.equal(await calendarShell.count(),1);
+ await desktop.getByRole('button',{name:'Work week',exact:true}).click();
+ assert.equal(await desktop.locator('.lusso-day-heading').count(),5);
+ for (const v of ['Day','Week','List','Month']) {
+  await desktop.getByRole('button',{name:v,exact:true}).click();
+  assert.equal(await calendarShell.count(),1);
+  assert.equal(await desktop.getByRole('complementary',{name:'Selected day agenda'}).isVisible(),true);
+ }
  await desktop.getByText('Month',{exact:true}).click();
  await desktop.reload();
  assert.equal(await desktop.getByRole('button',{name:'Month',exact:true}).getAttribute('aria-pressed'),'true');

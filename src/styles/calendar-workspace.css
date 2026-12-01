@@ -1,0 +1,79 @@
+.lusso-outlook-calendar {
+  --lusso-cal-surface: #fff;
+  --lusso-cal-chrome: #f6f8fc;
+  --lusso-cal-line: #e2e7ef;
+  --lusso-cal-accent: #0f5fbb;
+  --lusso-cal-current: #e7f2ff;
+}
+.lusso-outlook-calendar .workspace-dashboard-header {
+  background: var(--lusso-cal-surface);
+  color: #17283e;
+  border: 1px solid var(--lusso-cal-line);
+  border-radius: 10px 10px 0 0;
+  box-shadow: none;
+}
+.lusso-outlook-calendar .workspace-dashboard-subtitle { color: #53647a; }
+.lusso-outlook-calendar .mail-header-button,
+.lusso-outlook-calendar .mail-title-icon {
+  background: var(--lusso-cal-chrome);
+  color: var(--lusso-cal-accent);
+  border-color: var(--lusso-cal-line);
+}
+.lusso-outlook-calendar .workspace-dashboard-actions > .mail-header-button:first-child {
+  background: var(--lusso-cal-accent);
+  color: white;
+  border-color: transparent;
+}
+.lusso-outlook-calendar .workspace-dashboard-views {
+  background: var(--lusso-cal-chrome);
+  color: #35445d;
+  border-color: var(--lusso-cal-line);
+}
+.lusso-outlook-calendar .workspace-dashboard-views > button { color: #35445d; }
+.lusso-outlook-calendar .workspace-dashboard-views > [aria-pressed=true] {
+  background: var(--lusso-cal-current);
+  color: #124a8b;
+}
+.lusso-outlook-calendar .lusso-calendar-shell {
+  border: 1px solid var(--lusso-cal-line);
+  background: var(--lusso-cal-surface);
+  border-radius: 0 0 10px 10px;
+}
+.lusso-calendar-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  align-items: center;
+  padding: .45rem .6rem;
+  background: var(--lusso-cal-surface);
+  border-bottom: 1px solid var(--lusso-cal-line);
+}
+.lusso-calendar-period h2 { flex: 1; min-width: 10rem; padding-inline: .25rem; }
+.lusso-cal-sticky { background: var(--lusso-cal-chrome); }
+.lusso-mini-day[data-in-period] { background: #edf5ff; }
+.lusso-mini-day[data-other-month] { color: #68778a; }
+.lusso-mini-day:hover, .lusso-mini-day:focus-visible { background: #dcecff; }
+.lusso-mini-day[aria-pressed=true] { background: var(--lusso-cal-accent); color: white; border-radius: 8px; }
+.lusso-day-heading { color: #394c65; }
+.lusso-day-heading[aria-current=date] { color: #1253a0; box-shadow: inset 0 2px 0 var(--lusso-cal-accent); }
+.lusso-day-heading[aria-pressed=true] { background: var(--lusso-cal-current); }
+.lusso-time-slot, .lusso-time-label { border-bottom: 1px solid #e7edf5; }
+.lusso-time-slot { color: #155a9d; }
+.lusso-half-hour { border-bottom-style: dashed; }
+.lusso-time-slot:hover, .lusso-time-slot:focus-visible { background: #edf5ff; }
+.lusso-time-event .lusso-calendar-event { height: 100%; display: block; }
+.lusso-time-event .lusso-calendar-event-card { height: 100%; border-left: 3px solid currentColor; text-align: left; }
+.lusso-now-line { z-index: 2; border-top: 2px solid var(--lusso-cal-accent); }
+.lusso-now-line::before { content: ''; position: absolute; width: 7px; height: 7px; top: -4px; border-radius: 50%; background: var(--lusso-cal-accent); }
+.lusso-calendar-list .lusso-row-hit { border-bottom-color: var(--lusso-cal-line); }
+@media (max-width: 699px) {
+  .lusso-calendar-period { gap: .1rem; }
+  .lusso-calendar-period h2 { min-width: 9rem; font-size: .875rem; }
+}
+.lusso-outlook-calendar .workspace-dashboard-header .mail-header-title h1 { color: #17283e; }
+.lusso-outlook-calendar .workspace-dashboard-body { padding-top: .4rem; }
+.lusso-time-scroll { --lusso-slot-height: 26px; }
+@media (max-width: 699px) {
+  .lusso-time-scroll { --lusso-slot-height: 44px; }
+  .lusso-outlook-calendar .workspace-dashboard-views > button { min-height: 40px; }
+}

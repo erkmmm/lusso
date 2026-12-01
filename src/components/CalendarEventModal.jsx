@@ -1,3 +1,5 @@
+import CalendarChoice from './CalendarChoice';
+import {useCalendarDismiss} from '../hooks/useCalendarDismiss';
 import {EVENT_TYPES, EVENT_TYPE_MAP} from '../lib/calendarEventTypes';
 /**
  * CalendarEventModal — Create or edit a calendar entry.
@@ -11,7 +13,7 @@ import {EVENT_TYPES, EVENT_TYPE_MAP} from '../lib/calendarEventTypes';
  *   onClose()          callback to dismiss
  */
 
-import { useState, useMemo, useEffect, useRef, useId } from 'react';
+import { useState, useMemo, useEffect, useRef, useId, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import AddressAutocomplete from './AddressAutocomplete';
 import { toast } from './ToastContainer';
@@ -73,6 +75,8 @@ export default function CalendarEventModal({
   const { user } = useAuth();
   const titleId = useId();
   const formRef = useRef(null);
+  const linkPickerRef = useRef(null);
+  const linkInputRef = useRef(null);
   const isEdit = Boolean(eventToEdit);
 
   // ── Form state ──────────────────────────────────────────────────────────────
@@ -97,6 +101,8 @@ export default function CalendarEventModal({
   const [staffSearch, setStaffSearch] = useState('');
   const [jobQuery, setJobQuery] = useState('');
   const [jobPicker, setJobPicker] = useState(false);
+  const dismissPicker = useCallback(()=>setJobPicker(false),[]);
+  useCalendarDismiss(jobPicker,linkPickerRef,linkInputRef,dismissPicker);
   const [staff, setStaff] = useState([]);
   const [directoryState, setDirectoryState] = useState(supabase ? 'loading' : 'offline');
   useEffect(() => {
@@ -130,7 +136,11 @@ export default function CalendarEventModal({
 
   const jobs = useMemo(() => getJobs(), []);
   const names = useMemo(() => new Map(customers.map(c => [c.id, c.name])), [customers]);
-  const jobResults = useMemo(() => searchCalendarJobs(jobs, names, jobQuery, jobQuery.trim() ? '' : custId), [jobs, names, jobQuery, custId]);
+  const jobResults = useMemo(() => searchCalendarJobs(jobs, names, jobQuery, ''), [jobs, names, jobQuery]);
+  const customerResults = useMemo(()=>{
+    const parts = jobQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    return customers.filter(c=>!c.deletedAt && parts.every(term=>[c.name,c.address].join(' ').toLowerCase().includes(term))).slice(0,jobQuery.trim()?8:4);
+  },[customers,jobQuery]);
   const measureSheets = useMemo(() => {
     const all = getMeasureSheets();
     if (jobId)  return all.filter(m => m.jobId === jobId);
@@ -177,26 +187,29 @@ export default function CalendarEventModal({
   };
 
   // ── Handlers ────────────────────────────────────────────────────────────────
-  const handleCustomerChange = (val) => {
-    setCustId(val);
-    setJobId('');
+  const selectLink = (customerId, projectId = '') => {
+    const next = projectId ? getJob(projectId) : null;
+    const addr = next?.siteAddress || next?.address || getCustomer(customerId)?.address;
+    if (!location || location === addressSuggestion) setLocation(addr || '');
+    setCustId(customerId);
+    setJobId(projectId);
     setMsId('');
-  };
-
-  const handleJobChange = (val) => {
-    setJobId(val);
-    setMsId('');
-    // Auto-fill customer from job
-    if (val) {
-      const job = getJob(val);
-      if (job?.customerId) setCustId(job.customerId);
-    }
-    // Auto-fill location from job address
-    const next = getJob(val);
-    const addr = next?.siteAddress || next?.address || getCustomer(next?.customerId)?.address;
-    if (addr && (!location || location === addressSuggestion)) setLocation(addr);
-    setJobPicker(false);
+    dismissPicker();
     setJobQuery('');
+  };
+  const clearLink = () => {
+    selectLink('');
+    setJobPicker(true);
+    requestAnimationFrame(()=>linkInputRef.current?.focus());
+  };
+  const handleLinkKeys = event => {
+    if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const buttons = [...linkPickerRef.current.querySelectorAll('[data-calendar-link-option]')];
+    const index = buttons.indexOf(document.activeElement);
+    const next = event.key==='ArrowDown' ? Math.min(index+1,buttons.length-1) : Math.max(-1,index-1);
+    if (next === -1) linkInputRef.current?.focus();
+    else buttons[next]?.focus();
   };
 
   const handleFillAddress = () => {
@@ -314,62 +327,41 @@ export default function CalendarEventModal({
             />
           </div>
 
-          {/* Customer + Job */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5" htmlFor={`${titleId}-customer`}>Customer</label>
-              <select id={`${titleId}-customer`} value={custId} onChange={e => handleCustomerChange(e.target.value)} className="input-base">
-                <option value="">— No customer —</option>
-                {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5" htmlFor={`${titleId}-job`}>Project</label>
-              {selectedJob ? <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">{selectedJob.jobNumber} · {names.get(selectedJob.customerId) || selectedJob.title}</span>
-                <button type="button" aria-label="Remove linked project" onClick={() => { handleJobChange(''); setJobPicker(true); }}><X size={16}/></button>
-              </div> : <input id={`${titleId}-job`} type="search" value={jobQuery} placeholder="Search number, name or address" className="input-base"
-                onFocus={() => setJobPicker(true)} onChange={e => { setJobQuery(e.target.value); setJobPicker(true); }}/>}
-              {!selectedJob && jobPicker && <div className="mt-1 max-h-44 overflow-y-auto rounded-lg border border-slate-200">
-                {jobResults.map(j => <button type="button" key={j.id} onClick={() => handleJobChange(j.id)} className="block w-full px-3 py-2 text-left text-sm hover:bg-blue-50">
-                  <strong>{j.jobNumber}</strong> · {names.get(j.customerId) || j.title || 'Project'}
-                  <span className="block truncate text-xs text-slate-500">{j.siteAddress || j.address}</span>
-                </button>)}
-                {!jobResults.length && <p className="px-3 py-2 text-sm text-slate-500">No matching projects.</p>}
-              </div>}
-            </div>
+          <div ref={linkPickerRef} className="relative" onKeyDown={handleLinkKeys}>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600" htmlFor={`${titleId}-link`}>Project or customer</label>
+            {selectedJob || selectedCust ? <div className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{selectedJob ? `${selectedJob.jobNumber} · ${selectedCust?.name || selectedJob.title || 'Project'}` : selectedCust.name}</span>
+              <button type="button" className="rounded-md border border-slate-200 px-2 py-1 text-xs" onClick={clearLink}>Change</button>
+            </div> : <input ref={linkInputRef} id={`${titleId}-link`} type="search" value={jobQuery} placeholder="Search by name, job number or address" className="input-base"
+                aria-expanded={jobPicker} aria-controls={jobPicker?`${titleId}-matches`:undefined}
+                onClick={()=>setJobPicker(true)} onFocus={()=>setJobPicker(true)} onChange={e => { setJobQuery(e.target.value); setJobPicker(true); }}/>}
+            {!selectedJob && !selectedCust && jobPicker && <div id={`${titleId}-matches`} role="group" aria-label="Project and customer matches"
+              className="relative z-10 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-md">
+              {jobResults.length > 0 && <><p className="px-3 pt-2 text-xs font-semibold text-slate-500">Projects</p>
+              {jobResults.map(j => <button type="button" data-calendar-link-option key={j.id} onClick={() => selectLink(j.customerId || '',j.id)} className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-blue-50 focus-visible:bg-blue-50">
+                <strong>{j.jobNumber}</strong> · {names.get(j.customerId) || j.title || 'Project'}
+                <span className="block truncate text-xs text-slate-500">{j.siteAddress || j.address}</span>
+              </button>)}</>}
+              {customerResults.length > 0 && <><p className="px-3 pt-2 text-xs font-semibold text-slate-500">Customers without linking a project</p>
+              {customerResults.map(c=><button type="button" data-calendar-link-option key={c.id} onClick={()=>selectLink(c.id)} className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-blue-50 focus-visible:bg-blue-50">
+                <strong>{c.name}</strong><span className="block truncate text-xs text-slate-500">{c.address}</span>
+              </button>)}</>}
+              {!jobResults.length && !customerResults.length && <p className="px-3 py-2 text-sm text-slate-500">No matches.</p>}
+            </div>}
           </div>
 
           {/* Measure sheet — only for measure/check_measure */}
           {(type === 'measure' || type === 'check_measure') && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Measure Sheet</label>
-              <select value={msId} onChange={e => setMsId(e.target.value)} className="input-base">
-                <option value="">— None —</option>
-                {measureSheets.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.id.slice(-6)} {m.measureDate ? `· ${m.measureDate}` : ''} {selectedCust?.name ? `· ${selectedCust.name}` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CalendarChoice label="Measure sheet" value={msId} onChange={setMsId} options={[
+              {value:'',label:'None'},...measureSheets.map(m=>({value:m.id,label:`${m.measureDate || 'Undated sheet'} · ${m.title || m.id.slice(-6)}`}))
+            ]}/>
           )}
 
-          {/* Assignee */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
-              {type === 'install' || type === 'service'       ? 'Assigned Installer'   :
-               type === 'measure' || type === 'check_measure' ? 'Assigned Measurer'    :
-               type === 'consult'                             ? 'Assigned Salesperson' :
-               'Assigned To'}
-            </label>
-            <select aria-label="Lead assignee" value={assignedTo} onChange={e => { setAssignedTo(e.target.value); }} className="input-base">
-              <option value="">— Unassigned —</option>
-              {[...staff.map(p => ({id:p.id,name:p.display_name,role:p.employee_role})), ...assigneeOptions.filter(a => !staff.some(p => p.id === a.id)), ...(assignedTo && !staff.some(p => p.id === assignedTo) && !assigneeOptions.some(a => a.id === assignedTo) ? [{id:assignedTo,name:'Existing assignment'}] : [])].map(a => (
-                <option key={a.id} value={a.id}>{a.name}{a.role ? ` (${a.role})` : ''}</option>
-              ))}
-            </select>
-          </div>
+          <CalendarChoice label={type==='install' || type==='service' ? 'Lead installer' : type==='measure' || type==='check_measure' ? 'Lead measurer' : type==='consult' ? 'Lead salesperson' : 'Lead assignee'}
+            value={assignedTo} onChange={setAssignedTo} options={[
+              {value:'',label:'Unassigned'},
+              ...[...staff.map(p => ({id:p.id,name:p.display_name,role:p.employee_role})), ...assigneeOptions.filter(a => !staff.some(p => p.id === a.id)), ...(assignedTo && !staff.some(p => p.id === assignedTo) && !assigneeOptions.some(a => a.id === assignedTo) ? [{id:assignedTo,name:'Existing assignment'}] : [])].map(a=>({value:a.id,label:`${a.name}${a.role ? ` (${a.role})` : ''}`}))
+            ]}/>
 
           <fieldset className="rounded-xl border border-slate-200 p-3">
             <legend className="px-1 text-sm font-semibold">Attendees</legend>
@@ -489,12 +481,7 @@ export default function CalendarEventModal({
 
           {/* Status — show on edits or when not scheduled */}
           {(isEdit || status !== 'scheduled') && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Status</label>
-              <select value={status} onChange={e => setStatus(e.target.value)} className="input-base">
-                {STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-            </div>
+            <CalendarChoice label="Status" value={status} onChange={setStatus} options={STATUSES}/>
           )}
 
         </div>
