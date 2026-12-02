@@ -1736,6 +1736,8 @@ function InboxContent() {
             </button>
           </div>}
 
+          {filter==='drafts' && !draftStore.ready() && <p role="status" className="px-4 py-2 text-xs text-slate-500">Checking saved drafts…</p>}
+          {filter==='drafts' && draftStore.warning() && <div role="status" className="px-4 py-2 text-xs text-amber-700"><p>{draftStore.warning()}</p><button type="button" className="mt-1 underline" onClick={()=>draftStore.refresh()}>Retry sync</button></div>}
           {/* Conversation list */}
           <div className="flex-1 overflow-y-auto pb-16 sm:pb-0">
             {conversations.length === 0 ? (

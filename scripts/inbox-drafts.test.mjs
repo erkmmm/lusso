@@ -52,3 +52,7 @@ test('Enter adds email paragraphs; only a deliberate non-composing SMS Enter sen
  const {sendInboxOnEnter}=await import('../src/lib/inboxDrafts.js');const event={key:'Enter',shiftKey:false};
  assert.equal(sendInboxOnEnter(event,'email'),false);assert.equal(sendInboxOnEnter(event,'sms'),true);assert.equal(sendInboxOnEnter({...event,shiftKey:true},'sms'),false);assert.equal(sendInboxOnEnter({...event,nativeEvent:{isComposing:true}},'sms'),false);
 });
+test('cloud read failures are distinguishable from an empty draft list',async()=>{
+ const client={from:()=>{const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({error:true})};return q;}};
+ const a=createInboxDraftStore({ownerId:'a',client,storage:storage()});assert.equal(a.ready(),false);await a.refresh();assert.equal(a.ready(),true);assert.match(a.warning(),/could not be synced/);assert.deepEqual(a.list(),[]);a.dispose();
+});

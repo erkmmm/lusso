@@ -70,7 +70,7 @@ export function createInboxDraftStore({ownerId,client,storage=browserStorage(),d
   }
   return {subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);},snapshot:()=>version,
     get:k=>rows[k]?.deleted?null:rows[k],list:()=>Object.values(rows).filter(r=>!r.deleted&&r.payload).sort((a,b)=>Date.parse(b.localAt||b.updated_at)-Date.parse(a.localAt||a.updated_at)),
-    save,remove:k=>save(k,null,true),flush,refresh,ready:()=>ready,
+    save,remove:k=>save(k,null,true),flush,refresh,ready:()=>ready,warning:()=>error?'Cloud drafts could not be synced. Showing drafts saved on this device.':'',
     status:k=>{const row=rows[k];if(!row||row.deleted)return '';return row.pending?(!storageOk?'Draft not saved — retry saving':error?'Saved on this device · sync needed':'Saved on this device · syncing…'):'Draft saved';},
     dispose:()=>{disposed=true;clearTimeout(timer);},
   };
