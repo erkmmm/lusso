@@ -1083,7 +1083,7 @@ function LeadSourceRows({ rows, total, lI, onOpen, empty }) {
             className={`w-14 flex-shrink-0 text-right text-xs tabular-nums ${r.converted ? 'text-emerald-600' : 'text-slate-300'}`}
             title={`${r.converted} of ${r.count} became a customer`}
           >
-            {lI(r.converted)} won
+            {lI(r.converted)} added
           </span>
         </button>
       ))}
@@ -1101,7 +1101,7 @@ function LeadSources({ summary, loading, navigate, lI }) {
   const sourceRows = summary.sources.map(r => ({ ...r, bar: sourceStyle(r.kind).bar }));
   const pageRows = effectiveMode === 'entry' ? summary.entryPages : summary.formPages;
 
-  const openInbox = () => navigate('/inbox');
+  const openInbox = () => navigate('/lead-sources');
 
   return (
     <Card className="min-w-0 overflow-hidden">
@@ -1120,7 +1120,7 @@ function LeadSources({ summary, loading, navigate, lI }) {
           onClick={openInbox}
           className="workspace-text-link text-xs hover:underline flex items-center gap-1 flex-shrink-0"
         >
-          View leads <ArrowRight size={12} />
+          View sources <ArrowRight size={12} />
         </button>
       </div>
 

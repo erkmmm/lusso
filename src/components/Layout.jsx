@@ -72,6 +72,7 @@ const NAV_SECTIONS = [
       // Marketing because every action on its checklist is a lead-flow or
       // lead-quality decision, and because the campaign waves it schedules
       // are run from the Campaigns page next door.
+      { to: '/lead-sources', label: 'Lead Sources', icon: Globe },
       { to: '/growth', label: 'Growth Plan', icon: Gauge },
     ],
   },

@@ -58,3 +58,5 @@ export const Reviews = lazy(createScreenLoader(() => import('./pages/Reviews.jsx
 // Core screens for work on site. Warm them only after the first view has
 // loaded, without pulling in unrelated screens such as imports or marketing.
 export const fieldScreenLoaders = [loadJobs, loadProjectWorkspace, loadNewJob, loadCustomers];
+
+export const LeadSources = lazy(createScreenLoader(() => import('./pages/LeadSources.jsx')));

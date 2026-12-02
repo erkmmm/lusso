@@ -26,7 +26,7 @@ import RouteErrorBoundary from './components/ErrorBoundary';
 import ScreenLoading from './components/ScreenLoading';
 import {
   ProjectWorkspace, Activity, Jobs, JobTakeoff, ContentQueue, Content,
-  Campaigns, GrowthPlan, InstallView, Customers, MissingContactDetails, DuplicateCustomers,
+  Campaigns, GrowthPlan, LeadSources, InstallView, Customers, MissingContactDetails, DuplicateCustomers,
   CustomerProfile, MeasureSheets, NewMeasureSheet, MeasureSheetView, PurchaseOrder, PurchaseOrderView,
   PurchaseOrders, ImportMeasureSheet, Installers, InstallerProfile, InstallationCalendar, InstallResponse,
   Settings, ImportQuotes, QuoteBuilder, QuoteView, CustomerQuotePage, ImportContacts,
@@ -424,6 +424,7 @@ function AppRoutes() {
               <Route path="/users"                      element={<Navigate to="/employees" replace />} />
               <Route path="/inbox"                      element={<Inbox />} />
               <Route path="/reviews"                    element={<Reviews />} />
+              <Route path="/lead-sources" element={<LeadSources />} />
               <Route path="/growth"                     element={<GrowthPlan />} />
               <Route path="*"                           element={<Dashboard />} />
         </Route>

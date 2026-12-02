@@ -10,7 +10,7 @@ import { supabase } from '../lib/supabase';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   MessageSquare, Mail, Inbox as InboxIcon, Loader, Search, X,
-  Send, ArrowLeft, User, Trash2, Briefcase,
+  Send, ArrowLeft, ArrowRight, User, Trash2, Briefcase,
   Globe, Phone, MapPin, Clock, UserPlus, Archive, ArchiveRestore, Check,
   ExternalLink, BarChart3, Sparkles, AlertTriangle, ChevronDown, PhoneCall, Paperclip, SquarePen,
 } from 'lucide-react';
@@ -24,7 +24,7 @@ import { useOwnBackControl } from '../contexts/BackNavigationContext';
 import { inboxBackScope } from '../lib/backControl';
 import { toast } from '../components/ToastContainer';
 import { format, parseISO, isToday, isYesterday, isThisWeek } from 'date-fns';
-import { leadSource, sourceStyle, summariseLeadSources } from '../lib/leadSource';
+import { leadSource, sourceStyle } from '../lib/leadSource';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -272,179 +272,6 @@ function ConvRow({ conv, selected, onClick, onDelete }) {
       <Trash2 size={14} aria-hidden="true" />
     </button>
   </div>;
-}
-
-// ── Lead sources report ───────────────────────────────────────────────────────
-// Fills the pane that otherwise says "select a conversation". It is built from
-// the leads already loaded for the list, so it costs no extra query.
-const REPORT_PERIODS = [
-  { id: '30',  label: '30 days',  days: 30 },
-  { id: '90',  label: '90 days',  days: 90 },
-  { id: '365', label: '12 months', days: 365 },
-  { id: 'all', label: 'All time',  days: null },
-];
-
-function SourceBars({ rows, total, empty }) {
-  if (!rows.length) return <p className="px-5 py-6 text-center text-sm text-slate-400">{empty}</p>;
-  const max = Math.max(...rows.map(r => r.count));
-  return (
-    <div className="px-5 py-4 space-y-3">
-      {rows.map(r => (
-        <div key={r.key} className="flex items-center gap-3">
-          <span className="flex-1 sm:flex-none sm:w-44 min-w-0 text-sm text-slate-600 truncate" title={r.path || r.label}>
-            {r.label}
-          </span>
-          {/* The bar is squeezed to nothing once the label and figures have
-              had their share of a phone's width, so it only appears where
-              there is room for it to mean something. */}
-          <div className="hidden sm:block flex-1 h-2 rounded-full bg-slate-100 overflow-hidden min-w-0">
-            <div
-              className={`h-full rounded-full ${r.bar || 'bg-teal-400'}`}
-              style={{ width: `${(r.count / max) * 100}%` }}
-            />
-          </div>
-          <span className="w-20 flex-shrink-0 text-right text-xs tabular-nums text-slate-500">
-            {r.count}
-            <span className="text-slate-300"> · </span>
-            {Math.round((r.count / total) * 100)}%
-          </span>
-          <span
-            className={`w-16 flex-shrink-0 text-right text-xs tabular-nums ${r.converted ? 'text-emerald-600' : 'text-slate-300'}`}
-            title={`${r.converted} of ${r.count} became a customer`}
-          >
-            {r.converted} won
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function LeadSourceReport({ leads, onBack }) {
-  const [period, setPeriod] = useState('90');
-  // Captured once, so the period window is a pure function of state rather
-  // than a clock read during render.
-  const [now] = useState(() => Date.now());
-
-  const { summary, cutoffLabel } = useMemo(() => {
-    const days = REPORT_PERIODS.find(p => p.id === period)?.days ?? null;
-    const cutoff = days ? now - days * 86400000 : null;
-    const scoped = cutoff
-      ? leads.filter(l => l.created_at && new Date(l.created_at).getTime() >= cutoff)
-      : leads;
-    return {
-      summary: summariseLeadSources(scoped),
-      cutoffLabel: REPORT_PERIODS.find(p => p.id === period)?.label ?? '',
-    };
-  }, [leads, period, now]);
-
-  const sourceRows = summary.sources.map(r => ({ ...r, bar: sourceStyle(r.kind).bar }));
-  const unknownPages = summary.entryPages.find(p => p.key === '__unknown__')?.count ?? 0;
-
-  // Nothing to see in the entry-page view until the site has recorded some,
-  // so start on the one that has every lead ever taken in it.
-  const [pageMode, setPageMode] = useState(
-    summary.firstTouchCount > 0 ? 'entry' : 'form',
-  );
-
-  return (
-    <div className="flex-1 overflow-y-auto bg-slate-50/50">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-4">
-        <div>
-          <button
-            onClick={onBack}
-            aria-label="Back to Inbox"
-            className="sm:hidden flex items-center gap-1 text-xs text-slate-400 hover:text-slate-700 mb-2 -ml-1"
-          >
-            <ArrowLeft size={14} /> Inbox
-          </button>
-          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-            <BarChart3 size={17} className="text-teal-500" />
-            Where your leads come from
-          </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            {summary.total} website lead{summary.total === 1 ? '' : 's'} in the last {cutoffLabel.toLowerCase()}.
-            Pick a lead on the left to see its own trail.
-          </p>
-        </div>
-
-        <div className="flex gap-1.5">
-          {REPORT_PERIODS.map(p => (
-            <button
-              key={p.id}
-              onClick={() => setPeriod(p.id)}
-              className={`text-xs font-medium px-3 py-1 rounded-full border transition-colors ${
-                period === p.id
-                  ? 'bg-teal-600 text-white border-teal-600'
-                  : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200">
-          <div className="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-slate-800">
-                {pageMode === 'entry' ? 'Pages that bring them in' : 'Pages they enquire from'}
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {pageMode === 'entry'
-                  ? 'The page they first landed on that visit.'
-                  : 'The page they were on when they sent the form.'}
-              </p>
-            </div>
-            <div className="flex gap-1 flex-shrink-0">
-              {[
-                { id: 'entry', label: 'Landed on' },
-                { id: 'form',  label: 'Enquired from' },
-              ].map(m => (
-                <button
-                  key={m.id}
-                  onClick={() => setPageMode(m.id)}
-                  className={`text-[11px] font-medium px-2 py-1 rounded-md border transition-colors ${
-                    pageMode === m.id
-                      ? 'bg-slate-800 text-white border-slate-800'
-                      : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <SourceBars
-            rows={pageMode === 'entry' ? summary.entryPages : summary.formPages}
-            total={summary.total}
-            empty="No leads in this period."
-          />
-          {pageMode === 'entry' && unknownPages > 0 && (
-            <p className="px-5 pb-4 -mt-1 text-xs text-slate-400">
-              {unknownPages === summary.total
-                ? 'None of these recorded an entry page — the site only started tracking it from today, so this fills in as new leads arrive. Until then, “Enquired from” has the full history.'
-                : `${unknownPages} of these came in before the site recorded an entry page.`}
-            </p>
-          )}
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200">
-          <div className="px-5 py-3.5 border-b border-slate-100">
-            <h3 className="text-sm font-semibold text-slate-800">What sent them</h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Search, AI assistants, social, campaigns, or straight to the site.
-            </p>
-          </div>
-          <SourceBars
-            rows={sourceRows}
-            total={summary.total}
-            empty="No leads in this period."
-          />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 // ── Where a lead came from ────────────────────────────────────────────────────
@@ -1890,7 +1717,7 @@ export default function Inbox() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button type="button" onClick={() => setSearchOpen(v => !v)} className="mail-header-button"
                   aria-label={searchOpen ? 'Hide search' : 'Search messages'} aria-expanded={searchOpen}><Search size={16} aria-hidden="true" /></button>
-                {leads.length > 0 && <button type="button" onClick={() => { setSelected(null); setDraftConv(null); setMobile('thread'); }}
+                {leads.length > 0 && <button type="button" onClick={() => navigate('/lead-sources')}
                   title="Lead sources" aria-label="Lead sources" className="mail-header-button"><BarChart3 size={16} aria-hidden="true" /></button>}
                 <button type="button" onClick={() => setPickerOpen(true)} aria-label="New message" title="New message"
                   className="mail-header-button" data-desktop-only><SquarePen size={15} aria-hidden="true" /></button>
@@ -1976,7 +1803,7 @@ export default function Inbox() {
               />
             )
           ) : leads.length > 0 ? (
-            <LeadSourceReport leads={leads} onBack={handleBack} />
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center"><InboxIcon size={28} className="text-slate-400"/><p className="text-sm text-slate-500">Select a conversation to read and reply.</p><button type="button" className="workspace-text-link text-sm" onClick={()=>navigate('/lead-sources')}>View lead sources <ArrowRight size={14} className="inline"/></button></div>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
               <div className="w-16 h-16 rounded-2xl bg-violet-50 flex items-center justify-center mb-4">

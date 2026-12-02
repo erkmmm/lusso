@@ -42,7 +42,7 @@ const SCREEN_NAMES = {
   quotes: 'Quotes', 'purchase-orders': 'Purchase orders', 'measure-sheets': 'Measure sheets',
   'product-docs': 'Product docs', 'priced-items': 'Price library', imports: 'Import',
   import: 'Import contacts', content: 'Content', campaigns: 'Campaigns', email: 'Campaigns',
-  growth: 'Growth Plan',
+  growth: 'Growth Plan', 'lead-sources': 'Lead Sources',
 };
 
 export function screenDestination(pathname, home = 'Dashboard') {
