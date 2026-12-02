@@ -292,7 +292,7 @@ export default function Today() {
             meta: [l.suburb, l.interest, l.phone, l.created_at && `came in ${dayLabel(l.created_at)}`]
               .filter(Boolean).join(' · '),
             urgent: true,
-            to: '/inbox',
+            to: `/inbox?lead=${encodeURIComponent(l.id)}`,
           })));
       });
     return () => { cancelled = true; };
