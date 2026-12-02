@@ -44,7 +44,8 @@ import DashboardStatCard from '../components/DashboardStatCard';
 import { DonutChart, AreaChart } from '../components/DashboardCharts';
 import { PrivacyCtx, Fig, useDashPrivacy } from '../components/PrivacyFig';
 import { PIPELINE_RAMP } from '../lib/chartColors';
-import { deliverQuoteFollowUp } from '../lib/quoteDelivery';
+import QuoteFollowUpDialog from '../components/QuoteFollowUpDialog';
+import { canFollowUpQuote } from '../lib/quoteFollowUp';
 import { categorizeProduct } from '../lib/productCategories';
 import { withMotorisationAccessories } from '../lib/motorisationAccessories';
 import { downloadDashboardReport } from '../lib/dashboardReport';
@@ -856,7 +857,7 @@ const EMPTY_SET = new Set();
 function computeFollowUps(quotes, dismissedIds = new Set(), now = Date.now()) {
   const DAY = 86400000;
   return quotes
-    .filter(q => ['Sent', 'Viewed', 'Waiting'].includes(q.status) && q.sentAt
+    .filter(q => canFollowUpQuote(q)
       && (now - new Date(q.sentAt).getTime()) < 90 * DAY)
     .filter(q => !dismissedIds.has(q.id))
     .filter(q => {
@@ -874,7 +875,7 @@ function computeFollowUps(quotes, dismissedIds = new Set(), now = Date.now()) {
       const expDays  = q.expiryDate ? Math.ceil((new Date(q.expiryDate).getTime() - now) / DAY) : null;
       const unopened = !imported && !opened && sentDays >= 3;
       const expiring = expDays !== null && expDays >= 0 && expDays <= 14;
-      return (unopened || expiring) ? { q, sentDays, expDays, unopened, expiring } : null;
+      return (sentDays >= 3 || expiring) ? { q, sentDays, expDays, unopened, expiring } : null;
     })
     .filter(Boolean)
     .sort((a, b) => b.sentDays - a.sentDays)
@@ -885,8 +886,7 @@ function computeFollowUps(quotes, dismissedIds = new Set(), now = Date.now()) {
 //
 // Each row offers the two things you actually do with an unanswered quote:
 // chase it, or decide it isn't worth chasing. Sending re-sends the SAME quote —
-// same link, same totals, same expiry — under a follow-up subject, so there is
-// nothing to review or re-approve first. Skip means stop suggesting this one.
+// same totals and expiry — after staff review the suggested wording. Skip means stop suggesting this one.
 //
 // The row stays put after sending, showing "Sent", rather than disappearing
 // instantly: a row that vanishes the moment you click it leaves you unsure
@@ -901,7 +901,7 @@ function FollowUps({
         <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
           <Mail size={15} className="text-amber-500" /> Follow-ups
         </h2>
-        <p className="text-xs text-slate-400 mt-0.5">Open quotes the customer never opened, or expiring within 14 days</p>
+        <p className="text-xs text-slate-400 mt-0.5">Open quotes ready for a check-in, including viewed and expired quotes</p>
       </div>
       {items.length === 0 ? (
         <div className="px-5 py-8 text-center">
@@ -954,10 +954,10 @@ function FollowUps({
                         disabled={busy || noEmail}
                         title={noEmail
                           ? `${cust?.name || 'This customer'} has no email address on file`
-                          : 'Re-send this same quote with a follow-up message'}
+                          : 'Preview and edit a follow-up message'}
                         className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 transition-colors flex items-center gap-1.5"
                       >
-                        {busy ? <><Loader2 size={12} className="animate-spin" /> Sending…</> : <><Mail size={12} /> Send follow-up</>}
+                        {busy ? <><Loader2 size={12} className="animate-spin" /> Sending…</> : <><Mail size={12} /> Review follow-up</>}
                       </button>
                       <button
                         onClick={() => onSkip(q)}
@@ -1640,7 +1640,7 @@ export default function Dashboard() {
   // `followUpTick` is bumped after a send or a skip so the list recomputes
   // against the freshly written store, rather than the snapshot it memoised.
   const [followUpTick, setFollowUpTick] = useState(0);
-  const [followUpBusy, setFollowUpBusy] = useState(null);
+  const [followUpQuoteId, setFollowUpQuoteId] = useState(null);
   const [followUpSent, setFollowUpSent] = useState(() => new Set());
 
   const followUps = useMemo(
@@ -1649,27 +1649,13 @@ export default function Dashboard() {
     [quotes, jobs, mountedAt, followUpTick],
   );
 
-  const sendFollowUp = async (q) => {
-    if (followUpBusy) return;
-    setFollowUpBusy(q.id);
-    try {
-      const { customer, unconfirmed } = await deliverQuoteFollowUp(q.id, { user: displayName || 'Admin' });
-      setFollowUpSent(prev => new Set(prev).add(q.id));
-      window.dispatchEvent(new CustomEvent('lusso:toast', { detail: {
-        message: unconfirmed
-          ? `Follow-up for ${quoteReference(q)} was accepted by the mail service but not confirmed.`
-          : `Follow-up sent to ${customer.email}.`,
-        type: unconfirmed ? 'info' : 'success',
-      } }));
-    } catch (err) {
-      // deliverQuoteFollowUp throws messages written to be shown as-is.
-      window.dispatchEvent(new CustomEvent('lusso:toast', { detail: {
-        message: err?.message || 'Could not send the follow-up.', type: 'error',
-      } }));
-    } finally {
-      setFollowUpBusy(null);
-      setFollowUpTick(t => t + 1);
-    }
+  const followUpCompleted = ({ quote, customer, unconfirmed }) => {
+    setFollowUpSent(prev => new Set(prev).add(quote.id));
+    setFollowUpTick(t => t + 1);
+    window.dispatchEvent(new CustomEvent('lusso:toast', { detail: {
+      message: unconfirmed ? 'Follow-up accepted by the mail service but not confirmed.' : `Follow-up sent to ${customer.email}.`,
+      type: unconfirmed ? 'info' : 'success',
+    } }));
   };
 
   const skipFollowUp = (q) => {
@@ -2162,13 +2148,14 @@ export default function Dashboard() {
       </>}
 
       {view === 'overview' && <>
+      {followUpQuoteId && <QuoteFollowUpDialog quoteId={followUpQuoteId} user={displayName || 'Admin'} onClose={() => setFollowUpQuoteId(null)} onSent={followUpCompleted} />}
       {/* ── Row 1c · Follow-ups + Decision time ─────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-1 gap-6 animate-fade-up" style={{ animationDelay: '160ms' }}>
         <div className="lg:col-span-1 min-w-0">
           <FollowUps
             items={followUps} customers={customers} navigate={navigate} lM={lM}
-            onSend={sendFollowUp} onSkip={skipFollowUp}
-            busyId={followUpBusy} sentIds={followUpSent}
+            onSend={q => setFollowUpQuoteId(q.id)} onSkip={skipFollowUp}
+            busyId={null} sentIds={followUpSent}
           />
         </div>
 

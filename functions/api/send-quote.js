@@ -94,6 +94,7 @@ export async function onRequestPost(context) {
   // expiry. Only the framing changes. Re-sending "Your quote is ready" would
   // read as a new quote and leave the customer hunting for what changed.
   const isFollowUp = !!followUp;
+  const expiredFollowUp = isFollowUp && (quote.status === 'Expired' || Date.parse(quote.expiryDate) < Date.now());
 
   // Documents the customer should read, as absolute links. Built here rather
   // than trusted from the client: the caller sends the quote object, and a
@@ -130,27 +131,27 @@ export async function onRequestPost(context) {
   });
 
   const content = {
-    preheader: `Quote ${quoteRef}${totalFmt ? ` · ${totalFmt}` : ''}${expiryFmt ? ` · valid until ${expiryFmt}` : ''}`,
+    preheader: expiredFollowUp ? `Would you like refreshed pricing for ${quoteRef}?` : `Quote ${quoteRef}${totalFmt ? ` · ${totalFmt}` : ''}${expiryFmt ? ` · valid until ${expiryFmt}` : ''}`,
     eyebrow:   isFollowUp ? 'Following up' : 'Quotation',
-    heading:   isFollowUp ? 'Still thinking it over?' : 'Your quote is ready',
+    heading:   expiredFollowUp ? 'Would you like an updated quote?' : isFollowUp ? 'Still thinking it over?' : 'Your quote is ready',
     greeting:  `Hi ${firstName},`,
     body:      emailIntro || (isFollowUp
-      ? 'I wanted to follow up on the quote we sent you — it is included again below so it is easy to find. Nothing has changed in it, and it is still valid.'
+      ? 'I wanted to follow up on the quote we sent you — it is included again below so it is easy to find. If you would like to discuss the options or current pricing, just reply.'
       : 'Thank you for the opportunity to quote on your window furnishings. Your full proposal is ready to view online — you can accept it directly from the page.'),
     panel: {
-      title:    'Quote reference',
+      title:    expiredFollowUp ? 'Previous quote reference' : 'Quote reference',
       subtitle: quoteRef,
       rows: [
         { label: 'Job',          value: quote.title || '' },
-        { label: 'Total',        value: totalFmt || '', strong: true },
-        { label: 'Valid until',  value: expiryFmt || '' },
+        { label: expiredFollowUp ? 'Previous total' : 'Total',        value: totalFmt || '', strong: true },
+        { label: expiredFollowUp ? 'Expired on' : 'Valid until',  value: expiryFmt || '' },
       ],
     },
     // Reading material attached to the quote. The quote page lists these too —
     // they are repeated here because the email is what lands in front of
     // someone, and "it's on the page" is one click more than most people make.
     linkList: documents.length ? { label: 'Attachments', items: documents } : null,
-    cta:   { label: isFollowUp ? 'View your quote again' : 'View your quote', url: quoteUrl },
+    cta:   expiredFollowUp ? null : { label: isFollowUp ? 'View your quote again' : 'View your quote', url: quoteUrl },
     outro: isFollowUp
       ? "If the timing isn't right, just reply and say so — we'd rather know than keep chasing."
       : "If you have any questions, just reply to this email — we're happy to walk you through the details.",

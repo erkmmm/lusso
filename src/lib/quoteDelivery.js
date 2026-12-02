@@ -1,3 +1,6 @@
+import { canFollowUpQuote, quoteFollowUpStage } from './quoteFollowUp';
+import { customerQuoteCc } from './customerEmails';
+import { fromDb } from '../store/db';
 import {gptPricingBlock} from './lussoGptQuote';
 import {isTestQuote} from './projectWorkspace';
 /**
@@ -161,8 +164,18 @@ async function deliverQuoteOnce(quoteOrId, { user = 'Admin', delivery } = {}) {
  * @returns {Promise<{quote: object, customer: object, unconfirmed?: boolean}>}
  * @throws {Error} with a user-facing message
  */
-export async function deliverQuoteFollowUp(quoteOrId, { user = 'Admin' } = {}) {
-  const quote = typeof quoteOrId === 'string' ? getQuote(quoteOrId) : quoteOrId;
+export async function deliverQuoteFollowUp(quoteOrId, options = {}) {
+  const id = typeof quoteOrId === 'string' ? quoteOrId : quoteOrId?.id;
+  if (activeQuoteSends.has(id)) throw new Error('This quote is already being sent.');
+  activeQuoteSends.add(id);
+  try { return await deliverQuoteFollowUpOnce(id, options); }
+  finally { activeQuoteSends.delete(id); }
+}
+async function deliverQuoteFollowUpOnce(id, { user = 'Admin', emailIntro, delivery } = {}) {
+  if (!delivery || typeof emailIntro !== 'string' || !emailIntro.trim()) throw new Error('Review the follow-up message before sending.');
+  const record = await supabase.from('quotes').select('*').eq('id', id).single();
+  if (record.error || !record.data) throw new Error('Could not check the latest quote. Nothing was sent.');
+  const quote = { ...getQuote(id), ...fromDb(record.data) };
   if (!quote) throw new Error('Quote not found.');
   if(isTestQuote(quote))throw new Error('This is a TEST draft. Test quotes cannot be sent to a customer.');
 
@@ -173,6 +186,10 @@ export async function deliverQuoteFollowUp(quoteOrId, { user = 'Admin' } = {}) {
     throw new Error(`Quote ${quote.quoteNumber || ''} hasn't been sent yet, so there's nothing to follow up.`.trim());
   }
 
+  if (!canFollowUpQuote(quote)) throw new Error('This quote is no longer awaiting a customer decision. Nothing was sent.');
+  const latestStage = quoteFollowUpStage(quote);
+  if ((latestStage === 'expired') !== (delivery.stage === 'expired')) throw new Error('The quote expiry changed. Close and reopen the preview before sending.');
+
   const customer = getCustomer(quote.customerId);
   if (!customer?.email) {
     throw new Error(
@@ -181,9 +198,8 @@ export async function deliverQuoteFollowUp(quoteOrId, { user = 'Admin' } = {}) {
     );
   }
 
-  const result = await sendQuoteEmail(
-    quote, customer, getMessagePresets().quoteFollowUpIntro, { followUp: true },
-  );
+  if (customer.email !== delivery.email || JSON.stringify(customerQuoteCc(customer)) !== JSON.stringify(delivery.cc)) throw new Error('The recipients changed. Close and reopen the preview before sending.');
+  const result = await sendQuoteEmail(quote, customer, emailIntro, { followUp: true });
 
   if (result?.contactEmail) recordQuoteContact(quote.id, result.contactEmail);
   recordQuoteFollowUp(quote.id, user);

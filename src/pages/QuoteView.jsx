@@ -1,3 +1,5 @@
+import QuoteFollowUpDialog from '../components/QuoteFollowUpDialog';
+import { canFollowUpQuote } from '../lib/quoteFollowUp';
 import {gptPricingBlock} from '../lib/lussoGptQuote';
 import { useLocation } from 'react-router-dom';
 import QuoteSendDialog from '../components/QuoteSendDialog';
@@ -134,6 +136,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
   // ── Action state — MUST stay above the early return so hook order is stable ──
   const [sending, setSending] = useState(false);
   const [sendDialog, setSendDialog] = useState(null);
+  const [followUpDialog, setFollowUpDialog] = useState(false);
   const location = useLocation();
   const [sendWarning, setSendWarning] = useState('');
   const deliveryWarning = sendWarning || location.state?.quoteDeliveryWarning;
@@ -369,6 +372,9 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
       {supplierPricingIssue && <p role="status" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{supplierPricingIssue}</p>}
+      {followUpDialog && <QuoteFollowUpDialog quoteId={quote.id} user={quote.salesperson || 'Admin'} onClose={() => setFollowUpDialog(false)} onSent={result => {
+        refresh(); toast(result.unconfirmed ? 'Follow-up accepted by the mail service but not confirmed.' : 'Follow-up sent.', result.unconfirmed ? 'info' : 'success');
+      }} />}
       {sendDialog && <QuoteSendDialog quote={sendDialog} customer={getCustomer(sendDialog.customerId)}
         salesperson={sendDialog.salesperson} busy={sending} onConfirm={handleSend} onPublished={()=>{
           setSendDialog(null);refresh();toast('Existing quote link updated. No email or SMS sent.');
@@ -421,6 +427,7 @@ export default function QuoteView({embedded=false,historical=false,versionPicker
               <button type="button" onClick={() => window.open(publicQuoteUrl(quote, { preview: true }), '_blank')} className="editor-tool-button">
                 <Eye size={14} aria-hidden="true"/> Preview
               </button>
+          {!historical && canFollowUpQuote(quote) && !isTestQuote(quote) && <button type="button" onClick={() => setFollowUpDialog(true)} disabled={sending} className="editor-tool-button"><Mail size={14} aria-hidden="true" /> Follow up</button>}
           <EditorActionMenu label="More actions">
             {menuActions}
 

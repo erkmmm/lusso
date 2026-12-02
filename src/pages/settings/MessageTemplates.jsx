@@ -1,3 +1,4 @@
+import { FOLLOW_UP_TEMPLATES } from '../../lib/quoteFollowUp';
 // ─── Message templates ────────────────────────────────────────────────────────
 // The three places a standard message is kept: the quote email / SMS presets,
 // the per-supplier purchase-order bodies, and the website lead auto-reply.
@@ -29,6 +30,7 @@ import SettingsCard from './SettingsCard';
 import { quoteSmsTemplateError, quoteSmsText } from '../../lib/quoteSms';
 
 const PRESET_FIELDS = [
+  ...FOLLOW_UP_TEMPLATES.map(t => ({ key: t.key, label: `Quote follow-up: ${t.label}`, description: 'Selected automatically from quote activity. Use {project} and {expiry}. Greeting and quote details are added by the email. Review and edit before sending.', rows: 5, group: 'Quote follow-ups' })),
   {
     key: 'quoteEmailIntro',
     label: 'Quote Email Introduction',

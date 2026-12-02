@@ -1,3 +1,4 @@
+import { DEFAULT_FOLLOW_UP_PRESETS } from '../lib/quoteFollowUp';
 import {hasUncheckedPlanSize} from '../lib/measureSheetSource';
 import {DEFAULT_QUOTE_DELIVERY_SMS} from '../lib/quoteSms';
 import {quoteReference} from '../lib/quoteVersions';
@@ -4321,6 +4322,7 @@ export const fetchPublicQuoteSettings = async () => {
 // ─── Message Presets ──────────────────────────────────────────────────────────
 
 export const DEFAULT_MESSAGE_PRESETS = {
+  ...DEFAULT_FOLLOW_UP_PRESETS,
   quoteEmailIntro: `Thank you for your enquiry. Please find your personalised quote from Lusso attached below.\n\nClick the button to view the full quote online, including pricing, product details and payment options. If you have any questions or would like to make any changes, please don't hesitate to get in touch — we're happy to help.\n\nWe look forward to working with you.`,
   quoteIntroMessage: `Thank you for choosing Lusso. Please find your quote below. All prices include GST. This quote is valid for 30 days from the date of issue.\n\nIf you have any questions, please contact us and we'll be happy to assist.`,
   quoteTerms: `• A 50% deposit is required to confirm your order.\n• Balance is due upon completion of installation.\n• Lead times are estimates only and subject to supplier availability.\n• All products remain the property of Lusso until paid in full.\n• Cancellations after order placement may incur a restocking fee.\n• Lusso is not liable for delays caused by third parties or circumstances beyond our control.`,
