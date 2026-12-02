@@ -15,6 +15,13 @@ test('new reply on the same address clears waiting and presents a reply; an ackn
   assert.deepEqual(run({rows:[m,incoming],now}).map(x=>[x.id,x.kind]),[['in','reply']]);
   assert.deepEqual(run({rows:[m,{...incoming,body:'Thanks!'}],now}),[]);
 });
+test('does not chase a courtesy reply or a test; drafts an installation timing reply without promising a date',()=>{
+  for(const body of ['Hi Jett, That’s great, thanks for clarifying & adjusting the quote.', 'Thanks Jett, I have forwarded the quote onto our builder.', 'Sms photo test.']){
+    assert.deepEqual(run({rows:[m,{...incoming,body}],now}),[]);
+  }
+  const [timing]=run({rows:[m,{...incoming,body:'Thanks Jett. How long will it take for installation?'}],now});
+  assert.match(followupDraft(timing,'Jett'),/check the lead time.*installation/i);
+});
 test('snoozes and dismisses only the matching message; newer inbound can resurface',()=>{
   assert.deepEqual(run({rows:[m],now,overrides:{out:'done'}}),[]);
   assert.deepEqual(run({rows:[m],now,overrides:{out:now+1}}),[]);

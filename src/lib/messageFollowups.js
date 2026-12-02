@@ -22,6 +22,13 @@ export function elapsedBusinessDays(start, end) {
 const ignoredInbound = row => /^(auto(matic)?[ -]?reply|out of office|undeliverable|delivery status notification)/i.test(row.subject || '')
   || /^\s*(unsubscribe|stop|opt out|cancel|quit|end|revoke)\b/i.test(text(row))
   || /^(?:(?:ok(?:ay)?|great|perfect|all good|got it|found it|no worries|will do)[,.!\s]*)?(?:thank(?:s| you)(?: [\w]+)?)?[\s.!👍😊]*$/i.test(text(row));
+const usefulInbound = row=>{
+  const body=text(row);
+  return !ignoredInbound(row) && !/^(?:sms |mms |email |photo )?test(?: message)?[.! ]*$/i.test(body)
+    && (ask.test(body) || /\b(would you|can i|should i|how (long|much|soon)|please|not working|not received|still waiting|need to|looking for|not happy|doesn.t|attached|my availability|happy to (proceed|go ahead)|can go ahead|like to (proceed|go ahead|book)|ready to proceed)\b/i.test(body)
+      || /\b\d{2,5}\s*(?:mm|cm|metres|meters)\b|\b\d{2,5}\s*[x×]\s*\d{2,5}\b/i.test(body)
+      || (!body && /^(?:mms|email)$/.test(row.channel) && row.has_attachments));
+};
 const eligibleMessage = row => row.id && ms(row.created_at) && ['email','sms','mms'].includes(row.channel)
   && !row.customers?.deleted_at && !row.jobs?.deleted_at && !row.web_enquiries?.deleted_at
   && !(row.customer_id && row.jobs?.customer_id && row.customer_id !== row.jobs.customer_id);
@@ -52,7 +59,7 @@ export function buildMessageFollowups({rows=[],customers=[],jobs=[],now=Date.now
     const ref=quoteRef(row);
     const quote=ref && quotes.find(q=>(q.quoteNumber||'').toUpperCase()===ref && ((scoped(row)&&q.customerId===scoped(row))||(row.job_id&&q.jobId===row.job_id)));
     const quoteDelivery=!!ref && (/^(your quote from lusso|quote\s)/i.test(row.subject||'') || /\b(lusso quote|quote (?:has been )?(?:sent|emailed))\b/i.test(text(row)));
-    if(inbound ? ignoredInbound(row) : row.direction!=='outbound' || !['sent','delivered'].includes(row.status)
+    if(inbound ? !usefulInbound(row) : row.direction!=='outbound' || !['sent','delivered'].includes(row.status)
       || (!row.created_by && !quoteDelivery) || followup.test(text(row)) || (!quoteDelivery && !ask.test(text(row)))
       || days<2 || (quoteDelivery && (!quote || !['Sent','Viewed','Opened'].includes(quote.status) || quote.acceptedAt || quote.declinedAt)))continue;
     if(overrides[row.id]==='done'||Number(overrides[row.id])>now)continue;
@@ -66,7 +73,12 @@ export function followupDraft(item,sender,quoteUrl='') {
   const first=item.name==='Customer'?'':item.name.trim().split(/\s+/)[0];
   const greeting=first?'Hi '+first+',':'Hi,';
   let body;
-  if(item.kind==='reply')body='Thanks for your message. I’ll check that for you and get back to you.';
+  if(item.kind==='reply'){
+    const incoming=text(item.row);
+    if(/\b(how long|lead time|how soon|when).{0,45}\b(install|fit|deliver)/i.test(incoming))body='Thanks for your message. I’ll check the lead time and come back to you with an update on installation.';
+    else if(/\b\d{2,5}\s*(?:mm|cm|metres|meters)\b|\b(measurements|rough sizes|dimensions)\b/i.test(incoming))body='Thanks for sending the measurements through. I’ll check them against what you’re after and come back to you with the next step.';
+    else body='Thanks for your message. I’ll check that for you and get back to you.';
+  }
   else if(item.quote){
     const viewed=item.quote.firstOpenedAt||item.quote.viewedAt||['Viewed','Opened'].includes(item.quote.status);
     body=viewed?'Just checking whether you had any questions about your Lusso quote or wanted to change anything.':'Just checking whether your Lusso quote came through. If you can’t see the email, it may have landed in junk.';
