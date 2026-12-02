@@ -1,3 +1,7 @@
+import {useInboxDrafts} from '../contexts/inboxDraftContext';
+import {useInboxComposer} from '../hooks/useInboxComposer';
+import {InboxDraftsProvider,InboxDraftActions} from '../contexts/InboxDraftsContext';
+import {inboxDraftKey,restoreDraftConversation,sendInboxOnEnter} from '../lib/inboxDrafts';
 import ScreenLoading from '../components/ScreenLoading';
 import MessageAttachments from '../components/MessageAttachments';
 import { WorkspaceFilters, WorkspaceFilterOption } from '../components/WorkspaceFilters';
@@ -240,7 +244,7 @@ const inboxFilterChoices = [
 const hasFiles = conv => conv.messages.some(message => Array.isArray(message.attachments) && message.attachments.length > 0);
 function ConvRow({ conv, selected, onClick, onDelete }) {
   const unread = conv.unread > 0;
-  const latest = conv.last;
+  const latest = conv.draft?.payload?.form ? {...conv.last,...conv.draft.payload.form,body:conv.draft.payload.form.body} : conv.last;
   const subject = (latest?.subject || '').trim();
   const titleLine = subject || (latest?.channel === 'web' || conv.isWebLead ? 'Website enquiry' : CHANNEL_LABEL[latest?.channel] || '');
   const preview = String(latest?.body || '').replace(/\s+/g, ' ').trim();
@@ -253,7 +257,7 @@ function ConvRow({ conv, selected, onClick, onDelete }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className={`lusso-row-primary min-w-0 flex-1 truncate text-sm ${unread ? 'font-bold' : 'font-semibold'}`}>{conv.customerName || 'Unknown contact'}</span>
+          <span className={`lusso-row-primary min-w-0 flex-1 truncate text-sm ${unread ? 'font-bold' : 'font-semibold'}`}>{conv.customerName || 'Unknown contact'}</span>{conv.draft&&<span className="text-xs font-semibold text-violet-600">Draft</span>}
           <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-600">{formatTime(conv.lastAt)}</span>
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
@@ -262,12 +266,12 @@ function ConvRow({ conv, selected, onClick, onDelete }) {
           {conv.messages.length > 1 && <span aria-label={`${conv.messages.length} messages`} className="shrink-0 rounded border border-slate-200 px-1 text-[10px] text-slate-600">{conv.messages.length}</span>}
         </span>
         {preview && <span className="mt-0.5 line-clamp-2 break-words text-xs leading-5 text-slate-600 sm:line-clamp-1">
-          {latest?.direction === 'outbound' ? 'You: ' : ''}{preview}
+          {!conv.draft && latest?.direction === 'outbound' ? 'You: ' : ''}{preview}
         </span>}
       </span>
     </button>
     <button type="button" onClick={() => onDelete?.(conv)}
-      title="Delete conversation" aria-label={`Delete conversation with ${conv.customerName}`}
+      title={conv.draft?"Discard draft":"Delete conversation"} aria-label={`${conv.draft?'Discard draft for':'Delete conversation with'} ${conv.customerName}`}
       className="absolute bottom-1 right-2 hidden size-8 items-center justify-center rounded-md bg-white text-slate-500 opacity-0 shadow-sm transition-opacity focus:opacity-100 group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 sm:flex">
       <Trash2 size={14} aria-hidden="true" />
     </button>
@@ -528,11 +532,9 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
   const initialChannel = ['call', 'text', 'email'].includes(e.preferred_contact)
     ? e.preferred_contact
     : (e.phone ? 'call' : 'email');
-  const [channel, setChannel] = useState(initialChannel);
-  const [body, setBody]       = useState('');
+
   const [suggesting, setSuggesting] = useState(false);
-  const [needs,      setNeeds]      = useState('');
-  const [subject, setSubject] = useState('Your enquiry with Lusso');
+
   const [sending, setSending] = useState(false);
   const [error, setError]     = useState('');
   // The thread for this enquiry, read from `communications`. Was session-only
@@ -586,15 +588,14 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
     };
   }, [enquiryKey]);
 
-  const leadTarget = replyTarget(thread, focusId, { email: e.email, phone: e.phone });
-  const [leadChannelEdited, setLeadChannelEdited] = useState(false);
-  const [previousLeadTarget, setPreviousLeadTarget] = useState('');
-  const leadTargetKey = `${leadTarget.messageId}:${leadTarget.channel}`;
-  if (!leadChannelEdited && thread.length && previousLeadTarget !== leadTargetKey) {
-    setPreviousLeadTarget(leadTargetKey);
-    setChannel(leadTarget.channel === 'sms' ? 'text' : 'email');
-    setSubject(leadTarget.subject);
-  }
+  const baseLeadTarget = replyTarget(thread, focusId, { email:e.email, phone:e.phone });
+  const initialDraftChannel=thread.length?(baseLeadTarget.channel==='sms'?'text':'email'):(initialChannel==='email'?'email':'text');
+  const draft=useInboxComposer(conv,{body:'',subject:baseLeadTarget.subject||'Your enquiry with Lusso',channel:initialDraftChannel,recipient:(initialDraftChannel==='text'?'sms':'email')===baseLeadTarget.channel?baseLeadTarget.to:initialDraftChannel==='text'?e.phone:e.email,target:baseLeadTarget,needs:'',focusId:focusId||''});
+  const {body,subject,channel,needs}=draft.form;
+  const setBody=body=>draft.patch({body}),setSubject=subject=>draft.patch({subject}),setChannel=channel=>draft.patch({channel,recipient:(channel==='text'?'sms':channel)===leadTarget.channel?leadTarget.to:channel==='text'?e.phone:e.email}),setNeeds=needs=>draft.patch({needs});
+  const leadTarget=draft.form.target||baseLeadTarget;
+  const previousLeadFocus=useRef(focusId);
+  useEffect(()=>{if(previousLeadFocus.current!==focusId){previousLeadFocus.current=focusId;if(focusId)draft.patch({target:baseLeadTarget,recipient:baseLeadTarget.to,channel:baseLeadTarget.channel==='sms'?'text':'email',subject:baseLeadTarget.subject,focusId});}},[focusId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!focusId || !thread.length) return;
     bodyRef.current?.querySelector(`[data-message-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -607,7 +608,7 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
     return mergeMessages(thread, enquiries.map((enquiry, i) => enquiryMessage(enquiry, null, i === 0)));
   }, [enquiryKey, thread]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const leadRecipient = (channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email;
+  const leadRecipient = draft.form.recipient ?? ((channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email);
   const canSend = channel === 'call' ? !!e.phone : !!leadRecipient;
   const firstName = (e.name || '').trim().split(/\s+/)[0] || 'lead';
 
@@ -649,8 +650,9 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
     // and a lead gets the same email twice.
     if (sending) return;
     if (!body.trim() || channel === 'call') return;
-    const to = (channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email;
+    const to = leadRecipient;
     if (!to) { setError(`No ${channel === 'text' ? 'phone number' : 'email'} on file.`); return; }
+    const sentDraft=draft.capture();
     setSending(true); setError('');
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -667,12 +669,12 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send');
+      draft.clearSent(sentDraft);
       await loadThread();
       requestAnimationFrame(() => {
         const el = bodyRef.current;
         if (el) el.scrollTop = el.scrollHeight;
       });
-      setBody('');
       if (status === 'new') onStatus(e, 'contacted');
       toast(`${channel === 'text' ? 'Text' : 'Email'} sent to ${firstName}.`);
     } catch (err) {
@@ -798,9 +800,10 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
 
       {/* Reply composer */}
       <div className="flex-shrink-0 border-t border-slate-200 bg-white p-3 space-y-2">
+        <InboxDraftActions draft={draft} disabled={sending}/>
         <div className="flex gap-1.5">
           {[{ k: 'text', l: 'Text' }, { k: 'email', l: 'Email' }].map(c => (
-            <button key={c.k} onClick={() => { setChannel(c.k); setLeadChannelEdited(true); setError(''); }}
+            <button disabled={draft.checking} key={c.k} onClick={() => { setChannel(c.k); setError(''); }}
               className={`text-xs font-medium px-3 py-1 rounded-full border transition-colors ${
                 channel === c.k ? 'bg-teal-600 text-white border-teal-600' : 'text-slate-500 border-slate-200 hover:border-slate-300'
               }`}>
@@ -811,9 +814,9 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
 
         {error && <p className="text-xs text-red-500 px-1">{error}</p>}
 
-        <p className="text-xs text-slate-500 break-all">To: {(channel === 'text' ? 'sms' : channel) === leadTarget.channel ? leadTarget.to : channel === 'text' ? e.phone : e.email}</p>
+        <p className="text-xs text-slate-500 break-all">To: {leadRecipient}</p>
         {channel === 'email' && (
-          <input value={subject} onChange={ev => setSubject(ev.target.value)} placeholder="Subject"
+          <input disabled={draft.checking} value={subject} onChange={ev => setSubject(ev.target.value)} placeholder="Subject"
             className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400" />
         )}
         {needs && (
@@ -829,13 +832,13 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
         <AutoTextarea
           value={body}
           onChange={ev => { setBody(ev.target.value); if (needs) setNeeds(''); }}
-          onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && channel === 'text') { ev.preventDefault(); sendReply(); } }}
+          onKeyDown={ev => { if (sendInboxOnEnter(ev,channel)) { ev.preventDefault(); sendReply(); } }}
           placeholder={canSend ? `Write a${channel === 'text' ? ' text' : 'n email'} to ${firstName}…` : `No ${channel === 'text' ? 'phone number' : 'email'} on file`}
-          disabled={!canSend}
+          disabled={!canSend || draft.checking}
           className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 disabled:bg-slate-50 disabled:text-slate-400"
         />
         <div className="flex justify-end gap-2">
-          <button onClick={suggestReply} disabled={!canSend || suggesting || sending}
+          <button onClick={suggestReply} disabled={draft.checking || !canSend || suggesting || sending}
             title={body.trim() ? 'Draft a reply covering what you have typed' : 'Draft a reply'}
             aria-label="Suggest a reply"
             className="w-10 h-10 flex items-center justify-center border border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-300 disabled:opacity-40 rounded-xl transition-colors flex-shrink-0">
@@ -853,42 +856,16 @@ function WebLeadView({ conv, onBack, onStatus, onConvert, onDeleteConversation, 
 
 // ── Thread View ───────────────────────────────────────────────────────────────
 function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversation, focusId }) {
-  const target = replyTarget(conv.messages, focusId, { email: conv.customerEmail, phone: conv.customerPhone });
-  const [reply,   setReply]   = useState('');
-  const [channel, setChannel] = useState(target.channel);
-  const [sending, setSending] = useState(false);
-  const [error,   setError]   = useState('');
-  const [suggesting, setSuggesting] = useState(false);
-  const [needs,      setNeeds]      = useState('');
-  const navigate = useNavigate();
-  const bottomRef = useRef(null);
-
-  // An email needs a subject line — it's the first thing the customer sees in
-  // their inbox list, and the one a spam filter reads. This composer used to
-  // send none at all, so every email arrived titled "(No subject)". Default it
-  // to the thread it belongs to, and let staff rewrite it.
-  const suggestedSubject = useMemo(() => {
-    if (target.messageId && target.channel === 'email') return target.subject;
-    const lastTitled = [...conv.messages].reverse()
-      .find(m => m.channel === 'email' && m.subject && m.subject !== '(No subject)');
-    if (lastTitled) {
-      return /^re:\s/i.test(lastTitled.subject) ? lastTitled.subject : `Re: ${lastTitled.subject}`;
-    }
-    return 'Your enquiry with Lusso';
-  }, [conv.messages, target.messageId, target.channel, target.subject]);
-  const [subject, setSubject] = useState(suggestedSubject);
-  const [subjectEdited, setSubjectEdited] = useState(false);
-  const [previousFocus, setPreviousFocus] = useState(focusId);
-  if (previousFocus !== focusId) { setPreviousFocus(focusId); setChannel(target.channel); setSubject(target.subject); setSubjectEdited(false); }
-
-  // Follow the thread when it changes, unless staff have typed their own.
-  // Adjusted during render rather than in an effect, per the React docs and
-  // the same pattern the Quotes list uses for its filters.
-  const [prevSuggested, setPrevSuggested] = useState(suggestedSubject);
-  if (prevSuggested !== suggestedSubject) {
-    setPrevSuggested(suggestedSubject);
-    if (!subjectEdited) setSubject(suggestedSubject);
-  }
+  const baseTarget=replyTarget(conv.messages,focusId,{email:conv.customerEmail,phone:conv.customerPhone});
+  const lastTitled=[...conv.messages].reverse().find(m=>m.channel==='email' && m.subject && m.subject!=='(No subject)');
+  const suggestedSubject=baseTarget.subject || (lastTitled ? (/^re:\s/i.test(lastTitled.subject)?lastTitled.subject:`Re: ${lastTitled.subject}`) : 'Your enquiry with Lusso');
+  const draft=useInboxComposer(conv,{body:'',channel:baseTarget.channel,recipient:baseTarget.to,subject:suggestedSubject,target:baseTarget,needs:'',focusId:focusId||''});
+  const reply=draft.form.body,channel=draft.form.channel,subject=draft.form.subject,needs=draft.form.needs;
+  const setReply=body=>draft.patch({body}),setChannel=channel=>draft.patch({channel,recipient:channel===target.channel?target.to:channel==='sms'?conv.customerPhone:conv.customerEmail}),setSubject=subject=>draft.patch({subject}),setNeeds=needs=>draft.patch({needs});
+  const target=draft.form.target||baseTarget;
+  const [sending,setSending]=useState(false),[error,setError]=useState(''),[suggesting,setSuggesting]=useState(false);
+  const navigate=useNavigate(),bottomRef=useRef(null),previousFocus=useRef(focusId);
+  useEffect(()=>{if(previousFocus.current!==focusId){previousFocus.current=focusId;if(focusId)draft.patch({target:baseTarget,recipient:baseTarget.to,channel:baseTarget.channel,subject:baseTarget.subject||suggestedSubject,focusId});}},[focusId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const found = focusId && document.querySelector(`[data-message-id="${CSS.escape(focusId)}"]`);
@@ -896,16 +873,17 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
     else bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [conv.messages.length, focusId]);
 
-  const recipient = channel === target.channel ? target.to : channel === 'sms' ? conv.customerPhone : conv.customerEmail;
+  const recipient = draft.form.recipient ?? (channel === target.channel ? target.to : channel === 'sms' ? conv.customerPhone : conv.customerEmail);
   const canSend = !!recipient;
   const canSuggest = !!(conv.customerId || conv.jobId);
 
   const handleSend = async () => {
     if (sending) return;   // same double-click race as sendReply
     if (!reply.trim() || !canSend) return;
+    const sentDraft=draft.capture();
     setSending(true); setError('');
     try {
-      const to = channel === target.channel ? target.to : channel === 'sms' ? conv.customerPhone : conv.customerEmail;
+      const to = recipient;
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) throw new Error('Your session has expired — please refresh and sign in again.');
       const res = await fetch(
@@ -927,7 +905,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send');
-      setReply('');
+      draft.clearSent(sentDraft);
       if (onSend) onSend(data.communication);
     } catch (err) {
       setError(err.message);
@@ -1017,6 +995,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
 
       {/* Reply box */}
       <div className="flex-shrink-0 border-t border-slate-200 bg-white p-3 space-y-2">
+        <InboxDraftActions draft={draft} disabled={sending}/>
         {error && (
           <p className="text-xs text-red-500 px-1">{error}</p>
         )}
@@ -1024,7 +1003,7 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
         {conv.customerPhone && conv.customerEmail && (
           <div className="flex gap-1.5">
             {['sms','email'].map(ch => (
-              <button key={ch} onClick={() => setChannel(ch)}
+              <button disabled={draft.checking} key={ch} onClick={() => setChannel(ch)}
                 className={`text-xs font-medium px-3 py-1 rounded-full border transition-colors ${
                   channel === ch ? 'bg-violet-500 text-white border-violet-500' : 'text-slate-500 border-slate-200 hover:border-slate-300'
                 }`}>
@@ -1036,8 +1015,9 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
         <p className="text-xs text-slate-500 break-all">Reply via {channel === 'sms' ? 'SMS' : 'email'} · To: {recipient || 'Contact details needed'}</p>
         {channel === 'email' && canSend && (
           <input
+            disabled={draft.checking}
             value={subject}
-            onChange={e => { setSubject(e.target.value); setSubjectEdited(true); }}
+            onChange={e => { setSubject(e.target.value); }}
             placeholder="Subject"
             aria-label="Email subject"
             className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
@@ -1053,15 +1033,15 @@ function ThreadView({ conv, onBack, onSend, onDeleteCustomer, onDeleteConversati
           <AutoTextarea
             value={reply}
             onChange={e => { setReply(e.target.value); if (needs) setNeeds(''); }}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+            onKeyDown={e => { if (sendInboxOnEnter(e,channel)) { e.preventDefault(); handleSend(); } }}
             aria-label={channel === 'sms' ? 'SMS reply' : 'Email reply'}
             placeholder={canSend ? (channel === 'sms' ? 'Reply via SMS…' : 'Reply via email…') : 'No contact info available'}
-            disabled={!canSend}
+            disabled={!canSend || draft.checking}
             className="block min-h-11 w-full min-w-0 border border-slate-200 rounded-xl px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:bg-slate-50 disabled:text-slate-400"
           />
           <div className="flex justify-end gap-2">
             <button type="button" onClick={suggestReply}
-              disabled={!canSend || suggesting || sending || !canSuggest}
+              disabled={draft.checking || !canSend || suggesting || sending || !canSuggest}
               title={!canSuggest
                 ? 'This thread is not linked to a customer yet'
                 : (reply.trim() ? 'Draft a reply covering what you have typed' : 'Draft a reply')}
@@ -1175,7 +1155,9 @@ function ConfirmDeleteConvModal({ conv, busy, onCancel, onConfirm }) {
   );
 }
 
-export default function Inbox() {
+export default function Inbox(){return <InboxDraftsProvider><InboxContent/></InboxDraftsProvider>;}
+function InboxContent() {
+  const {store:draftStore}=useInboxDrafts();
   const [messageParams, setMessageParams] = useSearchParams();
   const focusId = messageParams.get('message');
   const focusLead = messageParams.get('lead');
@@ -1599,12 +1581,20 @@ export default function Inbox() {
   }
   const leadConvs = [...leadGroups.values()].map(group =>
     enquiryToConv(group, group.flatMap(l => commsByEnquiry.get(l.id) ?? [])));
-  const allConvs  = [...buildConversations(threadComms), ...leadConvs]
+  let allConvs  = [...buildConversations(threadComms), ...leadConvs]
     .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
+  for(const row of draftStore.list()){
+    const context=restoreDraftConversation(row);
+    const existing=allConvs.find(c=>inboxDraftKey(c)===row.thread_key);
+    if(existing){existing.draft=row;existing.lastAt=row.localAt||row.updated_at;}
+    else allConvs.push({...context,draft:row});
+  }
+  allConvs=allConvs.sort((a,b)=>Date.parse(b.lastAt)-Date.parse(a.lastAt));
   const unreadTotal = allConvs.reduce((s, c) => s + c.unread, 0);
 
   // Apply filter + search to conversation list
   const conversations = allConvs.filter(conv => {
+    if (filter === 'drafts') return !!conv.draft;
     if (filter === 'web')    return conv.isWebLead || conv.channels.includes('web');
     if (filter === 'sms')    return conv.channels.includes('sms');
     if (filter === 'email')  return conv.channels.includes('email');
@@ -1616,7 +1606,7 @@ export default function Inbox() {
     // thread with Jane where invoices came up, whichever message said it.
     return searchMatchAnywhere(
       [conv.customerName, conv.customerPhone, conv.customerEmail,
-       ...conv.messages.map(m => m.body)],
+       conv.draft?.payload?.form?.body,conv.draft?.payload?.form?.subject, ...conv.messages.map(m => m.body)],
       search,
     );
   });
@@ -1636,6 +1626,7 @@ export default function Inbox() {
   useOwnBackControl(inboxBackScope(mobileView, !!selectedConv || leads.length > 0));
 
   const handleSelect = (conv) => {
+    if(focusId || focusLead){const next=new URLSearchParams(messageParams);next.delete('message');next.delete('lead');setMessageParams(next,{replace:true});}
     setSelected(conv.key);
     setMobile('thread');
   };
@@ -1733,12 +1724,13 @@ export default function Inbox() {
               <div className="activity-filter-rail mail-segments" role="group" aria-label="Inbox views">
                 <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
                 <button type="button" aria-pressed={filter === 'unread'} onClick={() => setFilter('unread')}>Unread</button>
+                <button type="button" aria-pressed={filter === 'drafts'} onClick={() => {setFilter('drafts');void draftStore.refresh();}}>Drafts{draftStore.list().length?` (${draftStore.list().length})`:''}</button>
               </div>
               <WorkspaceFilters active={filter !== 'all'}>{close => inboxFilterChoices.map(([id, label, Icon]) => <WorkspaceFilterOption
                 key={id} icon={Icon} label={label} selected={filter === id} onClick={() => {setFilter(id);close();}} />)}</WorkspaceFilters>
             </div>
           </header>
-          {!['all','unread'].includes(filter) && <div className="border-b border-slate-100 px-4 py-2">
+          {!['all','unread','drafts'].includes(filter) && <div className="border-b border-slate-100 px-4 py-2">
             <button type="button" onClick={() => setFilter('all')} title="Clear Inbox filter" aria-label="Clear Inbox filter" className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">
               {inboxFilterChoices.find(([id]) => id === filter)?.[1]}<X size={12} aria-hidden="true" />
             </button>
@@ -1750,7 +1742,7 @@ export default function Inbox() {
               <div className="flex flex-col items-center justify-center h-48 text-center px-6">
                 <InboxIcon size={28} className="text-slate-300 mb-2" />
                 <p className="text-sm font-medium text-slate-500">
-                  {search ? 'No results found' : 'No conversations yet'}
+                  {search ? 'No results found' : filter==='drafts'?'No saved drafts':'No conversations yet'}
                 </p>
                 {search && (
                   <button onClick={() => setSearch('')} className="text-xs text-violet-500 mt-1 hover:underline">
@@ -1764,7 +1756,7 @@ export default function Inbox() {
                 conv={conv}
                 selected={conv.key === resolvedSelectedKey}
                 onClick={() => handleSelect(conv)}
-                onDelete={setConvToDelete}
+                onDelete={conv=>conv.draft?draftStore.remove(conv.draft.thread_key):setConvToDelete(conv)}
               />
             ))}
           </div>
@@ -1832,3 +1824,5 @@ export default function Inbox() {
     </div>
   );
 }
+
+export {ThreadView,WebLeadView,InboxContent};
