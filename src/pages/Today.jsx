@@ -6,7 +6,7 @@ import {useAuth} from '../contexts/AuthContext';
 /**
  * Today — the "what needs doing" list the morning brief points at.
  *
- * Every section here is the same rule the 7am brief counts (see
+ * The morning-brief workload sections use the same rules the 7am brief counts (see
  * notify_morning_brief() in the migrations) and the same rule the page it links
  * to uses, so the number in the push, the number here, and the list you land on
  * can never disagree.
@@ -29,6 +29,7 @@ import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import useCollapsedSections from '../hooks/useCollapsedSections';
 import ContentQueueCard from '../components/ContentQueueCard';
+import TodayMessageFollowups from '../components/TodayMessageFollowups';
 import { supabase } from '../lib/supabase';
 
 const phoneOf = (c) => c?.mobile || c?.phone || '';
@@ -335,6 +336,7 @@ export default function Today() {
           views={[[ 'priority', 'Priority list' ], [ 'categories', 'By category' ]]} />
       </DashboardHeader>
       <div className="workspace-dashboard-body space-y-5">
+      <TodayMessageFollowups key={user?.id||'loading'} ownerId={user?.id} tick={tick}/>
       <label className="flex items-center gap-2 text-xs text-slate-600">Start the app on
         <select aria-label="App starting page" value={startPage} onChange={e=>{setStartPage(e.target.value);try{localStorage.setItem(`lusso.start-page:${user?.id}`,e.target.value);}catch{/* private mode */}}} className="workspace-dashboard-control px-2 py-1.5 text-sm">
           <option value="dashboard">Dashboard</option><option value="today">Today</option>
@@ -346,7 +348,7 @@ export default function Today() {
           <CheckCircle2 size={28} className="text-green-500 mx-auto" />
           <p className="text-sm font-medium text-slate-700 mt-3">You’re all clear</p>
           <p className="text-xs text-slate-400 mt-1">
-            No installs today, nothing to book, chase or ask. Enjoy it.
+            No installs, project tasks or booking actions are due.
           </p>
         </Card>
       ) : (
