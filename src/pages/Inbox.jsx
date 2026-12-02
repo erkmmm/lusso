@@ -1,3 +1,4 @@
+import { useDataRefresh } from '../hooks/useDataRefresh';
 import {useInboxDrafts} from '../contexts/inboxDraftContext';
 import {useInboxComposer} from '../hooks/useInboxComposer';
 import {useMessageFollowup} from '../hooks/useMessageFollowup';
@@ -7,7 +8,7 @@ import ScreenLoading from '../components/ScreenLoading';
 import MessageAttachments from '../components/MessageAttachments';
 import { WorkspaceFilters, WorkspaceFilterOption } from '../components/WorkspaceFilters';
 import '../styles/activity.css';
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import { replyTarget, mergeMessages } from '../lib/conversation';
 import { enquiryMessage, leadIdentityKey, leadOwners, replyScope } from '../lib/customerConversation';
 import { useCustomerConversation } from '../hooks/useCustomerConversation';
@@ -22,7 +23,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import OptionsMenu from '../components/OptionsMenu';
 import DeliveryStatus from '../components/DeliveryStatus';
-import { deleteCustomer, restoreCustomer, saveCustomer, getCustomer, getCustomers, getJob, getJobs, findCustomerByIdentity, searchMatchAnywhere } from '../store/data';
+import { deleteCustomer, restoreCustomer, saveCustomer, getCustomers, getJob, getJobs, findCustomerByIdentity, searchMatchAnywhere } from '../store/data';
 import { leadSourceFromWebEnquiry } from '../lib/leadSources';
 import { useProfile } from '../contexts/UserProfileContext';
 import { useOwnBackControl } from '../contexts/BackNavigationContext';
@@ -371,6 +372,10 @@ const CHANNEL_LABEL = { sms: 'Text', email: 'Email', web: 'Website form' };
  * that scrolled internally. The height is driven off scrollHeight on every
  * change: reset to auto first, or the box can only ever grow.
  */
+function useThreadMessages(messages, rows) {
+  return useMemo(() => rows ? mergeMessages(messages, rows) : messages, [messages, rows]);
+}
+
 function AutoTextarea({ value, className = '', ...rest }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -416,7 +421,7 @@ const TONE = {
  * These were two separate renderings of the same thing, which is why the date
  * format, the channel label and the delivery ticks all had to be fixed twice.
  */
-function MessageList({ messages, tone = 'violet', focusId }) {
+const MessageList = memo(function MessageList({ messages, tone = 'violet', focusId }) {
   const navigate = useNavigate();
   const t = TONE[tone] ?? TONE.violet;
   const rows = [];
@@ -467,7 +472,7 @@ function MessageList({ messages, tone = 'violet', focusId }) {
       })}
     </div>
   );
-}
+});
 
 /**
  * Reference detail, folded away until asked for.
@@ -1184,9 +1189,18 @@ function InboxContent() {
   const [comms,    setComms]    = useState(null);
   const [leads,    setLeads]    = useState([]); // web_enquiries rows
 
+  const dataTick = useDataRefresh();
+  // Draft edits notify the Inbox too. Decode the shared directory once per
+  // data update, rather than once per message on every keystroke.
+  const directory = useMemo(() => {
+    const customers = getCustomers(), jobs = getJobs();
+    return { customers, jobs, customerById: new Map(customers.map(c => [c.id, c])), jobById: new Map(jobs.map(j => [j.id, j])) };
+  // Directory contents change on the shared data event, independently of drafts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataTick]);
   const customerByEnquiry = useMemo(
-    () => leadOwners(getCustomers(), getJobs(), leads, comms || []),
-    [leads, comms],
+    () => leadOwners(directory.customers, directory.jobs, leads, comms || []),
+    [leads, comms, directory],
   );
   const [filter,   setFilter]   = useState('all');
   const [search,   setSearch]   = useState('');
@@ -1554,15 +1568,16 @@ function InboxContent() {
   // it is the same person, and a separate "web lead" row next to their chat is
   // the duplicate staff were seeing. Enquiries from people we don't know yet
   // keep their own lead row, where the lead actions live.
+  const baseConversations = useMemo(() => {
   const threadComms = [];
   const commsByEnquiry = new Map();
   for (const c of comms ?? []) {
-    const job = c.job_id && getJob(c.job_id);
+    const job = c.job_id && directory.jobById.get(c.job_id);
     const jobCustomer = c.jobs?.customer_id || job?.customerId;
     if (c.jobs?.deleted_at || job?.deletedAt || c.customers?.deleted_at
       || (c.customer_id && jobCustomer && String(c.customer_id) !== String(jobCustomer))) continue;
     const assigned = c.customer_id || jobCustomer;
-    const cust = assigned ? getCustomer(assigned) : customerByEnquiry.get(String(c.enquiry_id));
+    const cust = assigned ? directory.customerById.get(assigned) : customerByEnquiry.get(String(c.enquiry_id));
     if (!c.enquiry_id && !assigned) { threadComms.push(c); continue; }
     if (!cust) {
       if (c.customer_id || !c.enquiry_id) { threadComms.push(c); continue; }
@@ -1598,8 +1613,11 @@ function InboxContent() {
   }
   const leadConvs = [...leadGroups.values()].map(group =>
     enquiryToConv(group, group.flatMap(l => commsByEnquiry.get(l.id) ?? [])));
-  let allConvs  = [...buildConversations(threadComms), ...leadConvs]
+  return [...buildConversations(threadComms), ...leadConvs]
     .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
+  }, [comms, leads, customerByEnquiry, directory]);
+  // Draft badges/order are a lightweight overlay; never mutate cached threads.
+  let allConvs = baseConversations.map(conv => ({ ...conv }));
   for(const row of draftStore.list()){
     const context=restoreDraftConversation(row);
     const existing=allConvs.find(c=>inboxDraftKey(c)===row.thread_key);
@@ -1637,9 +1655,10 @@ function InboxContent() {
     : null;
 
   const fullThread = useCustomerConversation(recentConv?.customerId);
-  const selectedConv = recentConv && fullThread?.rows
-    ? { ...recentConv, messages: mergeMessages(recentConv.messages, fullThread.rows) }
-    : recentConv;
+  const recentMessages = recentConv?.messages;
+  const fullMessages = fullThread?.rows;
+  const selectedMessages = useThreadMessages(recentMessages, fullMessages);
+  const selectedConv = recentConv ? { ...recentConv, messages: selectedMessages } : null;
   useOwnBackControl(inboxBackScope(mobileView, !!selectedConv || leads.length > 0));
 
   const handleSelect = (conv) => {

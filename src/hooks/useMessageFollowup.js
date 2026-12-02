@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
+import {useDataRefresh} from './useDataRefresh';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {buildMessageFollowups,fetchFollowupRows,followupDraft} from '../lib/messageFollowups';
 import {getCustomers,getJobs,getQuotes,publicQuoteUrl} from '../store/data';
 import {reportingQuotes} from '../lib/quoteVersions';
@@ -10,9 +11,14 @@ export function useMessageFollowup({messages,requested,focusId,draft,name,textCh
   const {displayName=''}=useProfile()||{};
   const [checking,setChecking]=useState(false),[notice,setNotice]=useState('');
   const attempted=useRef(''),active=useRef(true),visibleFocus=useRef(focusId);
-  visibleFocus.current=focusId;
+  useEffect(()=>{visibleFocus.current=focusId;},[focusId]);
   useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
-  const local=candidates(messages).find(x=>x.kind==='waiting');
+  const dataTick=useDataRefresh();
+  // Typing changes the draft, not the conversation or its follow-up eligibility.
+  // In particular, do not decompress all stored quote line items per character.
+  // Shared data changes must invalidate the eligibility computed from stored records.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const local=useMemo(()=>candidates(messages).find(x=>x.kind==='waiting'),[messages,dataTick]);
   const anchor=focusId && messages.find(x=>x.id===focusId);
   const marker=draft.form.followupAnchor;
   async function latest(row) {
