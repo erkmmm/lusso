@@ -1,0 +1,11 @@
+import {createRoot} from 'react-dom/client';
+import {MemoryRouter} from 'react-router-dom';
+import {AccountsView} from '../../src/pages/Accounts';
+import {ProjectAccountsView} from '../../src/components/project/ProjectAccounts';
+import '../../src/index.css';
+const jobs=[{id:'demo1',jobNumber:'LUS-100',title:'Demonstration project',status:'Installed',createdAt:'2026-10-01'}];
+const quotes=[{id:'demo-q',jobId:'demo1',quoteNumber:'QT-100',status:'Accepted',depositType:'Percentage',depositValue:50,includesGST:true,gstRate:10,lineItems:[{id:'li1',type:'Required',quantity:1,unitPrice:1000}]}];
+const invoice={id:'demo-invoice',type:'ACCREC',reference:'LUS-100 | QT-100',number:'INV-100',contact:'Example customer',contactId:'demo-c',currency:'AUD',status:'AUTHORISED',date:'2026-10-01',dueDate:'2026-11-20',total:1100,subtotal:1000,paid:550,due:550,url:'https://go.xero.com/Dashboard'};
+const bill={...invoice,id:'demo-bill',type:'ACCPAY',contact:'Example supplier',contactId:'demo-s',number:'SUP-100',total:440,subtotal:400,due:0,paid:440,status:'PAID',reference:'LUS-100'};
+const state={data:{connected:true,complete:true,errorsComplete:true,fetchedAt:'2026-12-03T01:30:00Z',since:'2025-07-01',organisation:'Synthetic preview',invoices:[invoice,bill,{...bill,id:'demo-bill2'}],recentErrors:[{id:'err',action:'sync_invoice',error_message:'Example sync error: invoice needs review',created_at:'2026-12-03',entity_id:'demo-q'}]},loading:false,error:'',refresh:()=>{}};
+createRoot(document.getElementById('root')).render(<MemoryRouter><AccountsView state={state} jobs={jobs} quotes={quotes} orders={[]}/><div style={{maxWidth:1100,margin:'20px auto',padding:20}}><ProjectAccountsView state={state} job={jobs[0]} quotes={quotes} orders={[]} allJobs={jobs} allQuotes={quotes}/></div></MemoryRouter>);

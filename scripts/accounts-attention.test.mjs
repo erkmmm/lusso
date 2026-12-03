@@ -23,6 +23,10 @@ test('payment amounts and referenced supplier costs use Xero figures',()=>{
 test('missing invoice warning cannot treat unavailable payment data as zero',()=>{
  const a=model({invoices:[]});assert.equal(a.paid,null);assert.equal(a.due,null);assert.equal(a.costs,null);assert.ok(a.warnings.some(w=>w.kind==='invoice'));
 });
+test('old paid-invoice history outside the report window does not become a missing-invoice alarm',()=>{
+ const a=model({job:{...job,createdAt:'2020-01-01'},quotes:[{...quote,createdAt:'2020-01-01'}],invoices:[],since:'2025-07-01'});
+ assert.ok(a.warnings.some(w=>w.kind==='coverage'));assert.ok(!a.warnings.some(w=>w.kind==='invoice'));
+});
 test('no linkage is inferred just from customer identity',()=>assert.equal(model({invoices:[{...invoice,reference:'',contactId:'same'}]}).customerInvoices.length,0));
 test('direct Xero ID matches when reference was changed',()=>assert.equal(model({quotes:[{...quote,xeroInvoiceId:'i1'}],invoices:[{...invoice,reference:''}]}).customerInvoices.length,1));
 test('partial invoicing after installation is flagged even if its deposit invoice is paid',()=>{

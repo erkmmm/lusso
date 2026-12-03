@@ -57,7 +57,7 @@ export function indexProjectInvoices({jobs = [], quotes = [], orders = [], invoi
   }
   return result;
 }
-export function projectAccounts({job, quotes = [], orders = [], invoices = [], allJobs = [], allQuotes = [], complete = false, quoteTotal, duplicateIds}) {
+export function projectAccounts({job, quotes = [], orders = [], invoices = [], allJobs = [], allQuotes = [], complete = false, since, quoteTotal, duplicateIds}) {
   const accepted = acceptedQuotes(quotes);
   const refs = [job.jobNumber, ...accepted.map(quoteReference)].filter(Boolean);
   const otherJobs = allJobs.filter(j => j.id !== job.id && !j.deletedAt);
@@ -84,7 +84,10 @@ export function projectAccounts({job, quotes = [], orders = [], invoices = [], a
   const warnings = [];
   if (audBills.some(i => possibleDuplicates.has(i.id))) warnings.push({kind: 'duplicate', label: 'Possible duplicate supplier bill', detail: 'Check the source bills and payments. Recorded cost and margin are withheld until this is reviewed.'});
   const installed = ['Installed', 'Completed'].includes(job.status);
-  if (accepted.length && !customerInvoices.length) warnings.push({kind: 'invoice', label: installed ? 'Installation recorded; no invoice linked' : 'No invoice linked', detail: 'Check Xero for an existing invoice before creating one.'});
+  const projectDates = [job.createdAt, ...accepted.map(q=>q.acceptedAt || q.createdAt)].filter(Boolean).map(value=>String(value).slice(0,10));
+  const outsideHistory = since && projectDates.length > 0 && projectDates.every(date=>date < since);
+  if (accepted.length && !customerInvoices.length && outsideHistory) warnings.push({kind: 'coverage', label: 'Older payment history is outside this view', detail: `Paid invoices before ${since} are not included. Review the project’s earlier invoices in Xero.`});
+  else if (accepted.length && !customerInvoices.length) warnings.push({kind: 'invoice', label: installed ? 'Installation recorded; no invoice linked' : 'No invoice linked', detail: 'Check Xero for an existing invoice before creating one.'});
   if (installed && total > 0 && invoiced != null && invoiced + 0.02 < total) warnings.push({kind: 'invoice', label: 'Check final invoicing', detail: `${money(invoiced)} invoiced against ${money(total)} accepted. Check credits and agreed variations.`});
   if (installed && due > 0) warnings.push({kind: 'balance', label: 'Installation recorded; balance remains', detail: `${money(due)} remains on linked Xero invoices. Match receipts before following up.`});
   if (customerInvoices.some(i => ['DRAFT', 'SUBMITTED'].includes(i.status))) warnings.push({kind: 'approval', label: 'Invoice needs review or approval', detail: 'A draft or awaiting-approval invoice is linked to this project.'});

@@ -29,7 +29,7 @@ export function AccountsView({state,jobs,quotes,orders}) {
     if (!data) return [];
     const indexed = indexProjectInvoices({jobs,quotes,orders,invoices});
     const duplicateIds = new Set(duplicateBills(invoices).flat().map(i=>i.id));
-    return jobs.map(job=>({job, account:projectAccounts({job,quotes:quotes.filter(q=>q.jobId===job.id),orders:orders.filter(o=>o.jobId===job.id),invoices:indexed.get(job.id) || [],allJobs:jobs,allQuotes:quotes,complete:!!data.complete,quoteTotal:quoteValue,duplicateIds})})).filter(row=>row.account.warnings.some(w=>w.kind!=='coverage'));
+    return jobs.map(job=>({job, account:projectAccounts({job,quotes:quotes.filter(q=>q.jobId===job.id),orders:orders.filter(o=>o.jobId===job.id),invoices:indexed.get(job.id) || [],allJobs:jobs,allQuotes:quotes,complete:!!data.complete,since:data.since,quoteTotal:quoteValue,duplicateIds})})).filter(row=>row.account.warnings.some(w=>w.kind!=='coverage'));
   },[data,jobs,quotes,orders,invoices]);
   const matching = invoice => `${invoice.contact} ${invoice.number} ${invoice.reference}`.toLowerCase().includes(search.toLowerCase());
   const shown = invoices.filter(matching);
