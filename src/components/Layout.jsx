@@ -1,3 +1,4 @@
+import SidebarNavigation from './SidebarNavigation';
 import {useCalendarInvitations} from '../hooks/useCalendarInvitations';
 import {calendarClock,calendarParts} from '../lib/calendarScheduling';
 import { screenDestination } from '../lib/screenLoading';
@@ -12,17 +13,15 @@ import { useState, useEffect, useRef, useCallback, useId, Suspense } from 'react
 import { NavLink, Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import {
   Search, LayoutDashboard, Briefcase, Users,
-  Menu, X, ChevronRight, Bell, Plus, HardHat, CalendarDays, Star,
-  CheckCircle2, AlertTriangle, Info, Settings2, FileText,
-  ChevronDown, Home, Users2, Inbox, ArrowLeft,
-  Globe, Eye, MessageSquare, MailWarning, Clock, ClipboardList, XCircle, Sun, Tags, Upload, ListChecks, FileStack, Send, Gauge, Sparkles, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+  Menu, X, ChevronRight, Bell, Plus, CalendarDays, Star,
+  CheckCircle2, AlertTriangle, Info, Settings2, ChevronDown, Inbox, ArrowLeft,
+  Globe, Eye, MessageSquare, MailWarning, Clock, ClipboardList, XCircle, Sun, ListChecks, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   getNotifications, markNotificationRead, markAllNotificationsRead, notificationLink,
-  getCustomers, getJobs, getQuotes, getInstallRequests,
+  getInstallRequests,
 } from '../store/data';
 import { supabase } from '../lib/supabase';
 import { useGoBack, recordVisit } from '../lib/navTrail';
-import { getEmployeeCountSync } from '../store/profiles';
 import { toast } from './ToastContainer';
 import RouteErrorBoundary from './ErrorBoundary';
 import PushPrompt from './PushPrompt';
@@ -33,63 +32,6 @@ import { BackNavigationContext } from '../contexts/BackNavigationContext';
 import { shellBackVisibility } from '../lib/backControl';
 import { LogOut } from 'lucide-react';
 import { formatDistanceToNow, parseISO, isSameDay } from 'date-fns';
-
-// ── Nav structure ─────────────────────────────────────────────────────────────
-const NAV_SECTIONS = [
-  {
-    label: 'WORKFLOW',
-    items: [
-      { to: '/dashboard',      label: 'Dashboard', icon: LayoutDashboard, exact: true },
-      { to: '/activity',       label: 'Activity', icon: Bell },
-      { to: '/today',          label: 'Today',     icon: ListChecks },
-      { to: '/customers', label: 'Customers', icon: Users,     countKey: 'customers' },
-      { to: '/jobs',      label: 'Projects',  icon: Briefcase, countKey: 'jobs' },
-      { to: '/lusso-gpt', label: 'Lusso GPT', icon: Sparkles },
-      { to: '/inbox',     label: 'Inbox',     icon: Inbox, countKey: 'inboxUnread' },
-    ],
-  },
-  {
-    label: 'OPERATIONS',
-    items: [
-      { to: '/installers',   label: 'Installers',    icon: HardHat },
-      { to: '/accounts',     label: 'Accounts',      icon: Gauge, amOnly: true },
-      { to: '/calendar',     label: 'Calendar',      icon: CalendarDays, countKey: 'todayInstalls' },
-      { to: '/reviews',      label: 'Reviews',       icon: Star },
-      // The price library was reachable only from a button inside Settings, so
-      // nobody could find it. It's a working tool, not a setting.
-      { to: '/priced-items', label: 'Price Library', icon: Tags },
-      // Supplier spec sheets and install guides — the answer to "can this
-      // product even do that window?", which used to live in someone's inbox.
-      { to: '/product-docs', label: 'Product Docs',  icon: FileText },
-      { to: '/imports',      label: 'Import',        icon: Upload },
-    ],
-  },
-  {
-    label: 'MARKETING',
-    items: [
-      { to: '/content', label: 'Content', icon: FileStack },
-      { to: '/campaigns', label: 'Campaigns', icon: Send },
-      // The capacity ceiling and the plan to grow into it. Lives under
-      // Marketing because every action on its checklist is a lead-flow or
-      // lead-quality decision, and because the campaign waves it schedules
-      // are run from the Campaigns page next door.
-      { to: '/lead-sources', label: 'Lead Sources', icon: Globe },
-      { to: '/growth', label: 'Growth Plan', icon: Gauge },
-    ],
-  },
-  {
-    label: 'TEAM',
-    items: [
-      { to: '/employees', label: 'Team', icon: Users2, countKey: 'employees' },
-    ],
-  },
-  {
-    label: 'SYSTEM',
-    items: [
-      { to: '/settings', label: 'Settings', icon: Settings2 },
-    ],
-  },
-];
 
 // ── + New actions ─────────────────────────────────────────────────────────────
 // One front door. A project is the whole piece of work for a customer; quotes,
@@ -140,10 +82,6 @@ const NOTIF_ICONS = {
 function computeCounts() {
   const today = new Date();
   return {
-    customers: getCustomers().length,
-    jobs:      getJobs().length,
-    quotes:    getQuotes().length,
-    employees:    getEmployeeCountSync(),
     todayInstalls: getInstallRequests().filter(
       r => r.proposedDate && isSameDay(parseISO(r.proposedDate), today)
     ).length,
@@ -174,16 +112,7 @@ function BuildMarker() {
 }
 
 // ── Nav count badge ───────────────────────────────────────────────────────────
-function CountBadge({ n, active }) {
-  if (!n || n === 0) return null;
-  return (
-    <span className={`text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[20px] text-center leading-none ${
-      active ? 'bg-white/20 text-white' : 'bg-white/10 text-sidebar-text'
-    }`}>
-      {n > 99 ? '99+' : n}
-    </span>
-  );
-}
+
 
 /**
  * The notification bell and its panel.
@@ -710,8 +639,9 @@ export default function Layout() {
         <div className={`${rail ? 'px-2 py-3' : 'px-4 py-4'} relative`} ref={sideNewRef}>
           <button
             onClick={() => setSideNewOpen(v => !v)}
-            title={rail ? 'New' : undefined}
-            aria-label="New"
+            title={rail ? 'New project options' : undefined}
+            aria-label="New project options"
+            aria-expanded={sideNewOpen}
             className={`bg-amber-500 hover:bg-amber-400 text-white text-sm font-medium rounded-lg transition-colors flex items-center ${
               rail ? 'w-10 h-10 mx-auto justify-center' : 'w-full gap-2 px-4 py-2.5'
             }`}
@@ -719,7 +649,7 @@ export default function Layout() {
             <Plus size={16} />
             {!rail && (
               <>
-                <span className="flex-1 text-left">New</span>
+                <span className="flex-1 text-left">New project</span>
                 <ChevronDown size={14} className={`transition-transform duration-200 ${sideNewOpen ? 'rotate-180' : ''}`} />
               </>
             )}
@@ -750,69 +680,9 @@ export default function Layout() {
           )}
         </div>
 
-        {/* Grouped nav */}
-        <nav className={`flex-1 pb-4 overflow-y-auto overflow-x-visible ${rail ? 'px-2 space-y-2' : 'px-3 space-y-4'}`}>
-          {NAV_SECTIONS.map(section => (
-            <div key={section.label}>
-              {rail ? (
-                // A hairline stands in for the section heading, so the grouping
-                // survives without the words.
-                <div className="h-px bg-sidebar-border/60 mx-2 mb-2 first:hidden" aria-hidden="true" />
-              ) : (
-                <p className="px-3 mb-1 text-[10px] font-semibold tracking-widest uppercase text-sidebar-text opacity-40 select-none">
-                  {section.label}
-                </p>
-              )}
-              <div className="space-y-0.5">
-                {section.items.map(({ to, label, icon: Icon, exact, countKey, amOnly }) => {
-                  if (amOnly && !isAM) return null;
-                  const count = countKey ? counts[countKey] : null;
-                  return (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      end={exact}
-                      onClick={event => acknowledgeNav(event, to, label)}
-                      data-route-pending={pendingTarget?.to === to || undefined}
-                      title={rail ? label : undefined}
-                      aria-label={rail ? label : undefined}
-                      className={({ isActive }) =>
-                        `flex items-center rounded-lg text-sm transition-colors relative ${
-                          rail ? 'justify-center w-10 h-10 mx-auto' : 'gap-3 px-3 py-2.5'
-                        } ${
-                          isActive
-                            ? 'bg-sidebar-active text-white font-medium'
-                            : 'text-sidebar-text hover:bg-sidebar-hover hover:text-white'
-                        }`
-                      }
-                    >
-                      {({ isActive }) => (
-                        <>
-                          <Icon size={17} />
-                          {rail ? (
-                            // No room for the number, but "there is something
-                            // waiting" still has to survive the collapse.
-                            count > 0 && (
-                              <span
-                                className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-sidebar"
-                                aria-label={`${count} waiting`}
-                              />
-                            )
-                          ) : (
-                            <>
-                              <span className="flex-1">{label}</span>
-                              <CountBadge n={count} active={isActive} />
-                            </>
-                          )}
-                        </>
-                      )}
-                    </NavLink>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
+        <SidebarNavigation rail={rail} isAM={isAM} userId={user?.id} counts={counts}
+          pendingTarget={pendingTarget} onNavigate={acknowledgeNav}/>
+
 
         {/* User footer */}
         <div className={`border-t border-sidebar-border ${rail ? 'px-2 py-3' : 'px-4 py-4'}`}>
@@ -935,11 +805,12 @@ export default function Layout() {
             through a day: what's on, what's due, who's asking, what's live.
             Calendar and Contacts came off the bar and stay in the menu —
             they were destinations you visit, not ones you check. */}
-        {/* Home */}
-        <NavLink to="/" onClick={event => acknowledgeNav(event, "/", "Home")} data-route-pending={pendingTarget?.to === "/" || undefined} end className={({ isActive }) =>
+        {/* Dashboard has the same name and destination on phone and desktop.
+            The root route still honours the saved starting-page preference. */}
+        <NavLink to="/dashboard" onClick={event => acknowledgeNav(event, "/dashboard", "Dashboard")} data-route-pending={pendingTarget?.to === "/dashboard" || undefined} end className={({ isActive }) =>
           `flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${isActive ? 'text-amber-600' : 'text-slate-400 hover:text-slate-700'}`}>
-          <Home size={20} />
-          <span>Home</span>
+          <LayoutDashboard size={20} />
+          <span>Dashboard</span>
         </NavLink>
 
         {/* Today */}
@@ -953,7 +824,8 @@ export default function Layout() {
         <div className="flex-1 flex items-center justify-center">
           <button
             onClick={() => setMobileNewOpen(v => !v)}
-            aria-label="Create new"
+            aria-label="New project options"
+            aria-expanded={mobileNewOpen}
             className="w-12 h-12 rounded-2xl bg-amber-500 hover:bg-amber-400 flex items-center justify-center shadow-lg transition-colors -mt-4"
           >
             <Plus size={22} className="text-white" />
