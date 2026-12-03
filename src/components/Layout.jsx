@@ -52,6 +52,7 @@ const NAV_SECTIONS = [
     label: 'OPERATIONS',
     items: [
       { to: '/installers',   label: 'Installers',    icon: HardHat },
+      { to: '/accounts',     label: 'Accounts',      icon: Gauge, amOnly: true },
       { to: '/calendar',     label: 'Calendar',      icon: CalendarDays, countKey: 'todayInstalls' },
       { to: '/reviews',      label: 'Reviews',       icon: Star },
       // The price library was reachable only from a button inside Settings, so

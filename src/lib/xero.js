@@ -6,6 +6,33 @@ import { supabase } from './supabase';
 
 const FN = (name) => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`;
 
+// Memory only, scoped to the signed-in user; never persist financial snapshots.
+let accountsCache = null;
+let accountsPending = null;
+let accountsGeneration = 0;
+function clearAccountsCache() {
+  accountsGeneration++;
+  accountsCache = null;
+  accountsPending = null;
+}
+export async function xeroGetAccounts(userId, refresh = false) {
+  const headers = await authHeaders();
+  if (accountsPending?.userId === userId) return accountsPending.promise;
+  if (!refresh && accountsCache?.userId === userId && Date.now() - accountsCache.at < 300000) return accountsCache.data;
+  const generation = accountsGeneration;
+  const promise = (async () => {
+    const res = await fetch(FN('xero-accounts'), {headers, signal: AbortSignal.timeout(90000)});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) throw new Error(data.error || 'Could not load Xero accounts. Check Settings → Integrations.');
+    if (generation !== accountsGeneration) throw new Error('The Xero organisation changed. Refresh accounts to check the current organisation.');
+    if (generation === accountsGeneration) accountsCache = {userId, at: Date.now(), data};
+    return data;
+  })();
+  accountsPending = {userId, promise};
+  try { return await promise; }
+  finally { if (accountsPending?.promise === promise) accountsPending = null; }
+}
+
 async function authHeaders() {
   if (!supabase) throw new Error('Supabase not configured');
   const { data: { session } } = await supabase.auth.getSession();
@@ -67,6 +94,7 @@ export async function xeroGetBrandingThemes() {
  * no re-authorisation needed.
  */
 export async function xeroActivateOrganisation(tenantId) {
+  clearAccountsCache();
   const headers = await authHeaders();
   const res = await fetch(FN('xero-connection'), {
     method: 'POST',
@@ -98,6 +126,7 @@ export async function xeroDismissErrors(target) {
 
 /** Disconnects Xero */
 export async function xeroDisconnect() {
+  clearAccountsCache();
   const headers = await authHeaders();
   const res = await fetch(FN('xero-connection'), { method: 'DELETE', headers });
   const data = await res.json();

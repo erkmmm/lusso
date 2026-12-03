@@ -6,6 +6,7 @@ import { createScreenLoader } from './lib/screenLoading';
 const loadProjectWorkspace = createScreenLoader(() => import('./pages/ProjectWorkspace.jsx'));
 export const ProjectWorkspace = lazy(loadProjectWorkspace);
 export const Activity = lazy(createScreenLoader(() => import('./pages/Activity.jsx')));
+export const Accounts = lazy(createScreenLoader(() => import('./pages/Accounts.jsx')));
 const loadJobs = createScreenLoader(() => import('./pages/Jobs.jsx'));
 export const Jobs = lazy(loadJobs);
 export const JobTakeoff = lazy(createScreenLoader(() => import('./pages/JobTakeoff.jsx')));

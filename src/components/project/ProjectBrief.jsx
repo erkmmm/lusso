@@ -1,6 +1,7 @@
 import {ArrowRight,TriangleAlert,Clock3,ChevronRight,ClipboardList,FileText,MessageSquare,PackageCheck,CalendarDays,CheckCircle2} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import {projectBrief} from '../../lib/projectBrief';
+import ProjectAccounts from './ProjectAccounts';
 import {getActivityByJob,getCalendarEventsByJob,getInstallRequestsByJob,orderGate} from '../../store/data';
 import {useLatestProjectReply} from '../../hooks/useLatestProjectReply';
 import '../../styles/editor-tools.css';
@@ -36,6 +37,7 @@ export default function ProjectBrief({job,quotes,sheets,orders,tasks,go,active})
         </button></li>)}
       </ul>
     </section>}
+    <ProjectAccounts job={job} quotes={quotes} orders={orders}/>
     {!!recent.length && <section className="brief-section" aria-labelledby="project-brief-activity">
       <h2 id="project-brief-activity"><Clock3 size={17} aria-hidden="true"/> Recent activity</h2>
       <ol className="lusso-row-stack">

@@ -25,7 +25,7 @@ import Today from './pages/Today';
 import RouteErrorBoundary from './components/ErrorBoundary';
 import ScreenLoading from './components/ScreenLoading';
 import {
-  ProjectWorkspace, Activity, Jobs, JobTakeoff, ContentQueue, Content,
+  ProjectWorkspace, Activity, Accounts, Jobs, JobTakeoff, ContentQueue, Content,
   Campaigns, GrowthPlan, LeadSources, InstallView, Customers, MissingContactDetails, DuplicateCustomers,
   CustomerProfile, MeasureSheets, NewMeasureSheet, MeasureSheetView, PurchaseOrder, PurchaseOrderView,
   PurchaseOrders, ImportMeasureSheet, Installers, InstallerProfile, InstallationCalendar, InstallResponse,
@@ -369,6 +369,7 @@ function AppRoutes() {
               <Route path="/"                           element={<StartPage />} />
               <Route path="/dashboard"                  element={<Dashboard />} />
               <Route path="/activity"                   element={<Activity />} />
+              <Route path="/accounts"                   element={<Accounts />} />
               <Route path="/today"                      element={<Today />} />
               <Route path="/jobs"                       element={<Jobs />} />
               <Route path="/jobs/new"                   element={<NewJob />} />

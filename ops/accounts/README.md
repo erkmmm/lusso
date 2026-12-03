@@ -1,0 +1,11 @@
+# Accounts attention
+
+Built from deployed frontend 9c013b7 in an isolated worktree. Adds manager-only /accounts and project overview Payments & costs. All Xero accounting requests are GET; OAuth renewal only updates existing token metadata. No customer invoice, bill, payment, payroll, BAS, reminder or integration setting is changed by these screens.
+
+Deploy only the new xero-accounts Edge Function, with JWT verification enabled, and the frontend. No database migration or consent/scope change is required. Existing xero-create-invoice and xero-sync-invoice are not modified or redeployed. Retain the previous Cloudflare deployment as rollback.
+
+The reader includes all unpaid/draft invoices and paid invoices from the start of the previous financial year, up to 12 pages of 250. A time/page limit produces a visible partial warning; upstream errors fail the report rather than producing zero totals. Separate credit notes and overpayments are excluded explicitly. Currency totals are separate. Missing values remain unknown. Requests are deduplicated and cached for five minutes in browser memory per signed-in user; changing the authorised Xero organisation invalidates that cache. The server checks active account manager permission before privileged reads and only returns whitelisted invoice fields.
+
+Project links use saved Xero IDs or whole job/quote references. Supplier costs use whole job/PO references, never contact names. Shared references matching another known project are excluded. Quote families count once. Supplier duplicates include paid entries with the same contact ID, invoice number, currency and total; they are review candidates, not proof of double payment. Margin is withheld for duplicates, incomplete coverage and mixed currencies. Recorded costs are ex-GST and provisional; shared bills, credits, fitting, freight and return visits still need bookkeeping review. A missing invoice link is a review prompt, never automatic permission to create another invoice.
+
+Validation: node --test scripts/accounts-attention.test.mjs; npm run test:security; targeted ESLint; npm run build. Browser QA uses synthetic records only for desktop/390px layout, tabs, search, duplicate paid bills and unknown-cost safeguards. The temporary _accounts-preview files must be removed before release. Live validation must stay read-only.

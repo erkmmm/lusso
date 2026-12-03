@@ -104,3 +104,20 @@ for (const method of ['POST', 'OPTIONS']) {
   assert.equal(harness.effects(), 0);
 }
 console.log('PASS manager-only publishing, approved staff reads, anonymous denial and CORS preflight');
+
+for (const identity of [
+  {valid:false}, {valid:true,active:false,manager:true},
+  {valid:true,active:true,employee:true,manager:false},
+]) {
+  const harness = await loadHandler('xero-accounts', identity);
+  const response = await harness.invoke(new Request('https://crm.test/function', {headers:{Authorization:'Bearer test-session'}}));
+  assert.equal(response.status, identity.valid ? 403 : 401);
+  assert.equal(harness.effects(), 0);
+}
+for (const method of ['POST','PATCH','DELETE','PUT','OPTIONS']) {
+  const harness = await loadHandler('xero-accounts', {valid:true,active:true,manager:true});
+  const response = await harness.invoke(new Request('https://crm.test/function', {method,headers:{Authorization:'Bearer test-session'}}));
+  assert.equal(response.status, method==='OPTIONS'?200:405);
+  assert.equal(harness.effects(), 0);
+}
+console.log('PASS xero-accounts: managers only; writes rejected before privileged access');
