@@ -1,3 +1,4 @@
+import ContentQueueCard from '../../components/ContentQueueCard';
 // ─── Integrations & exports ───────────────────────────────────────────────────
 // How Lusso talks to another system: Xero for invoicing, and the BUZ export
 // mapping that turns a measure sheet into an order BUZ will accept.
@@ -614,6 +615,7 @@ export default function Integrations({ canUseXero, isCloud }) {
         </div>
       </Card>
     )}
+    {isCloud && <section id="content-queue"><ContentQueueCard /></section>}
     <BuzExportSection />
   </>);
 }

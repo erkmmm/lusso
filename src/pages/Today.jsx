@@ -1,35 +1,36 @@
 import { isOpenTodo } from '../lib/workNotes';
 import { DashboardHeader, DashboardViews } from '../components/WorkspaceDashboard';
 import {reportingQuotes} from '../lib/quoteVersions';
-import {groupTodayByJob, prioritiseToday, projectReminderFilter, readStartPage} from '../lib/workflowOverview';
+import {groupTodayByJob, projectReminderFilter, TODAY_ACTIONS} from '../lib/workflowOverview';
 import {useAuth} from '../contexts/AuthContext';
-/**
- * Today — the "what needs doing" list the morning brief points at.
- *
- * The morning-brief workload sections use the same rules the 7am brief counts (see
- * notify_morning_brief() in the migrations) and the same rule the page it links
- * to uses, so the number in the push, the number here, and the list you land on
- * can never disagree.
+import {useProfile} from '../contexts/UserProfileContext';
+import {useTodayMessageFollowups} from '../hooks/useTodayMessageFollowups';
+import {buildTodayAgenda,isTodayTest,isMyTodayWork,quoteViewingLabel,todayDay,tomorrowStart,planTodayItems,filterTodayItems,isTodayReminderHidden,todayItemFingerprint} from '../lib/todayPlan';
+import QuoteFollowUpDialog from '../components/QuoteFollowUpDialog';
+import {toast} from '../components/ToastContainer';
+import {EVENT_TYPE_MAP} from '../lib/calendarEventTypes';
+import '../styles/today-plan.css';
+/** Today keeps actionable work and scheduled visits separate from the backlog.
+ * Counts reflect the current scope and reminder preferences; the morning brief
+ * remains a separate snapshot of the business at its scheduled run time.
  */
 
 import { useDataRefresh } from '../hooks/useDataRefresh';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format, parseISO, differenceInDays, differenceInHours, isSameDay } from 'date-fns';
+import { format, parseISO, differenceInDays, differenceInHours } from 'date-fns';
 import {
-  Sun, HardHat, CalendarDays, Clock, Star, FileText, ChevronRight, CheckCircle2, ListChecks,
+  CalendarDays, Clock, Star, FileText, ChevronRight, CheckCircle2, ListChecks, Search, MoreHorizontal,
   Globe, AlertTriangle, Receipt, Package, Ruler,
 } from 'lucide-react';
 import {
   getJobs, getCustomers, getQuotes, getTasks, getCalendarEvents,
   getInstallRequests, getReviewRequests, getDismissedSchedulingIds, getInstallers,
-  getMeasureSheets,
+  getMeasureSheets, getDismissedFollowUpIds,
 } from '../store/data';
 import Card from '../components/Card';
 import CollapsibleSection from '../components/CollapsibleSection';
 import useCollapsedSections from '../hooks/useCollapsedSections';
-import ContentQueueCard from '../components/ContentQueueCard';
-import TodayMessageFollowups from '../components/TodayMessageFollowups';
 import { supabase } from '../lib/supabase';
 
 const phoneOf = (c) => c?.mobile || c?.phone || '';
@@ -37,32 +38,49 @@ const dayLabel = (d) => (d ? format(typeof d === 'string' ? parseISO(d) : d, 'd 
 
 export default function Today() {
   const {user}=useAuth();
-  const [listView,setListView]=useState('priority'),[visibleCount,setVisibleCount]=useState(20);
-  const [startPage,setStartPage]=useState(()=>readStartPage(user?.id));
+  const {displayName=''}=useProfile()||{};
+  const [scope,setScope]=useState('all'),[filter,setFilter]=useState('all'),[search,setSearch]=useState('');
+  const [expanded,setExpanded]=useState(false),[followUpId,setFollowUpId]=useState(null);
+  const identity=useMemo(()=>({id:user?.id,email:user?.email,name:displayName}),[user?.id,user?.email,displayName]);
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
+  const day=todayDay(new Date(now));
+  const storageKey='lusso:today-plan:'+user?.id;
+  const [reminders,setReminders]=useState(()=>readReminders(storageKey));
+  const storedReminders=useMemo(()=>readReminders(storageKey),[storageKey]);
+  const [undo,setUndo]=useState(null);
+  const overrides=reminders.key===storageKey?reminders.values:storedReminders.values;
   const tick = useDataRefresh();
   const navigate = useNavigate();
 
   const {
-    installsToday, tasksDue, awaitingInstaller, needsBooking, quotesToChase, reviewReady,
-    rework, notOrdered, notInvoiced, toQuote, jobLabels,
+    agenda, tasksDue, awaitingInstaller, needsBooking, quotesToChase, reviewReady,
+    rework, notOrdered, notInvoiced, toQuote, jobLabels, matchesScope, allJobs, allCustomers,
   } = useMemo(() => {
-    const now       = new Date();
-    const todayStr  = format(now, 'yyyy-MM-dd');
-    const jobs      = getJobs();
-    const customers = getCustomers();
-    const eligible=projectReminderFilter(jobs);
+    const at = new Date(now);
+    const todayStr = day;
+    const allJobs = getJobs().filter(j=>!isTodayTest(j));
+    const customers = getCustomers().filter(c=>!isTodayTest(c));
+    const customerMap = new Map(customers.map(c=>[c.id,c]));
+    const allJobMap = new Map(allJobs.map(j=>[j.id,j]));
+    const validProject=projectReminderFilter(allJobs);
+    const matchesScope=record=>scope==='all'||isMyTodayWork(record,allJobMap.get(record.jobId),customerMap.get(record.customerId||allJobMap.get(record.jobId)?.customerId),identity);
+    const eligible=record=>validProject(record)&&!isTodayTest(record)&&(!record.jobId||allJobMap.has(record.jobId))&&(!record.customerId||customerMap.has(record.customerId))&&matchesScope(record);
+    const jobs = allJobs.filter(j=>!['Lost','Cancelled'].includes(j.status)&&customerMap.has(j.customerId)&&(scope==='all'||isMyTodayWork(j,null,customerMap.get(j.customerId),identity)));
     const quotes    = reportingQuotes(getQuotes()).filter(eligible);
-    const reqs      = getInstallRequests().filter(eligible);
+    const bookingReqs = getInstallRequests().filter(r=>validProject(r)&&!isTodayTest(r)&&(!r.jobId||allJobMap.has(r.jobId)));
+    const reqs = bookingReqs.filter(matchesScope);
     const installers= getInstallers();
     const reviews   = getReviewRequests();
     const dismissed = getDismissedSchedulingIds();
-    const sheets    = getMeasureSheets();
-    const events    = getCalendarEvents().filter(eligible).filter(e => e.eventType === 'install');
+    const allSheets = getMeasureSheets();
+    const sheets = allSheets.filter(eligible);
+    const events = getCalendarEvents().filter(e=>validProject(e)&&!e.isDeleted&&!['Cancelled','cancelled'].includes(e.status)&&!isTodayTest(e)&&e.eventType==='install');
 
     const custOf  = (id) => customers.find(c => c.id === id);
     const jobsById = new Map(jobs.map(job => [job.id, job]));
     const jobOf   = (id) => jobsById.get(id);
-    const sheetJobIds = new Map(sheets.map(sheet => [sheet.id, sheet.jobId]));
+    const sheetJobIds = new Map(allSheets.map(sheet => [sheet.id, sheet.jobId]));
     const nameFor = (job) => custOf(job?.customerId)?.name || 'Customer';
     const jobLabels = new Map(jobs.map(job => [job.id, {name: nameFor(job), number: job.jobNumber}]));
     const live    = (r) => !['Declined', 'Cancelled'].includes(r.status);
@@ -70,39 +88,13 @@ export default function Today() {
     // Booked = an install request that's still alive, or an install on the
     // calendar. Mirrors InstallationCalendar's "needing scheduling" panel.
     const isBooked = (jobId) =>
-      reqs.some(r => r.jobId === jobId && live(r)) || events.some(e => e.jobId === jobId);
+      bookingReqs.some(r => r.jobId === jobId && live(r)) || events.some(e => e.jobId === jobId);
 
-    const installsToday = [
-      ...events
-        .filter(e => e.startAt && isSameDay(parseISO(e.startAt), now))
-        .map(e => {
-          const job = jobOf(e.jobId);
-          return {
-            id: `ev-${e.id}`,
-            jobId: e.jobId,
-            title: e.title || (job ? nameFor(job) : 'Installation'),
-            meta: [job?.jobNumber, e.startAt && format(parseISO(e.startAt), 'h:mma'), e.location]
-              .filter(Boolean).join(' · '),
-            to: job ? `/jobs/${job.id}?section=delivery&delivery=install` : '/calendar',
-          };
-        }),
-      ...reqs
-        .filter(r => live(r) && (r.proposedDate || r.scheduledDate) === todayStr)
-        .map(r => {
-          const job = jobOf(r.jobId);
-          return {
-            id: `rq-${r.id}`,
-            jobId: r.jobId,
-            title: job ? nameFor(job) : 'Installation',
-            meta: [job?.jobNumber, installers.find(i => i.id === r.installerId)?.name, r.status]
-              .filter(Boolean).join(' · '),
-            to: job ? `/jobs/${job.id}?section=delivery&delivery=install` : '/calendar',
-          };
-        }),
-    ];
+    const agenda=buildTodayAgenda({events:getCalendarEvents(),requests:getInstallRequests(),jobs:allJobs,customers,installers,now,scope,identity});
 
     // Only explicit to-dos enter this queue. Documents and context notes stay out.
     const tasksDue = getTasks()
+      .map(task=>({...task,jobId:task.jobId||sheetJobIds.get(task.measureSheetId)}))
       .filter(eligible)
       .filter(t => isOpenTodo(t) && t.dueDate && t.dueDate <= todayStr)
       .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
@@ -110,6 +102,7 @@ export default function Today() {
         id: t.id,
         jobId: t.jobId || sheetJobIds.get(t.measureSheetId),
         title: t.title || 'Task',
+        dueDate: t.dueDate,
         meta: [t.dueDate < todayStr ? `overdue · due ${dayLabel(t.dueDate)}` : 'due today', t.priority]
           .filter(Boolean).join(' · '),
         urgent: t.dueDate < todayStr,
@@ -124,7 +117,7 @@ export default function Today() {
 
     const awaitingInstaller = reqs
       .filter(r => r.status === 'Sent' && !r.respondedAt && r.sentAt
-        && differenceInHours(now, parseISO(r.sentAt)) >= 24)
+        && differenceInHours(at, parseISO(r.sentAt)) >= 24)
       .map(r => {
         const job = jobOf(r.jobId);
         return {
@@ -149,17 +142,20 @@ export default function Today() {
         to: `/jobs/${j.id}?section=delivery&delivery=install`,
       }));
 
+    const dismissedFollowUps=getDismissedFollowUpIds();
     const quotesToChase = quotes
-      .filter(q => ['Sent', 'Viewed'].includes(q.status)
-        && differenceInDays(now, parseISO(q.sentAt || q.createdAt)) >= 3)
+      .filter(q=>!dismissedFollowUps.has(q.id)&&(!q.lastFollowUpAt||differenceInDays(at,parseISO(q.lastFollowUpAt))>=7))
+      .filter(q => ['Sent', 'Viewed', 'Waiting'].includes(q.status) && !q.acceptedAt
+        && differenceInDays(at, parseISO(q.sentAt || q.createdAt)) >= 3)
       .sort((a, b) => new Date(a.sentAt || a.createdAt) - new Date(b.sentAt || b.createdAt))
       .map(q => ({
         id: q.id,
         jobId: q.jobId,
+        quoteId: q.id,
         title: custOf(q.customerId)?.name || 'Customer',
-        meta: [q.quoteNumber, q.status,
-          `${differenceInDays(now, parseISO(q.sentAt || q.createdAt))} days`,
-          q.viewCount ? `opened ${q.viewCount}×` : 'not opened'].filter(Boolean).join(' · '),
+        meta: [q.quoteNumber, quoteViewingLabel(q),
+          `${differenceInDays(at, parseISO(q.sentAt || q.createdAt))} days`,
+          ].filter(Boolean).join(' · '),
         to: `/quotes/${q.id}`,
       }));
 
@@ -189,7 +185,7 @@ export default function Today() {
       .map(j => ({ job: j, on: measuredOn(j.id) || j.updatedAt }))
       .sort((a, b) => new Date(a.on || 0) - new Date(b.on || 0))   // longest wait first
       .map(({ job: j, on }) => {
-        const waited = on ? differenceInDays(now, parseISO(on)) : null;
+        const waited = on ? differenceInDays(at, parseISO(on)) : null;
         return {
           id: j.id,
         jobId: j.id,
@@ -209,7 +205,7 @@ export default function Today() {
     const reviewReady = jobs
       .map(j => ({ job: j, finishedAt: j.completedAt || j.updatedAt }))
       .filter(({ job: j, finishedAt }) => ['Completed', 'Installed'].includes(j.status) && finishedAt
-        && differenceInDays(now, parseISO(finishedAt)) <= 60
+        && differenceInDays(at, parseISO(finishedAt)) <= 60
         && !askedJobIds.has(j.id)
         && phoneOf(custOf(j.customerId)))
       .sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt))
@@ -238,12 +234,12 @@ export default function Today() {
     // order, which only shows up later as a blown install date.
     const notOrdered = jobs
       .filter(j => j.status === 'Approved' && j.updatedAt
-        && differenceInDays(now, parseISO(j.updatedAt)) >= 7)
+        && differenceInDays(at, parseISO(j.updatedAt)) >= 7)
       .map(j => ({
         id: j.id,
         jobId: j.id,
         title: nameFor(j),
-        meta: [j.jobNumber, `approved ${differenceInDays(now, parseISO(j.updatedAt))} days ago`, 'not ordered']
+        meta: [j.jobNumber, `approved ${differenceInDays(at, parseISO(j.updatedAt))} days ago`, 'not ordered']
           .filter(Boolean).join(' · '),
         to: `/jobs/${j.id}?section=delivery&delivery=orders`,
       }));
@@ -252,7 +248,7 @@ export default function Today() {
     // unbounded this is 2,000+ rows of legacy imports, which is noise, not a job.
     const notInvoiced = quotes
       .filter(q => q.status === 'Accepted' && !q.xeroInvoiceId && q.acceptedAt
-        && differenceInDays(now, parseISO(q.acceptedAt)) <= 30)
+        && differenceInDays(at, parseISO(q.acceptedAt)) <= 30)
       .sort((a, b) => new Date(a.acceptedAt) - new Date(b.acceptedAt))
       .map(q => ({
         id: q.id,
@@ -263,14 +259,14 @@ export default function Today() {
         to: `/quotes/${q.id}`,
       }));
 
-    return { installsToday, tasksDue, awaitingInstaller, needsBooking, quotesToChase, reviewReady,
-             rework, notOrdered, notInvoiced, toQuote, jobLabels };
+    return { agenda, tasksDue, awaitingInstaller, needsBooking, quotesToChase, reviewReady,
+             rework, notOrdered, notInvoiced, toQuote, jobLabels, matchesScope, allJobs, allCustomers: customers };
   // `tick` looks unused to the linter because every list is read straight out
   // of localStorage rather than from a prop — but it is the whole point: it
   // changes on 'lusso:data-changed', and without it this memo runs once at
   // mount and the page never notices anything that happens afterwards.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick]);
+  }, [tick,scope,identity,now,day]);
 
   // Website leads are the one list that isn't mirrored into localStorage (the
   // Inbox reads them straight from Supabase too), so they load on their own.
@@ -279,7 +275,7 @@ export default function Today() {
     if (!supabase) return;
     let cancelled = false;
     supabase.from('web_enquiries')
-      .select('id, name, suburb, interest, phone, created_at, status')
+      .select('*')
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(50)
@@ -289,6 +285,7 @@ export default function Today() {
           .filter(l => (l.status || 'new') === 'new')
           .map(l => ({
             id: l.id,
+            record: l,
             title: l.name || 'Website enquiry',
             meta: [l.suburb, l.interest, l.phone, l.created_at && `came in ${dayLabel(l.created_at)}`]
               .filter(Boolean).join(' · '),
@@ -299,9 +296,20 @@ export default function Today() {
     return () => { cancelled = true; };
   }, []);
 
+  const messages=useTodayMessageFollowups(user?.id,tick);
+  const jobsById=new Map(allJobs.map(j=>[j.id,j]));
+  const customersById=new Map(allCustomers.map(c=>[c.id,c]));
+  const messageItems=messages.items.filter(item=>{
+    const record=item.row,job=jobsById.get(record.job_id||item.quote?.jobId),customer=customersById.get(record.customer_id||job?.customerId);
+    return !isTodayTest({name:item.name})&&!isTodayTest(item.quote)&&!isTodayTest(job)&&!isTodayTest(customer)&&!['Lost','Cancelled'].includes(job?.status)&&(!record.job_id||jobsById.has(record.job_id))&&(!record.customer_id||customersById.has(record.customer_id))
+      &&(scope==='all'||isMyTodayWork(record,job,customer,identity));
+  }).map(item=>({id:item.id,kind:item.kind,title:item.name,jobId:item.row.job_id||item.quote?.jobId,
+    meta:`${item.channel.toUpperCase()} · ${dayLabel(item.at)} · ${item.preview}`,action:item.kind==='reply'?'Review reply':'Review follow-up',
+    to:'/inbox?message='+encodeURIComponent(item.id)+'&prepareFollowup=1'}));
+
   const sections = [
-    { key: 'installs',  label: 'Installing today',    hint: 'On site today',                          icon: HardHat,      tone: 'text-teal-600',   items: installsToday },
-    { key: 'leads',     label: 'Leads to call',       hint: 'Website enquiries nobody has picked up',  icon: Globe,        tone: 'text-amber-600',  items: leads },
+    {key:'messages',label:'Messages',hint:'Replies and conversations to follow up',icon:FileText,tone:'text-sky-600',items:messageItems},
+    { key: 'leads',     label: 'Leads to call',       hint: 'Website enquiries nobody has picked up',  icon: Globe,        tone: 'text-amber-600',  items: leads.filter(l=>!isTodayTest(l.record)&&matchesScope(l.record)) },
     { key: 'toquote',   label: 'To quote',            hint: 'Measured, nothing sent to the customer yet', icon: Ruler,    tone: 'text-cyan-600',   items: toQuote },
     { key: 'rework',    label: 'Rework',              hint: 'Customer waiting on a fix',               icon: AlertTriangle,tone: 'text-rose-500',   items: rework },
     { key: 'tasks',     label: 'To-dos due',          hint: 'To-dos due today or overdue',  icon: Clock,        tone: 'text-orange-500', items: tasksDue },
@@ -313,139 +321,94 @@ export default function Today() {
     { key: 'reviews',   label: 'Review asks ready',   hint: 'Finished jobs worth asking',              icon: Star,         tone: 'text-yellow-500', items: reviewReady },
   ].filter(s => s.items.length > 0);
 
-  const priorityGroups = groupTodayByJob(prioritiseToday(sections));
-  const total = sections.reduce((n, s) => n + s.items.length, 0);
+  const items=planTodayItems(sections.map(section=>({...section,action:TODAY_ACTIONS[section.key]})),day).map(item=>({...item,jobNumber:jobLabels.get(item.jobId)?.number})).filter(item=>!isTodayReminderHidden(item,overrides,now));
+  const filtered=filterTodayItems(items,{filter,search});
+  const groups=groupTodayByJob(filtered);
+  const counts=Object.fromEntries(['reply','today','overdue','waiting'].map(key=>[key,items.filter(item=>item.bucket===key).length]));
+  const collapse=useCollapsedSections('today-plan');
+  const filterViews=[['all','All actions'],['reply',`Needs reply · ${counts.reply}`],['today',`Due today · ${counts.today}`],['overdue',`Overdue · ${counts.overdue}`],['waiting',`Waiting · ${counts.waiting}`]];
+  function changeFilter(value){setFilter(value);setExpanded(false);}
+  function updateReminder(item,reviewed=false){
+    const previous=overrides[item.key];
+    const values={...overrides,[item.key]:{fingerprint:todayItemFingerprint(item),...(reviewed?{reviewed:true}:{until:tomorrowStart(now)})}};
+    setReminders({key:storageKey,values});setUndo({key:item.key,previous});
+    try{localStorage.setItem(storageKey,JSON.stringify(values));}catch{toast('Reminder hidden for this visit. This device could not save the preference.','info');}
+  }
+  function undoReminder(){
+    const values={...overrides};if(undo.previous)values[undo.key]=undo.previous;else delete values[undo.key];
+    setReminders({key:storageKey,values});setUndo(null);try{localStorage.setItem(storageKey,JSON.stringify(values));}catch{/* current session works */}
+  }
+  function openItem(item){if(item.quoteId)setFollowUpId(item.quoteId);else navigate(item.to);}
+  const agendaItems=agenda.filter(item=>!search.trim()||[item.title,item.meta,EVENT_TYPE_MAP[item.kind]?.label].join(' ').toLowerCase().includes(search.toLowerCase().trim()));
+  const nextAppointment=agenda.find(item=>!item.allDay&&item.startAt&&Date.parse(item.startAt)>=now)?.id;
+  const queueTitle=filter==='all'?'Do first':filter==='reply'?'Needs your reply':filter==='today'?'Due today':filter==='overdue'?'Overdue to-dos':'Waiting on a response';
 
-  // Section keys are already stable, so they double as the persistence ids.
-  const collapse = useCollapsedSections('today');
-
-  // Jumping to a section opens it on the way. The scroll waits a frame so it
-  // measures the section's expanded height, not its collapsed one.
-  const jumpTo = (key) => {
-    collapse.setOpen(key, true);
-    requestAnimationFrame(() => {
-      document.getElementById(`sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  };
-
-  return (
-    <div className="workspace-dashboard mail-workspace max-w-4xl">
-      <DashboardHeader title="Today" icon={ListChecks}
-        subtitle={`${format(new Date(), 'EEEE d MMMM')} · ${total === 0 ? 'Nothing waiting' : `${total} item${total === 1 ? '' : 's'} to review`}`}>
-        <DashboardViews label="Today list view" value={listView} onChange={setListView}
-          views={[[ 'priority', 'Priority list' ], [ 'categories', 'By category' ]]} />
-      </DashboardHeader>
-      <div className="workspace-dashboard-body space-y-5">
-      <TodayMessageFollowups key={user?.id||'loading'} ownerId={user?.id} tick={tick}/>
-      <label className="flex items-center gap-2 text-xs text-slate-600">Start the app on
-        <select aria-label="App starting page" value={startPage} onChange={e=>{setStartPage(e.target.value);try{localStorage.setItem(`lusso.start-page:${user?.id}`,e.target.value);}catch{/* private mode */}}} className="workspace-dashboard-control px-2 py-1.5 text-sm">
-          <option value="dashboard">Dashboard</option><option value="today">Today</option>
-        </select>
-      </label>
-
-      {sections.length === 0 ? (
-        <Card className="px-5 py-12 text-center">
-          <CheckCircle2 size={28} className="text-green-500 mx-auto" />
-          <p className="text-sm font-medium text-slate-700 mt-3">You’re all clear</p>
-          <p className="text-xs text-slate-400 mt-1">
-            No installs, project tasks or booking actions are due.
-          </p>
-        </Card>
-      ) : (
-        <>
-          {listView==='priority' && (
-            <Card className="overflow-hidden">
-              <div className="border-b border-slate-100 px-5 py-4">
-                <h2 className="font-semibold text-slate-900">What needs doing first</h2>
-                <p className="mt-1 text-xs text-slate-500">Today’s installations, customer fixes and due to-dos come first.</p>
-              </div>
-              <ul className="divide-y divide-slate-100">
-                {priorityGroups.slice(0, visibleCount).map(group => {
-                  const job = jobLabels.get(group.jobId);
-                  return <li key={group.key} className="lusso-row-line px-3 py-2 sm:px-5">
-                    {job && <div id={`today-${group.key}`} className="flex flex-wrap items-baseline gap-x-2 px-2 pt-2">
-                      <h3 className="text-sm font-semibold text-slate-900">{job.name}</h3>
-                      {job.number && <span className="text-xs text-slate-500">{job.number}</span>}
-                    </div>}
-                    {group.items.map(item => {
-                      const details = job?.number ? item.meta.split(' · ').filter(part => part !== job.number).join(' · ') : item.meta;
-                      return <button key={item.key} type="button" onClick={() => navigate(item.to)}
-                        aria-describedby={job ? `today-${group.key}` : undefined}
-                        className="lusso-row-hit flex w-full items-center gap-2 rounded-md p-2 text-left">
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium text-slate-700">{item.category}</span>
-                          {item.title !== job?.name && <span className="mt-0.5 block text-sm font-medium text-slate-900">{item.title}</span>}
-                          {details && <span className={`mt-0.5 block text-xs ${item.urgent ? 'text-red-600' : 'text-slate-500'}`}>{details}</span>}
-                        </span>
-                        <span className="lusso-row-action max-w-28 shrink-0 text-right">{item.action}</span>
-                        <ChevronRight size={14} className="shrink-0 text-slate-400" aria-hidden="true"/>
-                      </button>;
-                    })}
-                  </li>;
-                })}
-              </ul>
-              {priorityGroups.length > visibleCount && (
-                <button type="button" onClick={() => setVisibleCount(n => n + 20)}
-                  className="w-full border-t border-slate-100 py-3 workspace-text-link text-sm font-medium">
-                  Show more ({priorityGroups.length - visibleCount} remaining)
-                </button>
-              )}
-            </Card>
-          )}
-          {listView==='categories' && <>
-          {/* Jump strip — the same counts the 7am push quoted. */}
-          <div className="flex w-fit max-w-full gap-2 overflow-x-auto pb-1">
-            {sections.map(s => (
-              <button key={s.key} type="button" onClick={() => jumpTo(s.key)}
-                className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-full border border-slate-200 bg-white text-slate-600 whitespace-nowrap flex-shrink-0 hover:border-slate-300">
-                <s.icon size={12} className={s.tone} />
-                {s.label}
-                <span className="font-bold text-slate-900">{s.items.length}</span>
-              </button>
-            ))}
-          </div>
-
-          {sections.map(s => (
-            <CollapsibleSection
-              key={s.key}
-              id={s.key}
-              anchor={`sec-${s.key}`}
-              collapse={collapse}
-              icon={s.icon}
-              iconClass={s.tone}
-              title={s.label}
-              count={s.items.length}
-              hint={s.hint}
-              className="scroll-mt-4"
-              bodyClass="lusso-row-stack"
-            >
-              <>
-                {s.items.map(item => (
-                  <button key={item.id} onClick={() => navigate(item.to)}
-                    className="lusso-row-hit w-full flex items-center gap-3 px-4 py-2.5 text-left">
-                    <span className="lusso-row-icon"><s.icon size={16} aria-hidden="true" /></span>
-                    <div className="min-w-0 flex-1">
-                      <p className="lusso-row-primary text-sm truncate">{item.title}</p>
-                      <p className={`text-xs truncate mt-0.5 ${item.urgent ? 'text-red-500' : 'text-slate-400'}`}>
-                        {item.meta}
-                      </p>
-                    </div>
-                    <ChevronRight size={15} className="text-slate-300 flex-shrink-0" />
-                  </button>
-                ))}
-              </>
-            </CollapsibleSection>
-          ))}
-          </>}
-        </>
-      )}
-
-      <ContentQueueCard />
-      <p className="text-[11px] text-slate-400 text-center pb-2 flex items-center justify-center gap-1.5">
-        <Sun size={11} className="text-amber-400" />
-        This is what the 7am brief counts. Turn it off in Settings → Notifications.
-      </p>
+  return <div className="workspace-dashboard mail-workspace today-plan">
+    <DashboardHeader title="Today" icon={ListChecks} subtitle={`${format(new Date(now),'EEEE d MMMM')} · ${agenda.length} appointment${agenda.length===1?'':'s'} · ${items.length} open actions`} actions={
+      <DashboardViews label="Work ownership" value={scope} onChange={value=>{setScope(value);setExpanded(false);}} views={[[ 'mine','My work' ],[ 'all','All work' ]]} />
+    } />
+    <div className="workspace-dashboard-body space-y-4">
+      <div className="today-plan-controls">
+        <nav aria-label="Filter Today" className="today-plan-filters">{filterViews.map(([value,label])=><button key={value} type="button" aria-pressed={filter===value} onClick={()=>changeFilter(value)}>{label}</button>)}</nav>
+        <label className="today-plan-search"><Search size={15} aria-hidden="true"/><input type="search" aria-label="Search today's work" placeholder="Find customer or project" value={search} onChange={event=>{setSearch(event.target.value);setExpanded(false);}}/></label>
       </div>
+      {scope==='mine'&&<p className="text-xs text-slate-500">Work assigned to you. Unassigned items are available in All work.</p>}
+      {undo&&<div role="status" className="today-plan-notice">Reminder hidden. Project and task status stays unchanged. <button type="button" onClick={undoReminder} className="workspace-text-link font-semibold">Undo</button></div>}
+      <div className="today-plan-columns">
+        <Card className="today-plan-queue overflow-hidden">
+          <div className="today-plan-card-heading"><h2>{queueTitle}</h2><p>{filter==='all'?'Customer replies, fixes and due work first. One next action per project.':`${groups.length} matching project${groups.length===1?'':'s'} or conversation${groups.length===1?'':'s'}${search?' for your search':''}.`}</p></div>
+          {messages.loading&&<p role="status" className="px-5 py-2 text-xs text-slate-500">Checking messages…</p>}
+          {messages.error&&<p role="status" className="px-5 py-3 text-xs text-amber-700">Messages could not be checked. <button type="button" onClick={messages.refresh} className="workspace-text-link">Retry</button></p>}
+          {!groups.length?<div className="today-plan-empty"><CheckCircle2 size={24}/><h3>{search?'No matching work':filter==='all'?'You’re clear for now':'Nothing in this view'}</h3><p>{search?'Try another customer, project or task.':'Other work is still available in the filters and categories below.'}</p></div>:<ul className="divide-y divide-slate-100">
+            {groups.slice(0,expanded?groups.length:6).map(group=>{
+              const job=jobLabels.get(group.jobId),primary=group.items[0];
+              return <li key={group.key} className="today-plan-group">
+                <TodayAction item={primary} job={job} onOpen={openItem} onSnooze={item=>updateReminder(item)} onReviewed={item=>updateReminder(item,true)}/>
+                {group.items.length>1&&<details className="today-plan-related"><summary>{group.items.length-1} other action{group.items.length===2?'':'s'} for this project</summary><div>{group.items.slice(1).map(item=><TodayAction key={item.key} item={item} onOpen={openItem} onSnooze={item=>updateReminder(item)} onReviewed={item=>updateReminder(item,true)}/>)}</div></details>}
+              </li>;
+            })}
+          </ul>}
+          {groups.length>6&&<button type="button" onClick={()=>setExpanded(value=>!value)} className="today-plan-show workspace-text-link">{expanded?'Show the first 6':`Show all ${groups.length} projects and conversations`}</button>}
+        </Card>
+        <Card className="today-plan-agenda overflow-hidden">
+          <div className="today-plan-card-heading"><div className="flex items-center justify-between gap-2"><h2>Today’s appointments</h2><button type="button" className="workspace-text-link text-xs" onClick={()=>navigate('/calendar')}>Calendar <ChevronRight size={12} className="inline"/></button></div><p>Measures, installations and visits · Brisbane time</p></div>
+          {!agendaItems.length?<div className="today-plan-empty"><CalendarDays size={24}/><h3>{search?'No matching appointments':'No appointments today'}</h3><p>Scheduled visits will appear here in time order.</p></div>:<ol className="today-plan-agenda-list">{agendaItems.map(item=><li key={item.id} data-next={item.id===nextAppointment||undefined}>
+            <button type="button" onClick={()=>navigate(item.to)} className="today-plan-appointment">
+              <span className="today-plan-clock">{item.allDay?'All day':item.startAt?new Date(item.startAt).toLocaleTimeString('en-AU',{timeZone:'Australia/Brisbane',hour:'numeric',minute:'2-digit'}):'Time TBC'}</span>
+              <span className="min-w-0"><span className="block text-xs text-slate-500">{EVENT_TYPE_MAP[item.kind]?.label||'Appointment'}{item.id===nextAppointment?' · Up next':''}</span><strong className="mt-1 block text-sm">{item.title}</strong>{item.meta&&<span className="mt-1 block text-xs text-slate-500">{item.meta}</span>}</span><ChevronRight size={15} aria-hidden="true"/>
+            </button>
+          </li>)}</ol>}
+        </Card>
+      </div>
+      <section className="space-y-2" aria-label="Remaining work by category">
+        <div className="flex items-baseline justify-between gap-3 px-1"><h2 className="text-sm font-semibold text-slate-800">Work by category</h2><span className="text-xs text-slate-500">Includes backlog, not all due today</span></div>
+        {sections.map(section=>{
+          const categoryItems=filtered.filter(item=>item.sectionKey===section.key);if(!categoryItems.length)return null;
+          return <CollapsibleSection key={section.key} id={section.key} collapse={collapse} defaultOpen={false} icon={section.icon} iconClass={section.tone} title={section.label} count={categoryItems.length} hint={section.hint} bodyClass="divide-y divide-slate-100">
+            {categoryItems.map(item=><TodayAction key={item.key} item={item} job={jobLabels.get(item.jobId)} onOpen={openItem} onSnooze={item=>updateReminder(item)} onReviewed={item=>updateReminder(item,true)}/>)}
+          </CollapsibleSection>;
+        })}
+      </section>
+      <p className="px-1 text-xs text-slate-500">Snooze hides a reminder until tomorrow. Mark reviewed hides it until its details change. Neither completes the underlying work.</p>
     </div>
-  );
+    {followUpId&&<QuoteFollowUpDialog quoteId={followUpId} user={displayName||'Admin'} onClose={()=>setFollowUpId(null)} onSent={result=>{toast(result.unconfirmed?'Follow-up accepted by the mail service but not confirmed.':'Follow-up sent.',result.unconfirmed?'info':'success');messages.refresh();window.dispatchEvent(new Event('lusso:data-changed'));}}/>}
+  </div>;
+}
+function readReminders(key){try{return {key,values:JSON.parse(localStorage.getItem(key)||'{}')||{}};}catch{return {key,values:{}};}}
+function TodayAction({item,job,onOpen,onSnooze,onReviewed}) {
+  const details=job?.number?String(item.meta||'').split(' · ').filter(part=>part!==job.number).join(' · '):item.meta;
+  return <div className="today-plan-action">
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-baseline gap-x-2"><h3 className="text-sm font-semibold text-slate-900">{job?.name||item.title}</h3>{job?.number&&<span className="text-xs text-slate-500">{job.number}</span>}{item.bucket==='overdue'&&<span className="text-xs font-medium text-rose-600">Overdue</span>}</div>
+      <p className="mt-1 text-xs font-medium text-slate-700">{item.category}{job&&item.title!==job.name?' · '+item.title:''}</p>
+      <p className="today-plan-reason">{details}</p>
+    </div>
+    <div className="today-plan-action-buttons">
+      <button type="button" className="today-plan-primary" onClick={()=>onOpen(item)}>{item.action}</button>
+      <details className="today-plan-more"><summary aria-label={`More actions for ${item.title}`}><MoreHorizontal size={17}/></summary><div>
+        <button type="button" aria-label="Snooze until tomorrow" onClick={event=>{event.currentTarget.closest('details').open=false;onSnooze(item);}}>Snooze until tomorrow</button>
+        <button type="button" aria-label="Mark reviewed" onClick={event=>{event.currentTarget.closest('details').open=false;onReviewed(item);}}>Mark reviewed</button>
+      </div></details>
+    </div>
+  </div>;
 }

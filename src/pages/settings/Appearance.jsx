@@ -1,3 +1,6 @@
+import {useState} from 'react';
+import {useAuth} from '../../contexts/AuthContext';
+import {readStartPage} from '../../lib/workflowOverview';
 // ─── Appearance ───────────────────────────────────────────────────────────────
 // Everything here is this-device-only: it all lands in localStorage via
 // ThemeContext and never syncs.
@@ -11,7 +14,14 @@ import { COLOR_OPTIONS, THEME_OPTIONS } from './appearanceOptions';
 export default function Appearance() {
   const { theme, setTheme, colorTheme, setColorTheme, animBg, setAnimBg, bgStyle, setBgStyle } = useTheme();
 
+  const {user}=useAuth();
+  const [startPage,setStartPage]=useState(()=>readStartPage(user?.id));
   return (<>
+    <SettingsCard id="starting-page" icon={Sun} title="Starting page" description="Where Lusso opens on this device for your account." scope="device" save={{kind:'instant'}} bodyClass="p-4">
+      <label className="flex flex-wrap items-center gap-3 text-sm text-slate-700">Start the app on
+        <select aria-label="App starting page" value={startPage} onChange={event=>{setStartPage(event.target.value);try{localStorage.setItem(`lusso.start-page:${user?.id}`,event.target.value);}catch{/* device preference only */}}} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="dashboard">Dashboard</option><option value="today">Today</option></select>
+      </label>
+    </SettingsCard>
     {/* Light / dark */}
     <SettingsCard
       id="light-dark"

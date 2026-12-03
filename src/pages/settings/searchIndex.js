@@ -14,6 +14,7 @@
 // order & payment).
 
 export const SEARCH_ENTRIES = [
+  {section:'appearance',card:'starting-page',label:'Starting page',terms:'start home launch default dashboard today opening page'},
   // ── Appearance ──
   { section: 'appearance', card: 'light-dark', label: 'Light & dark mode',
     terms: 'theme dark mode light night appearance system schedule automatic' },
@@ -71,6 +72,7 @@ export const SEARCH_ENTRIES = [
     terms: 'oslo band track price width motorised clear wave fold' },
 
   // ── Integrations ──
+  {section:'integrations',card:'content-queue',label:'Content queue connection',terms:'content queue seo publishing github repository credentials connection status'},
   { section: 'integrations', card: 'xero-integration', label: 'Xero integration',
     terms: 'xero invoice accounting connect oauth organisation branding theme account code' },
   { section: 'integrations', card: 'buz-fabric-codes', label: 'BUZ fabric code overrides',
