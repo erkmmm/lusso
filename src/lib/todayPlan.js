@@ -25,6 +25,7 @@ export function buildTodayAgenda({events=[],requests=[],jobs=[],customers=[],ins
     const job=byJob.get(record.jobId),customer=byCustomer.get(record.customerId||job?.customerId);
     if(record.deletedAt||record.isDeleted||['cancelled','declined'].includes(String(record.status).toLowerCase())||isTodayTest(record)||isTodayTest(job)||isTodayTest(customer))return false;
     if(record.jobId&&(!job||['Lost','Cancelled'].includes(job.status)))return false;
+    if((record.customerId||job?.customerId)&&!customer)return false;
     return scope==='all'||(appointment&&[...attendeeIds(record),record.createdBy].includes(identity.id))||isMyTodayWork(record,job,customer,identity);
   };
   const rows=events.filter(e=>allowed(e,true)&&e.startAt&&Number.isFinite(Date.parse(e.startAt))&&todayDay(new Date(e.startAt))===day).map(e=>{

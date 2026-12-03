@@ -24,6 +24,7 @@ test('viewed and imported quotes never contradict their viewing label',()=>{
 test('agenda uses Brisbane day, excludes cancelled/test work, combines request/calendar duplicates and preserves separate visits',()=>{
  const jobs=[{id:'j',customerId:'c',status:'Ordered',assignedStaff:identity.name},{id:'test',customerId:'c',title:'TEST job'}];
  const customers=[{id:'c',name:'Alex Example'}];
+ assert.equal(buildTodayAgenda({events:[{id:'test-linked',jobId:'hidden',startAt:'2026-12-03T01:00:00Z'}],jobs:[{id:'hidden',customerId:'test-customer'}],customers,now}).length,0);
  const event=(id,startAt,more={})=>({id,jobId:'j',eventType:'measure',startAt,...more});
  const events=[event('morning','2026-12-02T23:00:00Z'),event('later','2026-12-03T05:00:00Z',{eventType:'install'}),event('other','2026-12-03T06:00:00Z'),event('cancelled','2026-12-03T01:00:00Z',{status:'cancelled'}),event('test','2026-12-03T02:00:00Z',{jobId:'test'}),event('tomorrow','2026-12-03T15:00:00Z')];
  const requests=[{id:'r',jobId:'j',scheduledDate:'2026-12-03',status:'Accepted'}];
