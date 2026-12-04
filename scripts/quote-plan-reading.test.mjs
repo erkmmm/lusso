@@ -21,5 +21,5 @@ test('private plans from another project are never downloaded; missing PDFs are 
 });
 test('the quoting prompt reads uploaded plans before requesting drops and preserves uncertainty',()=>{
  const prompt=makeQuotingPrompt({job:{id:'j'},customer:{name:'Client'},sheet:{id:'s'},quotes:[],supplierGuides:'',plans:[{fileName:'Sections.pdf',pages:[{page:3,text:'CEILING 3000'}]}]});
- for(const text of ['Sections.pdf','CEILING 3000','Before asking the user','stepped floors','provisional plan allowance','settings?section=curtains','do not add that making again']) assert.ok(prompt.includes(text),text);
+ for(const text of ['Sections.pdf','CEILING 3000','Before asking the user','stepped floors','provisional plan allowance','settings?section=curtains','do not add in-house fabric, making or track rates on top']) assert.ok(prompt.includes(text),text);
 });

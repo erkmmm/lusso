@@ -1,0 +1,74 @@
+name: Lusso verification
+on:
+  pull_request:
+  push:
+  workflow_call:
+    outputs:
+      evidence:
+        value: ${{ jobs.verify.outputs.evidence }}
+
+permissions:
+  contents: read
+
+jobs:
+  supabase:
+    name: Isolated Supabase verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reject the old public baseline as a production candidate
+        shell: bash
+        run: |
+          if bash verification/production-floor.sh 7fd3cb93e23cfc4a03c4e90b7a919f5dffe316d7; then
+            printf '%s\n' 'Production guard incorrectly accepted old GitHub main.' >&2
+            exit 1
+          fi
+      - name: Test the quote GST migration with synthetic records
+        run: bash verification/supabase/rehearse.sh supabase/postgres:17.6.1.054@sha256:982abcf1b97c2787f002327d0b30224f1bad819748a22bb1e979bb42dd701a48
+
+  verify:
+    needs: supabase
+    name: Mandatory verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      evidence: ${{ steps.name.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.3.0
+      - name: Install exact dependencies and Chromium
+        run: |
+          npm ci --no-audit
+          npm install --prefix "$RUNNER_TEMP/deno" --no-audit deno@2.9.6
+          echo "$RUNNER_TEMP/deno/node_modules/.bin" >> "$GITHUB_PATH"
+          npx --no-install playwright install --with-deps chromium
+      - name: Cache locked Edge Function imports
+        run: deno cache --no-config --lock=verification/deno.lock --frozen $(git ls-files 'supabase/functions/*.ts')
+      - name: Name the immutable evidence artifact
+        id: name
+        run: echo "artifact=lusso-evidence-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Run isolated regression, lint, type and browser checks
+        id: verification
+        shell: bash
+        run: |
+          isolate() { sudo iptables -I OUTPUT 1 ! -o lo -j REJECT; sudo ip6tables -I OUTPUT 1 ! -o lo -j REJECT; }
+          restore() { sudo iptables -D OUTPUT ! -o lo -j REJECT || true; sudo ip6tables -D OUTPUT ! -o lo -j REJECT || true; }
+          trap restore EXIT
+          isolate
+          npm run verify -- --ci
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.verification.outputs.evidence != ''
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ steps.verification.outputs.evidence }}
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30

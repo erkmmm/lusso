@@ -1,0 +1,9 @@
+# Hosted verification bootstrap
+
+This change branches directly from GitHub main at `7fd3cb93e23cfc4a03c4e90b7a919f5dffe316d7`. The Cloudflare production marker remains `264a461`, 157 commits ahead. The original local verification branch was based on one further test-only commit. This bootstrap excludes the full 158-commit gap. Application source, Pages Functions, Supabase runtime configuration and SQL migrations are unchanged.
+
+The required GitHub jobs cover the source visible on GitHub, including isolated desktop and mobile Chromium scenarios and one existing SQL migration applied against a disposable, network-isolated Supabase Postgres container. This database exercise covers the acceptance criteria of that migration, with synthetic prerequisites. It does not prove that all legacy migrations can restore the production schema. The old snapshot contains pre-existing descriptive migration filenames and dependencies on an already-provisioned schema.
+
+The release workflow requires the candidate to descend from the recorded live revision before it can request build or release approval. This intentionally blocks release from the older GitHub tree, regardless of the CI verdict. The independently protected Supabase production environment has no deployment credentials or writer. Production Supabase is kept disconnected from GitHub so a repository event cannot apply SQL or deploy Edge Functions. No release workflow should run against either production provider during bootstrap.
+
+Restoring production ancestry requires a separate, reviewed source synchronization with a privacy review for this public repository. Keep that work separate from infrastructure changes and from any release authorization. Record an independently verified Supabase staging result before enabling production backend releases.

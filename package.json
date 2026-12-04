@@ -5,14 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/check-env.js && node scripts/generate-icons.js && node scripts/stamp-version.js && vite build",
-    "deploy": "npm run build && npx wrangler pages deploy dist --project-name=lusso --commit-dirty=true",
-    "postdeploy": "sh scripts/deploy-status.sh",
+    "build": "node verification/hosted-build.mjs && node scripts/check-env.js && node scripts/stamp-version.js && node scripts/generate-icons.js && vite build",
+    "deploy": "node verification/hosted-build.mjs --release",
     "deploy:status": "sh scripts/deploy-status.sh",
     "hooks:install": "git config core.hooksPath .githooks && echo 'pre-push guard active'",
-    "lint": "eslint .",
+    "lint": "node verification/static.mjs lint",
     "preview": "vite preview",
-    "test:security": "node --experimental-vm-modules scripts/security.test.mjs"
+    "test:security": "node --experimental-vm-modules scripts/security.test.mjs",
+    "typecheck": "node verification/static.mjs types",
+    "test": "node verification/regression.mjs",
+    "test:browser": "node verification/browser/run.mjs",
+    "verify": "node verification/check.mjs",
+    "verify:review": "node verification/loop.mjs review",
+    "verify:loop": "node verification/loop.mjs loop"
   },
   "dependencies": {
     "@paper-design/shaders-react": "^0.0.77",
@@ -32,6 +37,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.2.4",
     "@types/react": "^19.2.14",
@@ -41,8 +47,10 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.5.0",
+    "playwright": "1.64.1",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.2.4",
+    "typescript": "5.9.3",
     "vite": "^8.0.10"
   },
   "optionalDependencies": {

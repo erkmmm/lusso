@@ -1,4 +1,8 @@
-# React + Vite
+# Lusso
+
+See the [verification and release runbook](docs/verification.md) for local checks and production release setup. The [feature map](docs/feature-map.md) records feature locations and acceptance criteria.
+
+## React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

@@ -1,0 +1,193 @@
+name: Release Lusso
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full current main commit SHA approved for release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lusso-production-release
+  cancel-in-progress: false
+
+jobs:
+  current:
+    name: Check requested revision
+    runs-on: ubuntu-latest
+    env:
+      REQUESTED_REVISION: ${{ inputs.revision }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the current main commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$REQUESTED_REVISION" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          bash verification/production-floor.sh "$GITHUB_SHA"
+
+  verify:
+    needs: current
+    uses: ./.github/workflows/verification.yml
+
+  independent:
+    name: Independent review
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: lusso-independent-verification
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.3.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.verify.outputs.evidence }}
+          path: .verification/release
+      - name: Install the independent reviewer
+        run: npm install --prefix "$RUNNER_TEMP/codex" --no-audit @openai/codex@0.172.0
+      - name: Review the exact candidate and affected workflows
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PREVIOUS_REVISION: ${{ vars.LUSSO_PRODUCTION_REVISION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$OPENAI_API_KEY" && "$PREVIOUS_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$PREVIOUS_REVISION" "$GITHUB_SHA"
+          export PATH="$RUNNER_TEMP/codex/node_modules/.bin:$PATH"
+          npm run verify:review -- .verification/release --ci "Review the change from $PREVIOUS_REVISION through $GITHUB_SHA. Assess the changed and related features against their acceptance criteria and inspect the relevant desktop and mobile screenshots."
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: lusso-review-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .verification/release/verdict.json
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  package:
+    name: Package reviewed Pages release
+    needs: [verify, independent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: lusso-release-build
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.3.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.verify.outputs.evidence }}
+          path: .verification/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lusso-review-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .verification/release
+      - name: Verify the candidate and backend compatibility
+        env:
+          VERIFIED_BACKEND_REVISION: ${{ vars.LUSSO_VERIFIED_BACKEND_REVISION }}
+        run: node verification/release.mjs
+      - name: Install exact build tools
+        run: |
+          npm ci --no-audit
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit wrangler@4.159.0
+      - name: Build the Pages bundle
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm run build
+          "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" pages functions build functions --outfile dist/_worker.js --output-routes-path dist/_routes.json --build-output-directory dist
+          test -s dist/_worker.js && test -s dist/_routes.json
+      - name: Hash the immutable release archive
+        id: package
+        run: |
+          tar -czf "$RUNNER_TEMP/lusso-release.tar.gz" dist
+          echo "digest=$(sha256sum "$RUNNER_TEMP/lusso-release.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lusso-release-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lusso-release.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: Deploy approved Pages release
+    needs: package
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: lusso-production
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.3.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lusso-release-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Validate package and install uploader
+        env:
+          EXPECTED_DIGEST: ${{ needs.package.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_DIGEST" lusso-release.tar.gz | sha256sum -c -
+          tar -xzf lusso-release.tar.gz
+          test -s dist/_worker.js
+          test -s dist/_routes.json
+          stamp="$(jq -er .sha dist/version.json)"
+          [[ "$stamp" =~ ^[a-f0-9]{7,40}$ && "$stamp" == "${GITHUB_SHA:0:${#stamp}}" ]]
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit wrangler@4.159.0
+      - name: Require the configured GitHub approval controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/lusso-production" |
+            jq -e '.can_admins_bypass == false and
+              .deployment_branch_policy.custom_branch_policies == true and
+              any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/lusso-production/deployment-branch-policies" |
+            jq -e '(.branch_policies | length) == 1 and .branch_policies[0].type == "branch" and .branch_policies[0].name == "main"' >/dev/null
+      - name: Recheck provider controls and latest main, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$CLOUDFLARE_ACCOUNT_ID" && -n "$CLOUDFLARE_API_TOKEN" ]]
+          curl --silent --show-error --fail --max-time 20 \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/lusso" |
+            jq -e '.success and .result.production_branch == "main" and
+              (.result.source == null or
+                (.result.source.config.production_deployments_enabled == false and
+                 .result.source.config.preview_deployment_setting == "none"))' >/dev/null
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" pages deploy dist --project-name lusso --branch main --commit-hash "$GITHUB_SHA" --no-bundle
