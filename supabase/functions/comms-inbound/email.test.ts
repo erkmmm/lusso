@@ -64,7 +64,7 @@ function stubAdmin({ rows = {}, single = {} } = {}) {
   }
 }
 
-const TOKEN_ADDR = 'q-y9zvpbwecyrysccx@reply.lusso.com.au'
+const TOKEN_ADDR = 'q-qafixqafixqafixt@reply.example.test'
 const read = async (res) => JSON.parse(await res.text())
 
 // ── 1. An enquiry token is authoritative and must stop the search dead ──────
@@ -74,11 +74,11 @@ console.log('\nenquiry-scoped token')
     single: { reply_tokens: { job_id: null, customer_id: null, enquiry_id: 'ENQ-1' } },
     // Deliberately loaded: if the fallback runs, it finds these and the test
     // fails rather than quietly passing.
-    rows: { customers: [{ id: 'KAY' }], jobs: [{ id: 'LUS-0003' }] },
+    rows: { customers: [{ id: 'CUSTOMER-FIXTURE' }], jobs: [{ id: 'JOB-FIXTURE' }] },
   })
 
   const out = await read(await parseInboundEmail(admin, {
-    kind: 'email', to: TOKEN_ADDR, from: 'hopkinsjett@gmail.com',
+    kind: 'email', to: TOKEN_ADDR, from: 'enquiry-sender@example.test',
     subject: 'Re: Your Lusso enquiry', text: 'thanks for getting back to me',
   }))
 
@@ -102,7 +102,7 @@ console.log('\nno token, one matching customer')
   })
 
   const out = await read(await parseInboundEmail(admin, {
-    kind: 'email', to: 'jobs@lusso.com.au', from: 'solo@example.org',
+    kind: 'email', to: 'jobs@example.test', from: 'solo@example.org',
     subject: 'Quick question', text: 'are you open Saturday?',
   }))
 
@@ -116,13 +116,13 @@ console.log('\nno token, ambiguous address')
 {
   const admin = stubAdmin({
     single: { reply_tokens: null },
-    // bayden@bgdarchitects.com is on three customer records in production.
+    // The same synthetic address matches two customer records.
     rows: { customers: [{ id: 'CLIENT-A' }, { id: 'CLIENT-B' }], jobs: [{ id: 'JOB-A' }] },
   })
 
   const out = await read(await parseInboundEmail(admin, {
-    kind: 'email', to: 'jobs@lusso.com.au', from: 'bayden@bgdarchitects.com',
-    subject: 'Mawarra St', text: 'can you quote the upstairs windows too',
+    kind: 'email', to: 'jobs@example.test', from: 'ambiguous-sender@example.test',
+    subject: 'Fixture installation', text: 'can you quote the upstairs windows too',
   }))
 
   check('flagged ambiguous', out.matchedBy, 'ambiguous_sender_email')

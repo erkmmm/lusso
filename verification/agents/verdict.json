@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "fingerprint": { "type": "string" },
+    "verdict": { "type": "string", "enum": ["pass", "fail"] },
+    "findings": { "type": "array", "items": { "type": "string" } },
+    "evidenceReviewed": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["fingerprint", "verdict", "findings", "evidenceReviewed"]
+}

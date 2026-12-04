@@ -5,11 +5,8 @@
  *
  *   node supabase/functions/web-enquiry-autoreply/render.test.ts
  *
- * The fixtures are not invented. Every value in REAL_VALUES was copied out of
- * public.web_enquiries — they are what the public form has actually produced —
- * so a change that would have emailed "Hi 214," fails here instead of in
- * someone's inbox. Add a row whenever a new form option or a new flavour of
- * junk shows up in the table.
+ * Synthetic inputs exercise the field shapes the public form produces.
+ * Add synthetic cases as new options or malformed values are discovered.
  */
 
 import {
@@ -27,15 +24,15 @@ function check(label: string, actual: unknown, expected: unknown) {
   return ok
 }
 
-// ── Names: the real ones, good and bad ──────────────────────────────────────
+// ── Names: synthetic valid and malformed inputs ──────────────────────────────────────
 console.log('\nfirstNameFrom')
 const NAMES: [string | null, string | null][] = [
-  // Observed in web_enquiries
-  ['Jett Hopkins', 'Jett'],
-  ['jett hopkins', 'Jett'],          // all-lowercase typing
-  ['Digs', 'Digs'],                  // single word, real name
-  ['Stevie-Lee', 'Stevie-Lee'],      // hyphen must survive
-  ['Teresa Greenhill', 'Teresa'],
+  // Common field shapes
+  ['Devon Hartley', 'Devon'],
+  ['devon hartley', 'Devon'],          // all-lowercase typing
+  ['Rook', 'Rook'],                  // single-word name
+  ['Ari-Lee', 'Ari-Lee'],      // hyphen must survive
+  ['Morgan Finch', 'Morgan'],
   ['214', null],                     // digits-only
   ['24', null],
   ['13', null],
@@ -47,12 +44,12 @@ const NAMES: [string | null, string | null][] = [
   ["o'brien", "O'Brien"],
   ['McKenzie Taylor', 'McKenzie'],   // deliberate internal capital, left alone
   ['Dr Jane Patel', 'Jane'],
-  ['Mr. Tony Hopkins', 'Tony'],
+  ['Mr. Riley Finch', 'Riley'],
   ['Smith, John', 'John'],
   ['Mr & Mrs Smith', null],          // a household, not a person
   ['John and Jane', null],
-  ['jane@gmail.com', null],          // email in the name field
-  ['https://spam.ru', null],
+  ['fixture@sample.invalid', null],          // email in the name field
+  ['https://spam.invalid', null],
   ['J', null],                       // an initial
   ['', null],
   [null, null],
@@ -62,7 +59,7 @@ for (const [input, expected] of NAMES) check(`name ${JSON.stringify(input)}`, fi
 // ── Suburbs ─────────────────────────────────────────────────────────────────
 console.log('suburbFrom')
 const SUBURBS: [string | null, string | null][] = [
-  ['GOLD COAST MC', 'Gold Coast'],       // Australia Post mail centre, 14 rows
+  ['GOLD COAST MC', 'Gold Coast'],       // Australia Post mail centre
   ['Reedy Creek 4226', 'Reedy Creek'],   // postcode appended
   ['southport', 'Southport'],
   ['Gold Coast', 'Gold Coast'],
@@ -82,7 +79,7 @@ const SUBURBS: [string | null, string | null][] = [
 ]
 for (const [input, expected] of SUBURBS) check(`suburb ${JSON.stringify(input)}`, suburbFrom(input), expected)
 
-// ── Interest: all 11 values live in the table today ─────────────────────────
+// ── Interest: public form options ─────────────────────────
 console.log('interestFrom')
 const INTERESTS: [string, string, boolean][] = [
   ['Curtains', 'curtains', false],
@@ -127,13 +124,13 @@ check('no stale reply instruction left', /please reply with/i.test(degraded), fa
 // ── Phone ───────────────────────────────────────────────────────────────────
 console.log('phoneFrom')
 const PHONES: [string | null, string | null][] = [
-  ['0412345678', '0412 345 678'],
-  ['0412 345 678', '0412 345 678'],
-  ['+61412345678', '0412 345 678'],
-  ['61412345678', '0412 345 678'],
-  ['(07) 5528 4006', '(07) 5528 4006'],
-  ['0755284006', '(07) 5528 4006'],
-  ['412345678', '0412 345 678'],      // leading zero omitted
+  ['0491570006', '0491 570 006'],
+  ['0491 570 006', '0491 570 006'],
+  ['+61491570006', '0491 570 006'],
+  ['61491570006', '0491 570 006'],
+  ['(07) 5550 0123', '(07) 5550 0123'],
+  ['0755500123', '(07) 5550 0123'],
+  ['491570006', '0491 570 006'],      // leading zero omitted
   ['13', null],
   ['123', null],
   ['notaphone', null],
@@ -144,9 +141,9 @@ for (const [input, expected] of PHONES) check(`phone ${JSON.stringify(input)}`, 
 
 // ── Email gate ──────────────────────────────────────────────────────────────
 console.log('emailFrom')
-check('email normal', emailFrom(' Jane@Gmail.COM '), 'jane@gmail.com')
-check('email no at', emailFrom('jane.gmail.com'), null)
-check('email no tld', emailFrom('jane@gmail'), null)
+check('email normal', emailFrom(' Fixture@Sample.INVALID '), 'fixture@sample.invalid')
+check('email no at', emailFrom('fixture.sample.invalid'), null)
+check('email no tld', emailFrom('fixture@sample'), null)
 check('email example.com', emailFrom('a@example.com'), null)
 check('email mailinator', emailFrom('a@mailinator.com'), null)
 check('email blank', emailFrom(''), null)
@@ -168,7 +165,7 @@ console.log('sms segment')
 const GSM7 = new Set("@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà\n\r")
 const GSM7_EXT = new Set('^{}\\[~]|€')
 const longest = renderAutoReply(
-  { name: 'Christopher', suburb: 'Surfers Paradise', interest: 'Curtains', phone: '0412345678' },
+  { name: 'Christopher', suburb: 'Surfers Paradise', interest: 'Curtains', phone: '0491570006' },
   new Date('2026-11-04T08:00:00Z'),   // "tomorrow morning", the longest phrase
 )
 const bad = [...longest.sms].filter((c) => !GSM7.has(c) && !GSM7_EXT.has(c))
@@ -181,7 +178,7 @@ const segLen = [...longest.sms].reduce((n, c) => n + (GSM7_EXT.has(c) ? 2 : 1), 
 if (segLen > 160) { failures++; console.error(`  FAIL  sms is ${segLen} GSM-7 chars (>160, so 2 segments)`) }
 console.log(`        longest SMS = ${segLen} chars: ${longest.sms}`)
 
-// ── Golden output: every real row shape, rendered for human eyes ────────────
+// ── Golden output: representative synthetic row shapes, rendered for human eyes ────────────
 //
 // Wed 09:30 AEST unless the scenario says otherwise, so the call promise is
 // comparable across rows.
@@ -189,33 +186,33 @@ const WED_0930 = '2026-11-03T23:30:00Z'
 
 const SCENARIOS: Array<[string, Record<string, string | null>, string]> = [
   // ── The ordinary ones ────────────────────────────────────────────────────
-  ['typical lead, no suburb given',  { name: 'Teresa Greenhill', suburb: null, interest: 'Curtains', phone: '0412345678' }, WED_0930],
-  ['suburb given',                   { name: 'Sarah Chen', suburb: 'Mermaid Beach', interest: 'Curtains — sheer, blockout or decorative', phone: '0412345678' }, WED_0930],
-  ['wants advice, not a product',    { name: 'Hannah Melotto', suburb: 'Burleigh Heads', interest: "Not sure yet — I'd like advice", phone: '0412345678' }, WED_0930],
-  ['commercial job',                 { name: 'Tony Hopkins', suburb: 'Southport', interest: 'Commercial project', phone: '0755284006' }, WED_0930],
+  ['typical lead, no suburb given',  { name: 'Morgan Finch', suburb: null, interest: 'Curtains', phone: '0491570006' }, WED_0930],
+  ['suburb given',                   { name: 'Casey Linden', suburb: 'Mermaid Beach', interest: 'Curtains — sheer, blockout or decorative', phone: '0491570006' }, WED_0930],
+  ['wants advice, not a product',    { name: 'Talia Rowan', suburb: 'Burleigh Heads', interest: "Not sure yet — I'd like advice", phone: '0491570006' }, WED_0930],
+  ['commercial job',                 { name: 'Riley Finch', suburb: 'Southport', interest: 'Commercial project', phone: '0755500123' }, WED_0930],
 
-  // ── Dirty data that is really in the table ───────────────────────────────
-  ['AusPost mail centre suburb',     { name: 'Jett Hopkins', suburb: 'GOLD COAST MC', interest: 'Curtains', phone: '0412345678' }, WED_0930],
-  ['all-lowercase name + suburb',    { name: 'jett hopkins', suburb: 'southport', interest: 'Blinds', phone: '0412345678' }, WED_0930],
-  ['postcode stuck on suburb',       { name: 'Kevin Denlay', suburb: 'Reedy Creek 4226', interest: 'Blinds', phone: '0412345678' }, WED_0930],
-  ['single-word name',               { name: 'Digs', suburb: 'southport', interest: 'Ziptrak track-guided blinds', phone: '0412345678' }, WED_0930],
-  ['hyphenated name',                { name: 'Stevie-Lee', suburb: 'Gold Coast', interest: 'Honeycomb / cellular blinds', phone: '0412345678' }, WED_0930],
-  ['SHOUTED name',                   { name: 'ANDREW SMITH', suburb: 'Robina', interest: 'Shutters', phone: '0412345678' }, WED_0930],
+  // ── Malformed or unusual field values ───────────────────────────────
+  ['AusPost mail centre suburb',     { name: 'Devon Hartley', suburb: 'GOLD COAST MC', interest: 'Curtains', phone: '0491570006' }, WED_0930],
+  ['all-lowercase name + suburb',    { name: 'devon hartley', suburb: 'southport', interest: 'Blinds', phone: '0491570006' }, WED_0930],
+  ['postcode stuck on suburb',       { name: 'Remy Arden', suburb: 'Reedy Creek 4226', interest: 'Blinds', phone: '0491570006' }, WED_0930],
+  ['single-word name',               { name: 'Rook', suburb: 'southport', interest: 'Ziptrak track-guided blinds', phone: '0491570006' }, WED_0930],
+  ['hyphenated name',                { name: 'Ari-Lee', suburb: 'Gold Coast', interest: 'Honeycomb / cellular blinds', phone: '0491570006' }, WED_0930],
+  ['SHOUTED name',                   { name: 'ANDREW SMITH', suburb: 'Robina', interest: 'Shutters', phone: '0491570006' }, WED_0930],
 
   // ── Adversarial: nothing here may produce a wrong sentence ───────────────
-  ['a household, not a person',      { name: 'Mr & Mrs Smith', suburb: 'Palm Beach', interest: 'Plantation shutters', phone: '0412345678' }, WED_0930],
-  ['email typed in the name field',  { name: 'jane@gmail.com', suburb: 'Varsity Lakes', interest: 'Curtains', phone: '0412345678' }, WED_0930],
-  ['junk suburb',                    { name: 'Chris Green', suburb: 'dog', interest: 'Curtains', phone: '0412345678' }, WED_0930],
-  ['junk phone',                     { name: 'Chris Green', suburb: 'Nerang', interest: 'Curtains', phone: '13' }, WED_0930],
-  ['product option nobody mapped',   { name: 'Alex Tran', suburb: 'Coolangatta', interest: 'Wave Fold Sheers', phone: '0412345678' }, WED_0930],
-  ['brand option nobody mapped',     { name: 'Alex Tran', suburb: 'Currumbin', interest: 'Luxaflex Duette', phone: '0412345678' }, WED_0930],
+  ['a household, not a person',      { name: 'Mr & Mrs Smith', suburb: 'Palm Beach', interest: 'Plantation shutters', phone: '0491570006' }, WED_0930],
+  ['email typed in the name field',  { name: 'fixture@sample.invalid', suburb: 'Varsity Lakes', interest: 'Curtains', phone: '0491570006' }, WED_0930],
+  ['junk suburb',                    { name: 'Quinn Vale', suburb: 'dog', interest: 'Curtains', phone: '0491570006' }, WED_0930],
+  ['junk phone',                     { name: 'Quinn Vale', suburb: 'Nerang', interest: 'Curtains', phone: '13' }, WED_0930],
+  ['product option nobody mapped',   { name: 'Avery Quinn', suburb: 'Coolangatta', interest: 'Wave Fold Sheers', phone: '0491570006' }, WED_0930],
+  ['brand option nobody mapped',     { name: 'Avery Quinn', suburb: 'Currumbin', interest: 'Luxaflex Duette', phone: '0491570006' }, WED_0930],
   ['every single field unusable',    { name: '214', suburb: '124', interest: '???', phone: 'xyz' }, WED_0930],
 
   // ── Same lead, different clock ───────────────────────────────────────────
-  ['submitted 07:10 Wed',            { name: 'Ruby Nelson', suburb: 'Broadbeach', interest: 'Curtains', phone: '0412345678' }, '2026-11-03T21:10:00Z'],
-  ['submitted 21:40 Wed',            { name: 'Ruby Nelson', suburb: 'Broadbeach', interest: 'Curtains', phone: '0412345678' }, '2026-11-04T11:40:00Z'],
-  ['submitted 19:00 Friday',         { name: 'Ruby Nelson', suburb: 'Broadbeach', interest: 'Curtains', phone: '0412345678' }, '2026-11-06T09:00:00Z'],
-  ['submitted Sunday afternoon',     { name: 'Ruby Nelson', suburb: 'Broadbeach', interest: 'Curtains', phone: '0412345678' }, '2026-11-08T04:00:00Z'],
+  ['submitted 07:10 Wed',            { name: 'Sage Ellis', suburb: 'Broadbeach', interest: 'Curtains', phone: '0491570006' }, '2026-11-03T21:10:00Z'],
+  ['submitted 21:40 Wed',            { name: 'Sage Ellis', suburb: 'Broadbeach', interest: 'Curtains', phone: '0491570006' }, '2026-11-04T11:40:00Z'],
+  ['submitted 19:00 Friday',         { name: 'Sage Ellis', suburb: 'Broadbeach', interest: 'Curtains', phone: '0491570006' }, '2026-11-06T09:00:00Z'],
+  ['submitted Sunday afternoon',     { name: 'Sage Ellis', suburb: 'Broadbeach', interest: 'Curtains', phone: '0491570006' }, '2026-11-08T04:00:00Z'],
 ]
 
 // A one-line-per-scenario table first: the greeting and opening sentence are

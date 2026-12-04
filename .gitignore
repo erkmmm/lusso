@@ -26,3 +26,6 @@ dist-ssr
 
 # wrangler local state (auth cache, build metadata)
 .wrangler/
+
+# Per-attempt verification evidence and correction lock.
+.verification/
